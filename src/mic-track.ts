@@ -9,6 +9,7 @@ import { MicInputClipping } from './mic-input-clipping.js';
 import { MicLimiter } from './mic-limiter.js';
 import { MicLowCut } from './mic-low-cut.js';
 import { MicRawMeter } from './mic-raw-meter.js';
+import { VoiceBleedCanceller } from './voice-bleed-canceller.js';
 import { VoiceBleedDetector } from './voice-bleed-detector.js';
 import { VoiceCompressor } from './voice-compressor.js';
 import {
@@ -57,6 +58,13 @@ export type MicReadPlan = {
   crossfadeSamples: number;
 };
 
+/**
+ * Judge what a canceller leaves only once it has settled: under a singer
+ * from the first second it took several seconds, and a verdict taken sooner
+ * kept the compressor out for 40 s more.
+ */
+const CANCEL_SETTLE_SECONDS = 8;
+
 export class MicTrack {
   readonly timeline = emptyPcmTimeline();
   readonly gain: MicGainRamp;
@@ -65,8 +73,15 @@ export class MicTrack {
   readonly limiter: MicLimiter;
   /** Null when the voice reaches its limiter uncompressed (`voice-compressor.ts`). */
   readonly compressor: VoiceCompressor | null;
-  /** Whether this voice carries the song; the compressor waits for it to read clean. The room feeds it. */
+  /** Whether this Mic carries the song, as it arrives; places the canceller and, without one, gates the compressor. */
   readonly bleed: VoiceBleedDetector | null;
+  /** Takes the song's copy out of the Mic before its gain dynamics (`voice-bleed-canceller.ts`). */
+  readonly canceller: VoiceBleedCanceller | null;
+  /** What copy is left after the canceller: what the compressor waits on when there is one. */
+  readonly residualBleed: VoiceBleedDetector | null;
+  /** Samples since the canceller engaged, up to its settling time; -1 while it is not cancelling. */
+  private cancellingSamples = -1;
+  private readonly cancelSettleSamples: number;
   readonly meter: MicRawMeter;
   readonly captureRestarts = new CaptureRestartBoundaries();
   readonly clipping = new MicInputClipping();
@@ -117,6 +132,8 @@ export class MicTrack {
     lowCutHz?: number | null;
     /** Compress this singer's voice ahead of its limiter. */
     voiceCompressor?: boolean;
+    /** Cancel the song's copy in this singer's Mic. */
+    voiceBleedCancel?: boolean;
   }) {
     const { sampleRate, frameMs, frameSamples, sourceEdgeFadeSamples, safetyMs, slewFraction } = options;
     this.prebufferMs = options.prebufferMs;
@@ -135,7 +152,10 @@ export class MicTrack {
     this.lowCut = options.lowCutHz ? new MicLowCut(sampleRate, options.lowCutHz) : null;
     this.limiter = new MicLimiter(sampleRate);
     this.compressor = options.voiceCompressor ? new VoiceCompressor(sampleRate) : null;
-    this.bleed = options.voiceCompressor ? new VoiceBleedDetector(sampleRate) : null;
+    this.bleed = options.voiceCompressor || options.voiceBleedCancel ? new VoiceBleedDetector(sampleRate) : null;
+    this.canceller = options.voiceBleedCancel ? new VoiceBleedCanceller(sampleRate, frameSamples) : null;
+    this.residualBleed = options.voiceBleedCancel ? new VoiceBleedDetector(sampleRate) : null;
+    this.cancelSettleSamples = Math.round(CANCEL_SETTLE_SECONDS * sampleRate);
     this.meter = new MicRawMeter(sampleRate);
     this.edge = new SourceOutputEdge(sourceEdgeFadeSamples);
     this.frontier = new MicFrontierCorrection({
@@ -700,7 +720,7 @@ export class MicTrack {
   resetLimiterState() {
     this.limiter.reset();
     this.compressor?.reset();
-    this.bleed?.reset();
+    this.resetBleed();
     this.micLimiterResetPending = false;
   }
 
@@ -746,8 +766,30 @@ export class MicTrack {
   ) {
     this.seedMicLimiterFromWindow(samples, fromOffset, toOffset, currentMicGainDb);
     this.compressor?.reset();
-    this.bleed?.reset();
+    this.resetBleed();
     this.micLimiterResetPending = false;
+  }
+
+  private resetBleed() {
+    this.bleed?.reset();
+    this.canceller?.reset();
+    this.residualBleed?.reset();
+    this.cancellingSamples = -1;
+  }
+
+  /**
+   * Before this frame's samples: the song it is mixed with, for the canceller.
+   * A frame whose Mic alignment jumped holds what was learned no longer.
+   */
+  prepareBleed(song: Int16Array, ahead: (count: number) => Int16Array, plan: { canCrossfadeReadHeadJump: boolean }) {
+    if (!this.canceller) return;
+    if (plan.canCrossfadeReadHeadJump) this.canceller.resetWeights();
+    this.canceller.prepare(song, this.canceller.active ? ahead(this.canceller.lookaheadSamples) : null);
+  }
+
+  /** After this frame: learn from it, unless the Mic or song had a hole in it. */
+  finishBleed(learn: boolean) {
+    this.canceller?.finishFrame(learn);
   }
 
   /**
@@ -805,6 +847,9 @@ export class MicTrack {
     slewFrameEndPosition: number;
     evidenceMissing: boolean;
     audibleMissing: boolean;
+    /** The song sample this voice sample is mixed with, as delivered, and its gain in the mix: for the bleed stages. */
+    song?: number;
+    songGain?: number;
   }): { voice: number; limited: boolean; heavilyLimited: boolean } {
     const {
       samples, i, sourceSample, micReadStart, slew,
@@ -828,7 +873,10 @@ export class MicTrack {
       this.seedMicLimiterFromWindow(samples, i, detectOffset, micGainDb);
     }
     const detectMicGain = 10 ** (this.gain.projectDb(detectOffset - i) / 20);
-    const gained = (samples[i] / 32768) * micGain;
+    const raw = samples[i] / 32768;
+    const copy = this.canceller ? this.canceller.cancel(i, raw) : 0;
+    const gained = (raw - copy) * micGain;
+    if (input.song !== undefined) this.noteBleed(raw * micGain, gained, input.song, input.songGain ?? 0, micGain);
     // The compressor's gain moves over milliseconds, so the look-ahead sample
     // takes the current one.
     const compressorGain = this.compressor ? this.compressor.gainFor(gained) : 1;
@@ -841,6 +889,38 @@ export class MicTrack {
     voice = this.edge.apply(voice, evidenceMissing, audibleMissing);
     this.lastEmittedMicSourceSample = sourceSample;
     return { voice, limited, heavilyLimited };
+  }
+
+  /**
+   * The Mic as it arrived places the canceller; what is left after it decides
+   * the compressor. Without a canceller the one detector does both.
+   */
+  private noteBleed(arrived: number, cleaned: number, song: number, songGain: number, micGain: number) {
+    const bleed = this.bleed;
+    if (!bleed) return;
+    if (bleed.push(arrived, song, songGain)) {
+      const copy = bleed.copy;
+      // The detector measures after the gain; the canceller works before it.
+      const wasCancelling = this.canceller?.active ?? false;
+      this.canceller?.setPath(copy && micGain > 0 ? { lagSamples: copy.lagSamples, copyGain: copy.copyGain / micGain } : null);
+      if (this.canceller?.active && !wasCancelling) this.cancellingSamples = 0;
+      if (!this.canceller?.active) this.cancellingSamples = -1;
+      if (!this.residualBleed) this.compressor?.setAllowed(!bleed.bleedingSong);
+    }
+    const residual = this.residualBleed;
+    if (!residual) return;
+    // What was left before cancelling began, or while it converged, says
+    // nothing about what is left: the verdict starts once it has settled. So
+    // does the compressor's sense of the voice, which the copy had inflated
+    // (a learned singing level 5 dB high made the voice 3 dB louder).
+    if (this.cancellingSamples >= 0 && this.cancellingSamples < this.cancelSettleSamples) {
+      this.cancellingSamples += 1;
+      if (this.cancellingSamples === this.cancelSettleSamples) {
+        residual.reset();
+        this.compressor?.reset();
+      }
+    }
+    if (residual.push(cleaned, song, songGain)) this.compressor?.setAllowed(!residual.bleedingSong);
   }
 
   /**

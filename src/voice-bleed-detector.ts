@@ -95,6 +95,8 @@ export class VoiceBleedDetector {
   /** Not yet shown clean: a voice stage waits for the proof. */
   private bleeding = true;
   private lastRelativeDb: number | null = null;
+  /** The last block's copy gain against the song as delivered, in the voice's units. */
+  private lastCopyGain: number | null = null;
 
   constructor(sampleRate: number) {
     this.fineRate = sampleRate / FINE_DECIMATION;
@@ -111,6 +113,16 @@ export class VoiceBleedDetector {
   /** True until the Mic is shown not to carry the song, and again once heard carrying it. */
   get bleedingSong() {
     return this.bleeding;
+  }
+
+  /**
+   * The copy this Mic is carrying, for a canceller: its lag in input-rate
+   * samples and its gain against the song as delivered. Null unless the Mic
+   * has been heard carrying one (`bleedingSong` after a copy, not merely unproven).
+   */
+  get copy() {
+    if (!this.bleeding || this.lastLag === null || this.lastCopyGain === null || this.cleanBlocksNeeded !== CLEAN_BLOCKS_AFTER_BLEED) return null;
+    return { lagSamples: this.lastLag * FINE_DECIMATION, copyGain: this.lastCopyGain };
   }
 
   /**
@@ -184,6 +196,7 @@ export class VoiceBleedDetector {
       const previousLag = this.lastLag;
       this.lastLag = fine.lag;
       this.lastRelativeDb = 20 * Math.log10(Math.max(fine.copyGain / songGain, 1e-6));
+      this.lastCopyGain = fine.copyGain;
       const samePath = previousLag !== null
         && Math.abs(fine.lag - previousLag) <= (SAME_PATH_LAG_MS / 1000) * this.fineRate;
       // Over the level at a steady lag is a copy; under the level is clean.
@@ -250,6 +263,7 @@ export class VoiceBleedDetector {
     this.bleeding = true;
     this.lastRelativeDb = null;
     this.lastLag = null;
+    this.lastCopyGain = null;
   }
 
   status() {

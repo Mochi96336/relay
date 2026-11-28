@@ -268,6 +268,7 @@ const session = new AudioSession({
   // Browser voice processing is off, and its high-pass with it.
   micLowCutHz: relayConfig.micLowCutHz,
   voiceCompressor: relayConfig.voiceCompressor,
+  voiceBleedCancel: relayConfig.voiceBleedCancel,
   mixOutputLoudness: relayConfig.mixOutputLoudness
     ? {
         targetLufs: relayConfig.mixOutputTargetLufs,
@@ -2492,9 +2493,10 @@ function noteRoomSong(nowMs: number) {
  * it, and the mix. Measurement only (see AudioSession.mixLoudness).
  */
 function dynamicsLog() {
-  const { compressor, secondaryCompressor, output } = session.dynamicsStatus();
+  const { compressor, secondaryCompressor, canceller, output } = session.dynamicsStatus();
   return {
     ...(compressor ? { compressor } : {}),
+    ...(canceller ? { canceller } : {}),
     ...(secondaryCompressor ? { secondaryCompressor } : {}),
     ...(output ? { output } : {}),
   };

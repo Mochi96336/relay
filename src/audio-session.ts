@@ -227,6 +227,8 @@ export type AudioSessionOptions = {
   micLowCutHz?: number | null;
   /** Compress each voice ahead of its limiter (`voice-compressor.ts`); the live room passes `RELAY_VOICE_COMPRESSOR`. */
   voiceCompressor?: boolean;
+  /** Cancel the song's copy in each Mic that carries one (`voice-bleed-canceller.ts`); the live room passes `RELAY_VOICE_BLEED_CANCEL`. */
+  voiceBleedCancel?: boolean;
   /**
    * Hold the output at one loudness while a voice sings (`mix-output-loudness.ts`);
    * omitted or null, the mix is emitted as summed. Adds 3 ms of output delay.
@@ -332,6 +334,7 @@ export class AudioSession {
       frontierPromptReleaseMs: Math.min(MIC_FRONTIER_PROMPT_RELEASE_MS, this.micWalkLimitMs),
       lowCutHz: options.micLowCutHz ?? null,
       voiceCompressor: options.voiceCompressor ?? false,
+      voiceBleedCancel: options.voiceBleedCancel ?? false,
     };
     this.micTrack = new MicTrack(this.micTrackOptions);
     // Keep the existing single-Mic methods literally unchanged: their fields
@@ -1070,10 +1073,13 @@ export class AudioSession {
   dynamicsStatus() {
     return {
       compressor: this.micTrack.compressor
-        ? { ...this.micTrack.compressor.status(), ...this.micTrack.bleed!.status() }
+        ? { ...this.micTrack.compressor.status(), ...(this.micTrack.residualBleed ?? this.micTrack.bleed)!.status() }
         : null,
       secondaryCompressor: this.secondary?.track.compressor
-        ? { ...this.secondary.track.compressor.status(), ...this.secondary.track.bleed!.status() }
+        ? { ...this.secondary.track.compressor.status(), ...(this.secondary.track.residualBleed ?? this.secondary.track.bleed)!.status() }
+        : null,
+      canceller: this.micTrack.canceller
+        ? { ...this.micTrack.canceller.status(), arrived: this.micTrack.bleed!.status() }
         : null,
       output: this.outputLoudness?.status() ?? null,
     };
@@ -1267,7 +1273,12 @@ export class AudioSession {
       gapMask: backingGapMask,
       frontierMissingStart: backingFrontierMissingStart,
     } = this.readBackingFrame(startSample);
+    // A copy can run a little ahead of the song: the canceller reads past the
+    // frame from what the song timeline already holds.
+    const songAhead = (count: number) => readPcmRange(this.backing, startSample + this.frameSamples, count);
+    this.micTrack.prepareBleed(song, songAhead, plan);
     const duet = this.secondary ? this.readSecondaryFrame(this.secondary, startSample) : null;
+    if (duet) duet.secondary.track.prepareBleed(song, songAhead, duet.plan);
     this.micTrack.micUnplayableRunFrames = this.bus.micExpected
       && micReadEvidence.gapSamples + micReadEvidence.frontierMissingSamples > 0
       ? this.micTrack.micUnplayableRunFrames + 1
@@ -1327,12 +1338,10 @@ export class AudioSession {
         slewFrameEndPosition: micSlewFrameEndPosition,
         evidenceMissing: micEvidenceMissing,
         audibleMissing: micAudibleMissing,
+        song: song[i] / 32768,
+        songGain,
       });
       const voice = duet ? this.withSecondaryVoice(duet, i, processedVoice.voice, song[i] / 32768, songGain) : processedVoice.voice;
-      const bleed = this.micTrack.bleed;
-      if (bleed && bleed.push(processedVoice.voice, song[i] / 32768, songGain)) {
-        this.micTrack.compressor?.setAllowed(!bleed.bleedingSong);
-      }
       if (processedVoice.limited) this.limitedSamples += 1;
       if (processedVoice.heavilyLimited) this.heavyLimitedSamples += 1;
       // Release only once the departing source has run out: silent at the
@@ -1425,6 +1434,13 @@ export class AudioSession {
       ...(duet ? this.secondaryFrameEvidence(duet) : {}),
     };
 
+    const songWhole = backingReadEvidence.gapSamples === 0 && backingReadEvidence.frontierMissingSamples === 0;
+    this.micTrack.finishBleed(songWhole && !boundedRuntimeAdvanceMoved
+      && micReadEvidence.gapSamples === 0 && micReadEvidence.frontierMissingSamples === 0);
+    if (duet) {
+      duet.secondary.track.finishBleed(songWhole && !duet.plan.boundedRuntimeAdvanceMoved
+        && duet.read.evidence.gapSamples === 0 && duet.read.evidence.frontierMissingSamples === 0);
+    }
     this.micTrack.readHead.emittedFrame(plan.readHeadFrame, startSample,
       micReadEvidence.gapSamples === 0 && micReadEvidence.frontierMissingSamples === 0);
 
@@ -1482,12 +1498,10 @@ export class AudioSession {
       slewFrameEndPosition: duet.slewFrameEndPosition,
       evidenceMissing,
       audibleMissing: sourceSample < 0 || evidenceMissing,
+      // B's own Mic decides B's bleed stages, as A's does for A.
+      song,
+      songGain,
     });
-    // B's own voice decides whether B may be compressed, as A's does for A.
-    const bleed = secondary.track.bleed;
-    if (bleed && bleed.push(processed.voice, song, songGain)) {
-      secondary.track.compressor?.setAllowed(!bleed.bleedingSong);
-    }
     const target = secondary.audible && secondary.pendingLagMs === null ? 1 : 0;
     secondary.blend = secondary.blend < target
       ? Math.min(target, secondary.blend + duet.blendStep)

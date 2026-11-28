@@ -585,6 +585,18 @@ Two more stages around that balance, each off by default:
   with the duck when the singer does. A peak limiter at -1 dBFS follows it,
   which delays the whole output by 3 ms. Take stems are measured before it.
 
+- `RELAY_VOICE_BLEED_CANCEL=1` takes the song's copy out of a Mic that
+  carries one (a phone or earbud playing the song back into its own
+  microphone), before the compressor and limiter: a partitioned
+  frequency-domain NLMS from the song as delivered, 35 ms of taps placed at
+  the detector's lag (the song is read up to 100 ms past the frame for a copy
+  that runs ahead). It runs only on a Mic heard carrying a copy, about 10% of
+  a Pi core while it does; a clean Mic is untouched. The voice the room
+  measures (the song's gain, the memory, the output level) is the cleaned
+  one, and the compressor waits on what is left after it has settled (8 s).
+  On the 11-28 Takes it took the copy from 17-19 dB to about 26 dB under the
+  song; what is left is mostly the phone speaker's own distortion.
+
 `[mix-loudness]` carries `compressor` (singing level, reduction, make-up,
 amount, and the copy's level and lag) and
 `output` (gain, target, limited samples) while each is on.

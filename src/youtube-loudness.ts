@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { performance } from 'node:perf_hooks';
 
 /**
  * A YouTube video's loudness, as YouTube itself measured it, before it plays.
@@ -21,6 +22,12 @@ const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 const FETCH_TIMEOUT_MS = 8_000;
 /** A miss is retried after this long: a page can fail transiently. */
 const MISS_RETRY_MS = 24 * 60 * 60 * 1000;
+/**
+ * The cache is rewritten whole, synchronously, on the mixer's thread, once per
+ * newly seen video. Capped so that write stays small; the oldest go first.
+ */
+export const YOUTUBE_LOUDNESS_MAX_ENTRIES = 2_000;
+const SLOW_WRITE_MS = 5;
 
 type CacheEntry = { lkfs: number | null; fetchedAtMs: number };
 
@@ -95,7 +102,12 @@ export class YoutubeLoudness {
     } catch (error) {
       this.options.log?.({ event: 'fetch-failed', videoId, error: error instanceof Error ? error.message : String(error) });
     }
+    const previous = this.cache.get(videoId);
+    this.cache.delete(videoId);
     this.cache.set(videoId, { lkfs, fetchedAtMs: this.now() });
+    while (this.cache.size > YOUTUBE_LOUDNESS_MAX_ENTRIES) this.cache.delete(this.cache.keys().next().value!);
+    // A retried miss that missed again changes nothing worth a write.
+    if (previous && previous.lkfs === lkfs && lkfs === null) return lkfs;
     this.persist();
     return lkfs;
   }
@@ -103,6 +115,7 @@ export class YoutubeLoudness {
   private persist() {
     const file = this.options.cacheFile;
     if (!file) return;
+    const startedAt = performance.now();
     try {
       mkdirSync(path.dirname(file), { recursive: true });
       writeFileSync(`${file}.part`, `${JSON.stringify(Object.fromEntries(this.cache))}\n`);
@@ -110,5 +123,7 @@ export class YoutubeLoudness {
     } catch (error) {
       this.options.log?.({ event: 'cache-write-failed', error: error instanceof Error ? error.message : String(error) });
     }
+    const ms = performance.now() - startedAt;
+    if (ms > SLOW_WRITE_MS) this.options.log?.({ event: 'cache-write-slow', ms: Math.round(ms), entries: this.cache.size });
   }
 }

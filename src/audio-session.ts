@@ -101,6 +101,8 @@ export type MixLoudness = {
   voice: MixLoudnessPoint;
   /** The voice after gain and limiter, before the summing headroom: what the song's balance is judged against. */
   voiceSource: MixLoudnessPoint;
+  /** The owner's own Mic alone, before a second singer joins it: what that owner's memory learns from. */
+  ownVoice: MixLoudnessPoint;
   backing: MixLoudnessPoint;
   backingSource: MixLoudnessPoint;
   mix: MixLoudnessPoint;
@@ -354,6 +356,7 @@ export class AudioSession {
     this.loudness = {
       voice: new LoudnessMeter(options.sampleRate),
       voiceSource: new LoudnessMeter(options.sampleRate),
+      ownVoice: new LoudnessMeter(options.sampleRate),
       backing: new LoudnessMeter(options.sampleRate),
       backingSource: new LoudnessMeter(options.sampleRate),
       mix: new LoudnessMeter(options.sampleRate),
@@ -1054,6 +1057,11 @@ export class AudioSession {
     return this.bus.balanceDb;
   }
 
+  /** Another singer or input device holds the Mic: the output level forgets the last voice. */
+  micVoiceChanged() {
+    this.outputLoudness?.voiceChanged();
+  }
+
   /** The voice compressor and output level, for the room's balance log; null where off. */
   dynamicsStatus() {
     return {
@@ -1073,6 +1081,7 @@ export class AudioSession {
     return {
       voice: point(this.loudness.voice),
       voiceSource: point(this.loudness.voiceSource),
+      ownVoice: point(this.loudness.ownVoice),
       backing: point(this.loudness.backing),
       backingSource: point(this.loudness.backingSource),
       mix: point(this.loudness.mix),
@@ -1373,6 +1382,7 @@ export class AudioSession {
       backingStem.writeInt16LE(pcm16(backingShare), i * 2);
       if (loudness.voice.push(voiceShare)) this.outputLoudness?.observeVoice(loudness.voice.momentaryLufs);
       loudness.voiceSource.push(voice);
+      loudness.ownVoice.push(processedVoice.voice);
       loudness.backing.push(backingShare);
       loudness.backingSource.push(song[i] / 32768);
       loudness.mix.push(clamped);

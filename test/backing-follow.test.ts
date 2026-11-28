@@ -22,9 +22,9 @@ function run(f: BackingFollow, seconds: number, values: { voice: number | null; 
   }
 }
 
-/** A Mic heard quiet first, so its floor is known before it sings. */
+/** A Mic heard quiet first, long enough for a steady floor to be learned, before it sings. */
 function withFloor(f: BackingFollow, floor = -55) {
-  run(f, 1, { voice: floor, song: -18 });
+  run(f, 3, { voice: floor, song: -18 });
 }
 
 test('a song change starts from the song alone, or from the voice this Mic sings at', () => {
@@ -74,7 +74,8 @@ test('a quiet Mic singing a few dB over its floor still counts as singing', () =
   run(f, 0.2, { voice: -41, song: -18 });
   assert.equal(f.status().singing, true, '-41 over a -52 floor');
   const loud = follow();
-  withFloor(loud, -35);
+  // A steady noise floor takes longer to learn than one with a quiet moment in it.
+  run(loud, 15, { voice: -35, song: -18 });
   run(loud, 0.2, { voice: -30, song: -18 });
   assert.equal(loud.status().singing, false, '5 dB over a noisy floor is that floor, not singing');
 });
@@ -101,4 +102,66 @@ test('the owner\'s singing loudness is kept for its memory and forgotten for the
   f.ownerChanged(-18, -20);
   assert.equal(f.singingVoiceLufs(), null);
   assert.ok(Math.abs(-18 + BASE + f.gainDb - (-20 - 7)) < 1e-9, 'the next singer starts from their own voice');
+});
+
+test('a second song\'s late prediction is taken while that song has not been followed, whatever the first one did', () => {
+  const f = follow();
+  withFloor(f);
+  f.songChanged(-10, null);
+  run(f, 30, { voice: -40, song: -10 });
+  assert.equal(f.gainDb, -12, 'the first song cut to the bound');
+  f.songChanged(null, f.singingVoiceLufs());
+  run(f, 4, { voice: -55, song: -23 }); // the intro, nobody singing
+  const late = f.predictionArrived(-23, null);
+  assert.equal(late, 5, 'the second song starts from its own prediction');
+});
+
+test('a singer who starts at once is heard singing; steady room noise only briefly', () => {
+  const singer = follow();
+  singer.songChanged(-18, null);
+  let sung = 0;
+  for (let ms = 0; ms < 2000; ms += 20) {
+    singer.observe({ elapsedMs: 20, voiceMomentaryLufs: -25, voiceShortTermLufs: -25, songShortTermLufs: -18, active: true });
+    if (singer.status().singing) sung += 20;
+  }
+  assert.ok(sung >= 1900, `steady -25 LUFS from the first block reads as singing (${sung} ms of 2000)`);
+
+  const room = follow();
+  room.songChanged(-18, null);
+  let noisy = 0;
+  for (let ms = 0; ms < 30_000; ms += 20) {
+    room.observe({ elapsedMs: 20, voiceMomentaryLufs: -45, voiceShortTermLufs: -45, songShortTermLufs: -18, active: true });
+    if (room.status().singing) noisy += 20;
+  }
+  assert.ok(noisy <= 2100, `steady -45 LUFS noise reads as singing about 2 s at most (${noisy} ms)`);
+  assert.equal(room.gainDb, 0, 'inside the song change\'s settle, so the gain never moved for it');
+
+  const known = follow();
+  known.ownerChanged(-18, null, -55);
+  run(known, 8, { voice: -25, song: -18 });
+  assert.equal(known.status().singing, true, 'a remembered floor keeps a long first note singing');
+});
+
+test('the memory learns the owner\'s own Mic, not a second singer, and starts over when its gain moves', () => {
+  const f = follow();
+  withFloor(f);
+  f.songChanged(-18, null);
+  for (let ms = 0; ms < 10_000; ms += 20) {
+    // The second singer is loud; the owner sings at -30 under them.
+    f.observe({ elapsedMs: 20, voiceMomentaryLufs: -20, voiceShortTermLufs: -20, ownVoiceMomentaryLufs: -30, songShortTermLufs: -18, active: true });
+  }
+  assert.ok(Math.abs(f.singingVoiceLufs()! - -30) < 0.1, String(f.singingVoiceLufs()));
+
+  const silentOwner = follow();
+  withFloor(silentOwner);
+  silentOwner.songChanged(-18, null);
+  for (let ms = 0; ms < 10_000; ms += 20) {
+    silentOwner.observe({ elapsedMs: 20, voiceMomentaryLufs: -20, voiceShortTermLufs: -20, ownVoiceMomentaryLufs: -56, songShortTermLufs: -18, active: true });
+  }
+  assert.equal(silentOwner.singingVoiceLufs(), null, 'an owner who did not sing learns nothing from the duet');
+
+  const floorBefore = f.ownFloorLufs()!;
+  f.micGainChanged(6);
+  assert.equal(f.singingVoiceLufs(), null, 'what was sung at the old gain was kept by the caller, not mixed with the new');
+  assert.ok(Math.abs(f.ownFloorLufs()! - floorBefore - 6) < 1e-9, 'the floor moved with the gain');
 });

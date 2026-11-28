@@ -61,3 +61,15 @@ test('with no singer over the song, the output is the input three milliseconds l
   assert.equal(delay, 144);
   for (let i = delay; i < input.length; i += 1) assert.equal(output[i], input[i - delay]);
 });
+
+test('a singer leaving takes the boost and the floor with them; the next starts from 0 dB', () => {
+  const s = stage();
+  run(s, 1, 0.05, -55);
+  run(s, 15, 0.05, -25, 1, RATE);
+  assert.equal(s.status().gainDb, 10);
+  run(s, 1, 0.3, -70, 0, 16 * RATE); // the Mic is down: the song alone
+  assert.equal(s.status().wantedDb, 0);
+  const first = run(s, 0.1, 0.3, -20, 1, 17 * RATE);
+  assert.ok(Math.abs(s.status().gainDb) <= 0.1, `the next singer's first 100 ms (${s.status().gainDb} dB)`);
+  assert.ok(Math.abs(peakOf(first.slice(200)) - 0.3) < 0.01, 'their first line comes out as summed');
+});

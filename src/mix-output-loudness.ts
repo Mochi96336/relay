@@ -17,7 +17,13 @@ import { MicLimiter } from './mic-limiter.js';
  * - Otherwise it holds, so an instrumental under a held Mic does not swell
  *   back into what the song's gain took out of it.
  * - It is scaled by the bus's duck: when the singer leaves, the song returns
- *   to its own level and the boost leaves with it, on the same ramp.
+ *   to its own level and the boost leaves with it, on the same ramp. Once
+ *   the duck is out the gain is forgotten, with the voice's floor: kept, a
+ *   quiet singer's +10 dB came straight back on the next singer's first
+ *   150 ms and held a loud one in the limiter until it walked down. A new
+ *   singer or device (`voiceChanged`) releases it the same way over 150 ms,
+ *   since a quick hand-over may never take the duck out. Either way the
+ *   level then waits 3 s, until the window it reads holds the new voice.
  *
  * Boosting can lift peaks the summing headroom had kept clear, so a peak
  * limiter at the Mic limiter's ceiling follows, its look-ahead bought with a
@@ -37,12 +43,22 @@ export type MixOutputLoudnessOptions = {
 const MIX_PRESENT_LUFS = -50;
 /** The voice meter reports every 100 ms block. */
 const VOICE_BLOCK_MS = 100;
+/** A new voice takes the last one's gain away this fast: quick, but not a step. */
+const NEW_VOICE_RELEASE_MS = 150;
+/** Short-term loudness covers 3 s: a new voice leaves the last one's mix in it that long. */
+const NEW_VOICE_SETTLE_MS = 3_000;
 
 export class MixOutputLoudness {
   private readonly meter: LoudnessMeter;
   private readonly limiter: MicLimiter;
   private readonly delay: Float64Array;
   private readonly stepDbPerSample: number;
+  private readonly releaseSamples: number;
+  /** dB per sample while a new voice's start takes the old gain away; 0 otherwise. */
+  private releaseStepDb = 0;
+  private readonly settleSamplesAfterVoice: number;
+  /** Samples left before a new voice's own mix fills the window the level is set from. */
+  private settleSamples = 0;
   private readonly gate = new SingingGate();
   private delayIndex = 0;
   private gainDb = 0;
@@ -56,6 +72,20 @@ export class MixOutputLoudness {
     this.limiter = new MicLimiter(sampleRate);
     this.delay = new Float64Array(this.limiter.lookaheadSamples);
     this.stepDbPerSample = options.rateDbPerSecond / sampleRate;
+    this.releaseSamples = Math.round((NEW_VOICE_RELEASE_MS / 1000) * sampleRate);
+    this.settleSamplesAfterVoice = Math.round((NEW_VOICE_SETTLE_MS / 1000) * sampleRate);
+  }
+
+  /**
+   * Another singer or input device holds the Mic. The duck may never have
+   * gone out between them, so the last voice's gain and floor go now, over
+   * 150 ms, and the next is leveled from 0 dB.
+   */
+  voiceChanged() {
+    this.gate.reset();
+    this.wantedDb = 0;
+    this.releaseStepDb = Math.abs(this.gainDb) / this.releaseSamples;
+    this.settleSamples = this.settleSamplesAfterVoice;
   }
 
   /** Output delay, samples: the limiter's look-ahead. */
@@ -70,7 +100,15 @@ export class MixOutputLoudness {
 
   /** One mixed sample in, one delayed and leveled sample out. `duck` is the bus's 0..1 voice-over-song share. */
   process(value: number, duck: number) {
-    if (this.meter.push(value)) {
+    if (duck === 0 && (this.gainDb !== 0 || this.wantedDb !== 0 || this.gate.floor !== null)) {
+      this.gainDb = 0;
+      this.wantedDb = 0;
+      this.releaseStepDb = 0;
+      this.gate.reset();
+      this.settleSamples = this.settleSamplesAfterVoice;
+    }
+    if (this.settleSamples > 0 && duck > 0) this.settleSamples -= 1;
+    if (this.meter.push(value) && this.releaseStepDb === 0 && this.settleSamples === 0) {
       const mix = this.meter.shortTermLufs;
       // Holding stops a move in progress too, not only the next one.
       this.wantedDb = duck >= 1 && this.gate.singing && mix !== null && Number.isFinite(mix) && mix > MIX_PRESENT_LUFS
@@ -78,9 +116,10 @@ export class MixOutputLoudness {
         : this.gainDb;
     }
     if (this.gainDb !== this.wantedDb) {
-      const step = Math.min(this.stepDbPerSample, Math.abs(this.wantedDb - this.gainDb));
+      const step = Math.min(this.releaseStepDb || this.stepDbPerSample, Math.abs(this.wantedDb - this.gainDb));
       this.gainDb += this.wantedDb > this.gainDb ? step : -step;
     }
+    if (this.releaseStepDb !== 0 && this.gainDb === this.wantedDb) this.releaseStepDb = 0;
     const applied = this.gainDb * duck;
     if (applied !== this.appliedDb) {
       this.appliedDb = applied;

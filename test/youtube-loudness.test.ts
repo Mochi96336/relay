@@ -77,3 +77,40 @@ test('a Mic\'s singing loudness is remembered per participant and device and shi
     t.cleanup();
   }
 });
+
+test('a Mic\'s floor is kept beside its loudness, and an unchanged memory is not rewritten', async () => {
+  const t = temp();
+  try {
+    const { existsSync, rmSync: remove } = await import('node:fs');
+    const file = path.join(t.dir, 'voices.json');
+    const memory = new VoiceLoudnessMemory({ file });
+    const key = VoiceLoudnessMemory.key('p1', 'AirPods');
+    memory.remember(key, -20, 24, -58.04);
+    assert.equal(memory.predictFloor(key, 18), -64);
+    assert.equal(new VoiceLoudnessMemory({ file }).predictFloor(key, 24), -58);
+    remove(file);
+    memory.remember(key, -20.01, 24, -58);
+    assert.equal(existsSync(file), false, 'the same values to a tenth: no write');
+    memory.remember(key, -19, 24);
+    assert.equal(existsSync(file), true);
+    assert.equal(memory.predictFloor(key, 24), -58, 'a remember without a floor keeps the last one');
+  } finally {
+    t.cleanup();
+  }
+});
+
+test('the video cache keeps the newest 2000 and drops the oldest', async () => {
+  const t = temp();
+  try {
+    const { YOUTUBE_LOUDNESS_MAX_ENTRIES } = await import('../src/youtube-loudness.js');
+    const cacheFile = path.join(t.dir, 'youtube.json');
+    const loudness = new YoutubeLoudness({ cacheFile, fetch: (async () => new Response(PAGE, { status: 200 })) as unknown as typeof fetch });
+    const id = (n: number) => `v${String(n).padStart(10, '0')}`;
+    for (let n = 0; n <= YOUTUBE_LOUDNESS_MAX_ENTRIES; n += 1) await loudness.lookup(id(n));
+    assert.equal(loudness.known(id(0)), undefined, 'the oldest is gone');
+    assert.equal(loudness.known(id(YOUTUBE_LOUDNESS_MAX_ENTRIES)), -19.120001);
+    assert.equal(Object.keys(JSON.parse(readFileSync(cacheFile, 'utf8'))).length, YOUTUBE_LOUDNESS_MAX_ENTRIES);
+  } finally {
+    t.cleanup();
+  }
+});

@@ -46,6 +46,17 @@ const SINGING_OVER_FLOOR_DB = 10;
 const SINGING_MIN_LUFS = -60;
 /** The floor follows quiet moments down at once and creeps up this fast through continuous sound. */
 const FLOOR_RISE_DB_PER_SECOND = 0.5;
+/**
+ * A voice heard for the first time has no floor yet. Taking its first block
+ * as the floor missed a singer who started at once: 2 s of steady -25 LUFS
+ * read as not singing. So the floor starts this far under the first block
+ * (or at the floor this Mic was last heard with) and, until something reads
+ * as not singing, rises faster: steady room noise reads as singing for about
+ * 2 s, and a singer who starts at once is heard for the same 2 s, by which
+ * time a breath has usually set the real floor.
+ */
+const PROVISIONAL_FLOOR_UNDER_FIRST_DB = 12;
+const PROVISIONAL_FLOOR_RISE_DB_PER_SECOND = 1;
 /** Below this the song is a gap or a fade, not something to balance against. */
 const SONG_PRESENT_LUFS = -60;
 
@@ -53,6 +64,12 @@ export type BackingFollowObservation = {
   elapsedMs: number;
   voiceMomentaryLufs: number | null;
   voiceShortTermLufs: number | null;
+  /**
+   * The owner's own Mic, before a second singer joins it: what this owner's
+   * memory learns from. Omitted, the voice above. The room's balance follows
+   * both singers; a memory of one must not learn the other.
+   */
+  ownVoiceMomentaryLufs?: number | null;
   songShortTermLufs: number | null;
   /** A live Mic over a playing song from the room: the only time a balance means anything. */
   active: boolean;
@@ -77,6 +94,9 @@ const finite = (value: number | null): value is number => value !== null && Numb
  */
 export class SingingGate {
   private floorLufs: number | null = null;
+  private hintLufs: number | null = null;
+  /** No quiet moment has confirmed the floor yet. */
+  private provisional = false;
   private singingNow = false;
 
   get singing() {
@@ -87,31 +107,61 @@ export class SingingGate {
     return this.floorLufs;
   }
 
+  /** A quiet or not-singing moment has set the floor: no longer a guess from the first block. */
+  get floorConfirmed() {
+    return this.floorLufs !== null && !this.provisional;
+  }
+
   update(momentaryLufs: number | null, elapsedMs: number) {
     if (!finite(momentaryLufs)) {
       this.singingNow = false;
       return false;
     }
-    if (this.floorLufs === null || momentaryLufs < this.floorLufs) this.floorLufs = momentaryLufs;
-    else this.floorLufs += (FLOOR_RISE_DB_PER_SECOND * elapsedMs) / 1000;
+    if (this.floorLufs === null) {
+      this.floorLufs = finite(this.hintLufs) ? this.hintLufs : momentaryLufs - PROVISIONAL_FLOOR_UNDER_FIRST_DB;
+      this.provisional = true;
+    }
+    if (momentaryLufs < this.floorLufs) {
+      this.floorLufs = momentaryLufs;
+      this.provisional = false;
+    } else {
+      const rise = this.provisional ? PROVISIONAL_FLOOR_RISE_DB_PER_SECOND : FLOOR_RISE_DB_PER_SECOND;
+      this.floorLufs += (rise * elapsedMs) / 1000;
+    }
     this.singingNow = momentaryLufs > Math.max(this.floorLufs + SINGING_OVER_FLOOR_DB, SINGING_MIN_LUFS);
+    // Something heard as not singing means the floor has caught up with what
+    // this Mic sounds like quiet: the guess is over.
+    if (!this.singingNow) this.provisional = false;
     return this.singingNow;
   }
 
-  reset() {
+  /** A new voice. `floorHintLufs` is the floor this Mic was last heard with, if any. */
+  reset(floorHintLufs: number | null = null) {
     this.floorLufs = null;
+    this.hintLufs = floorHintLufs;
+    this.provisional = false;
     this.singingNow = false;
+  }
+
+  /** The Mic's gain moved by `db`: its floor moves with it. */
+  shift(db: number) {
+    if (this.floorLufs !== null) this.floorLufs += db;
+    if (this.hintLufs !== null) this.hintLufs += db;
   }
 }
 
 export class BackingFollow {
   private gain = 0;
   private readonly gate = new SingingGate();
+  /** The owner's own Mic, for its memory. */
+  private readonly ownGate = new SingingGate();
   private settleMs = 0;
   private balance: number | null = null;
-  /** Singing voice loudness accumulated for the current owner, as mean square, for its memory. */
+  /** The owner's own singing loudness since the owner (or its gain) changed, as mean square, for its memory. */
   private singingEnergy = 0;
   private singingMs = 0;
+  /** How long the gain has followed a voice during this song: a late prediction must not undo that. */
+  private songFollowedMs = 0;
 
   constructor(private readonly options: BackingFollowOptions) {}
 
@@ -136,21 +186,47 @@ export class BackingFollow {
    */
   songChanged(songLufs: number | null, voiceLufs: number | null) {
     this.settleMs = SETTLE_MS;
+    this.songFollowedMs = 0;
     return this.predict(songLufs, voiceLufs);
   }
 
-  /** A prediction that arrived after the song started; taken only while the gain has not yet heard the voice. */
+  /**
+   * A prediction that arrived after the song started; taken only while the
+   * gain has not yet followed a voice in this song. Whether this owner sang
+   * an earlier song does not count: that left the gain where that song needed it.
+   */
   predictionArrived(songLufs: number | null, voiceLufs: number | null) {
-    if (this.settleMs <= 0 && this.singingMs > 0) return null;
+    if (this.songFollowedMs > 0) return null;
     return this.predict(songLufs, voiceLufs);
   }
 
-  /** A new singer: forget the last one's floor and singing, keep the song. */
-  ownerChanged(songLufs: number | null, voiceLufs: number | null) {
-    this.gate.reset();
+  /**
+   * A new singer: forget the last one's floor and singing, keep the song.
+   * `floorHintLufs` is the floor this Mic was last heard with.
+   */
+  ownerChanged(songLufs: number | null, voiceLufs: number | null, floorHintLufs: number | null = null) {
+    this.gate.reset(floorHintLufs);
+    this.ownGate.reset(floorHintLufs);
     this.singingEnergy = 0;
     this.singingMs = 0;
+    this.songFollowedMs = 0;
     return this.predict(songLufs, voiceLufs);
+  }
+
+  /**
+   * The owner's Mic gain moved by `db`. What was learned so far belongs to the
+   * old gain (the caller keeps it first); learning starts over at the new one.
+   */
+  micGainChanged(db: number) {
+    this.singingEnergy = 0;
+    this.singingMs = 0;
+    this.gate.shift(db);
+    this.ownGate.shift(db);
+  }
+
+  /** The owner's own floor, LUFS, for its memory; null before it was heard. */
+  ownFloorLufs() {
+    return this.ownGate.floor;
   }
 
   /** The voice this owner has sung at so far, LUFS, for a memory that outlives the Mic. */
@@ -163,6 +239,8 @@ export class BackingFollow {
     const { elapsedMs } = sample;
     if (this.settleMs > 0) this.settleMs = Math.max(0, this.settleMs - elapsedMs);
     this.gate.update(sample.voiceMomentaryLufs, elapsedMs);
+    const own = sample.ownVoiceMomentaryLufs === undefined ? sample.voiceMomentaryLufs : sample.ownVoiceMomentaryLufs;
+    this.ownGate.update(own, elapsedMs);
 
     const voice = sample.voiceShortTermLufs;
     const song = sample.songShortTermLufs;
@@ -170,12 +248,15 @@ export class BackingFollow {
     this.balance = sample.active && finite(voice) && songPresent
       ? voice - (song + this.options.baseSongGainDb + this.gain)
       : null;
-    if (!sample.active || !this.gate.singing || !songPresent || !finite(voice) || this.settleMs > 0) return this.gain;
-
-    if (finite(sample.voiceMomentaryLufs)) {
-      this.singingEnergy += 10 ** ((sample.voiceMomentaryLufs + 0.691) / 10) * elapsedMs;
+    // Only once a quiet moment has confirmed the floor: steady noise in the
+    // first seconds reads as singing, and must not become this voice's memory.
+    if (sample.active && songPresent && this.ownGate.singing && this.ownGate.floorConfirmed && finite(own)) {
+      this.singingEnergy += 10 ** ((own + 0.691) / 10) * elapsedMs;
       this.singingMs += elapsedMs;
     }
+    if (!sample.active || !this.gate.singing || !songPresent || !finite(voice) || this.settleMs > 0) return this.gain;
+
+    this.songFollowedMs += elapsedMs;
     const wanted = this.bounded(voice - this.options.targetDb - song - this.options.baseSongGainDb);
     const step = (this.options.rateDbPerSecond * elapsedMs) / 1000;
     this.gain += clamp(wanted - this.gain, -step, step);

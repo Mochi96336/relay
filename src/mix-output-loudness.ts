@@ -21,7 +21,7 @@ import { MicLimiter } from './mic-limiter.js';
  *   the duck is out the gain is forgotten, with the voice's floor: kept, a
  *   quiet singer's +10 dB came straight back on the next singer's first
  *   150 ms and held a loud one in the limiter until it walked down. A new
- *   singer or device (`voiceChanged`) releases it the same way over 150 ms,
+ *   singer or device (`voiceChanged`) releases it within 20 ms,
  *   since a quick hand-over may never take the duck out. Either way the
  *   level then waits 3 s, until the window it reads holds the new voice.
  *
@@ -43,8 +43,12 @@ export type MixOutputLoudnessOptions = {
 const MIX_PRESENT_LUFS = -50;
 /** The voice meter reports every 100 ms block. */
 const VOICE_BLOCK_MS = 100;
-/** A new voice takes the last one's gain away this fast: quick, but not a step. */
-const NEW_VOICE_RELEASE_MS = 150;
+/**
+ * A new voice takes the last one's gain away this fast: quick, but not a
+ * step. At 150 ms a loud next singer's first word came out up to 8.5 dB over
+ * the unleveled room; within 20 ms the limiter holds what is left.
+ */
+const NEW_VOICE_RELEASE_MS = 20;
 /** Short-term loudness covers 3 s: a new voice leaves the last one's mix in it that long. */
 const NEW_VOICE_SETTLE_MS = 3_000;
 
@@ -78,8 +82,8 @@ export class MixOutputLoudness {
 
   /**
    * Another singer or input device holds the Mic. The duck may never have
-   * gone out between them, so the last voice's gain and floor go now, over
-   * 150 ms, and the next is leveled from 0 dB.
+   * gone out between them, so the last voice's gain and floor go now, within
+   * 20 ms, and the next is leveled from 0 dB.
    */
   voiceChanged() {
     this.gate.reset();

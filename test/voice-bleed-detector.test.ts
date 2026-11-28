@@ -86,3 +86,21 @@ test('a faint copy, under -24 dB of the song in the mix, does not count', () => 
   feed(detector, 10, 0.02); // -30 dB under 0.65
   assert.equal(detector.bleedingSong, false);
 });
+
+test('a copy is found from 100 ms ahead of the song to 200 ms behind it', () => {
+  for (const lagMs of [-95, -10, 0, 80, 190]) {
+    const detector = new VoiceBleedDetector(RATE);
+    const voice = noise(11);
+    const song = noise(12);
+    const lag = Math.round((lagMs / 1000) * RATE);
+    const samples = 10 * RATE;
+    const songs = new Float64Array(samples + 2 * RATE);
+    for (let i = 0; i < songs.length; i += 1) songs[i] = 0.1 * song();
+    const offset = RATE; // room for a copy ahead of the song
+    for (let i = 0; i < samples; i += 1) detector.push(0.1 * voice() + 0.2 * songs[offset + i - lag], songs[offset + i], 0.65);
+    const status = detector.status();
+    assert.equal(detector.bleedingSong, true, `${lagMs} ms`);
+    assert.ok(Math.abs(status.copyLagMs! - lagMs) <= 0.2, `${lagMs} ms read as ${status.copyLagMs}`);
+    assert.ok(Math.abs(status.copyUnderSongDb! - -10.2) < 0.8, `${lagMs} ms: ${status.copyUnderSongDb} dB`);
+  }
+});

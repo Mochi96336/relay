@@ -2322,6 +2322,7 @@ const mixerTimer = setInterval(() => {
     // with it sample for sample.
     const recordingTakeId = takeController.recordingTakeId;
     const song = noteRoomSong(nowMs);
+    noteMicOwnerForOutput();
     noteBackingFollow(song, frame.byteLength / 2, nowMs);
     if (takeController.append(frame, takeQualityFrameState(nowMs), evidence, position) && recordingTakeId !== null) {
       takeStems.append(recordingTakeId, frame, stems, song);
@@ -2378,6 +2379,19 @@ function rememberFollowedVoice() {
 
 /** A new singer or input device: keep the last one's voice, start from this one's. */
 let micVoiceKey: string | null = null;
+let outputOwnerId: string | null = null;
+
+/**
+ * The Mic's owner changed. Taken at the claim, before the new singer's first
+ * audio has travelled, so the last singer's output level is gone by then;
+ * the device report below catches a new input device on the same owner.
+ */
+function noteMicOwnerForOutput() {
+  const ownerId = participants.micOwnerId;
+  if (ownerId === outputOwnerId) return;
+  outputOwnerId = ownerId;
+  session.micVoiceChanged();
+}
 
 function noteBackingFollowOwner(ownerId: string | null, inputLabel: string | null) {
   const key = ownerId ? VoiceLoudnessMemory.key(ownerId, inputLabel) : null;
@@ -2473,8 +2487,12 @@ function noteRoomSong(nowMs: number) {
  * it, and the mix. Measurement only (see AudioSession.mixLoudness).
  */
 function dynamicsLog() {
-  const { compressor, output } = session.dynamicsStatus();
-  return { ...(compressor ? { compressor } : {}), ...(output ? { output } : {}) };
+  const { compressor, secondaryCompressor, output } = session.dynamicsStatus();
+  return {
+    ...(compressor ? { compressor } : {}),
+    ...(secondaryCompressor ? { secondaryCompressor } : {}),
+    ...(output ? { output } : {}),
+  };
 }
 
 function noteMixLoudness(frameSamples: number, nowMs: number) {

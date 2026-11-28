@@ -139,7 +139,7 @@ test('with the voice compressor and the output level on, the room still never cl
  * them, or handed straight over. PCM arrives as it would live, a frame ahead.
  * Returns the room's final output, sample by sample.
  */
-function handOver(outputLevel: boolean, gap: boolean) {
+function handOver(outputLevel: boolean, gap: boolean, voiceArrivesMs = 100) {
   const session = new AudioSession({
     sampleRate: RATE, frameMs: 20, prebufferMs: 0, backingGain: 0.65, retentionMs: 5_000,
     mixOutputLoudness: outputLevel ? { targetLufs: -18, maxBoostDb: 10, maxCutDb: 6, rateDbPerSecond: 10 } : null,
@@ -158,7 +158,11 @@ function handOver(outputLevel: boolean, gap: boolean) {
       const at = first + ahead;
       const t = at / RATE;
       session.ingestBacking(tone(at, 997, -30), RATE, 0);
-      if (!(gap && t >= 6 && t < 7)) session.ingestMic(tone(at, 440, t < 1 ? -80 : t < 6 ? -40 : -6), RATE, 0);
+      // The next singer is heard `voiceArrivesMs` after the hand-over: their
+      // capture starts on the claim and travels to the room.
+      const nextFrom = handAt + voiceArrivesMs / 1000;
+      const level = t < 1 ? -80 : t < 6 ? -40 : t < nextFrom ? -80 : -6;
+      if (!(gap && t >= 6 && t < 7)) session.ingestMic(tone(at, 440, level), RATE, 0);
     }
     if (ms === 6000) {
       boostBeforeHandOver = session.dynamicsStatus().output?.gainDb ?? 0;
@@ -177,18 +181,28 @@ function handOver(outputLevel: boolean, gap: boolean) {
 }
 
 for (const gap of [true, false]) {
-  test(`the next singer's first line comes out as loud as without the output level (${gap ? 'Mic down between' : 'handed straight over'})`, () => {
+  test(`the next singer's first word comes out as loud as without the output level (${gap ? 'Mic down between' : 'handed straight over'})`, () => {
     const leveled = handOver(true, gap);
     const plain = handOver(false, gap);
     assert.ok(leveled.boostBeforeHandOver >= 9, `the quiet singer was boosted (${leveled.boostBeforeHandOver} dB)`);
     const peak = (samples: number[]) => samples.reduce((p, x) => Math.max(p, Math.abs(x)), 0);
-    // The 150 ms release of a straight hand-over, then the next 300 ms.
-    const from = Math.round((leveled.handAt + 0.15) * RATE);
-    const to = Math.round((leveled.handAt + 0.45) * RATE);
+    // From the hand-over's first sample, through the first word.
+    const from = Math.round(leveled.handAt * RATE);
+    const to = Math.round((leveled.handAt + 0.4) * RATE);
     const leveledPeak = peak(leveled.out.slice(from, to));
     const plainPeak = peak(plain.out.slice(from, to));
     assert.ok(plainPeak > 0.1, `the loud singer is there (${plainPeak})`);
     assert.ok(20 * Math.log10(leveledPeak / plainPeak) < 0.5,
-      `first 300 ms: ${(20 * Math.log10(leveledPeak / plainPeak)).toFixed(2)} dB over the unleveled room`);
+      `${(20 * Math.log10(leveledPeak / plainPeak)).toFixed(2)} dB over the unleveled room`);
   });
 }
+
+test('a voice heard at the very moment of a hand-over is held by the limiter for the 20 ms release', () => {
+  const leveled = handOver(true, false, 0);
+  const plain = handOver(false, false, 0);
+  const peak = (samples: number[]) => samples.reduce((p, x) => Math.max(p, Math.abs(x)), 0);
+  const at = (seconds: number) => Math.round(seconds * RATE);
+  assert.ok(peak(leveled.out.slice(at(6), at(6.02))) <= 0.9, 'never past the ceiling');
+  const after = 20 * Math.log10(peak(leveled.out.slice(at(6.02), at(6.4))) / peak(plain.out.slice(at(6.02), at(6.4))));
+  assert.ok(after < 0.5, `from 20 ms on, as unleveled (${after.toFixed(2)} dB)`);
+});

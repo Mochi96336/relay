@@ -569,6 +569,11 @@ Two more stages around that balance, each off by default:
   make-up that restores the singing energy it took. Loud lines come down,
   soft ones come up, the voice stays as loud as the Mic gain set it, and the
   limiter has less to do. A premixed local-file capture skips it.
+  It compresses only a Mic shown not to carry the song: the room correlates
+  voice and song (0-60 ms, per 2 s), and a copy over -24 dB of the song in the
+  mix at a steady lag keeps it at unity, since moving that copy's gain makes
+  the song's own instruments waver. A new capture is unproven until 6 s read
+  clean; after a copy, 40 s.
 - `RELAY_MIX_OUTPUT_LOUDNESS=1` holds the room's output near
   `RELAY_MIX_OUTPUT_TARGET_LUFS` (-18, where a YouTube-normalized song
   arrives on its own) while a voice sings over a song: one gain on the whole
@@ -578,7 +583,8 @@ Two more stages around that balance, each off by default:
   with the duck when the singer does. A peak limiter at -1 dBFS follows it,
   which delays the whole output by 3 ms. Take stems are measured before it.
 
-`[mix-loudness]` carries `compressor` (singing level, reduction, make-up) and
+`[mix-loudness]` carries `compressor` (singing level, reduction, make-up,
+amount, and the copy's level and lag) and
 `output` (gain, target, limited samples) while each is on.
 
 

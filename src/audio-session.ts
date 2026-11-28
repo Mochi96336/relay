@@ -1057,7 +1057,9 @@ export class AudioSession {
   /** The voice compressor and output level, for the room's balance log; null where off. */
   dynamicsStatus() {
     return {
-      compressor: this.micTrack.compressor?.status() ?? null,
+      compressor: this.micTrack.compressor
+        ? { ...this.micTrack.compressor.status(), ...this.micTrack.bleed!.status() }
+        : null,
       output: this.outputLoudness?.status() ?? null,
     };
   }
@@ -1311,6 +1313,10 @@ export class AudioSession {
         audibleMissing: micAudibleMissing,
       });
       const voice = duet ? this.withSecondaryVoice(duet, i, processedVoice.voice) : processedVoice.voice;
+      const bleed = this.micTrack.bleed;
+      if (bleed && bleed.push(processedVoice.voice, song[i] / 32768, songGain)) {
+        this.micTrack.compressor?.setAllowed(!bleed.bleedingSong);
+      }
       if (processedVoice.limited) this.limitedSamples += 1;
       if (processedVoice.heavilyLimited) this.heavyLimitedSamples += 1;
       // Release only once the departing source has run out: silent at the

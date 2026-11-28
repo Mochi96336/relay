@@ -129,5 +129,7 @@ test('with the voice compressor and the output level on, the room still never cl
   assert.equal(clipped, 0);
   const { compressor, output } = session.dynamicsStatus();
   assert.notEqual(compressor!.singingDbfs, null, 'the compressor heard the voice');
+  assert.equal(compressor!.bleeding, false, 'a 440 Hz voice does not carry a 997 Hz song');
+  assert.ok(compressor!.amount > 0, 'so it compresses');
   assert.ok(output!.gainDb !== 0, `the output level moved (${output!.gainDb})`);
 });

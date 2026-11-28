@@ -9,6 +9,7 @@ import { MicInputClipping } from './mic-input-clipping.js';
 import { MicLimiter } from './mic-limiter.js';
 import { MicLowCut } from './mic-low-cut.js';
 import { MicRawMeter } from './mic-raw-meter.js';
+import { VoiceBleedDetector } from './voice-bleed-detector.js';
 import { VoiceCompressor } from './voice-compressor.js';
 import {
   readMicSlewedRange, crossfadeMicReadHeadJump, type MicSlewRead,
@@ -64,6 +65,8 @@ export class MicTrack {
   readonly limiter: MicLimiter;
   /** Null when the voice reaches its limiter uncompressed (`voice-compressor.ts`). */
   readonly compressor: VoiceCompressor | null;
+  /** Whether this voice carries the song; the compressor waits for it to read clean. The room feeds it. */
+  readonly bleed: VoiceBleedDetector | null;
   readonly meter: MicRawMeter;
   readonly captureRestarts = new CaptureRestartBoundaries();
   readonly clipping = new MicInputClipping();
@@ -132,6 +135,7 @@ export class MicTrack {
     this.lowCut = options.lowCutHz ? new MicLowCut(sampleRate, options.lowCutHz) : null;
     this.limiter = new MicLimiter(sampleRate);
     this.compressor = options.voiceCompressor ? new VoiceCompressor(sampleRate) : null;
+    this.bleed = options.voiceCompressor ? new VoiceBleedDetector(sampleRate) : null;
     this.meter = new MicRawMeter(sampleRate);
     this.edge = new SourceOutputEdge(sourceEdgeFadeSamples);
     this.frontier = new MicFrontierCorrection({
@@ -696,6 +700,7 @@ export class MicTrack {
   resetLimiterState() {
     this.limiter.reset();
     this.compressor?.reset();
+    this.bleed?.reset();
     this.micLimiterResetPending = false;
   }
 
@@ -741,6 +746,7 @@ export class MicTrack {
   ) {
     this.seedMicLimiterFromWindow(samples, fromOffset, toOffset, currentMicGainDb);
     this.compressor?.reset();
+    this.bleed?.reset();
     this.micLimiterResetPending = false;
   }
 

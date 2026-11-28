@@ -4,7 +4,8 @@
  *
  *   node scripts/balance-sim.mjs <takeId> [--dir takes] [--target-db 4]
  *     [--max-cut-db 12] [--max-boost-db 6] [--rate-db 1] [--offset-db -4]
- *     [--no-predict] [--out-dir .] [--timeline]
+ *     [--no-predict] [--out-dir .] [--timeline] [--suffix followed]
+ *     [--presence-cut-db 0] [--voice-comp-ratio 1] [--match-loudness]
  *
  * Writes `<takeId>.original.wav` (the stems summed, as the room heard it) and
  * `<takeId>.followed.wav` (the same voice over a song whose gain follows it),
@@ -20,11 +21,20 @@
  * - While the voice does not sing, the gain holds: an instrumental keeps the
  *   level the song had under the voice.
  * Singing is judged against the voice's own noise floor, not a fixed level.
+ *
+ * Two optional treatments for a voice that is loud enough but still covered:
+ * - `--presence-cut-db`: while the voice sings, the song is dipped by that
+ *   much around 2.5 kHz, where a voice's consonants and a dense master meet.
+ * - `--voice-comp-ratio`: the voice is compressed above -30 dBFS RMS before
+ *   anything is measured, so quiet words sit closer to loud ones.
+ * `--match-loudness` brings the result back to the original's integrated
+ * loudness, so a song that made room for the voice does not take the room
+ * down with it.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { LoudnessMeter } from '../shared/loudness-meter.js';
+import { IntegratedLoudness, LoudnessMeter } from '../shared/loudness-meter.js';
 
 const YOUTUBE_TARGET_LKFS = -14;
 /** The song's share in today's mix: 0.65 song gain and the two-source summing headroom. */
@@ -40,6 +50,7 @@ function parseArgs(argv) {
   const o = {
     dir: 'takes', targetDb: 4, maxCutDb: 12, maxBoostDb: 6, rateDb: 1, offsetDb: -4,
     predict: true, outDir: '.', timeline: false, takeId: null,
+    suffix: 'followed', presenceCutDb: 0, voiceCompRatio: 1, matchLoudness: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
@@ -52,6 +63,10 @@ function parseArgs(argv) {
     else if (a === '--no-predict') o.predict = false;
     else if (a === '--out-dir') o.outDir = argv[++i];
     else if (a === '--timeline') o.timeline = true;
+    else if (a === '--suffix') o.suffix = argv[++i];
+    else if (a === '--presence-cut-db') o.presenceCutDb = Number(argv[++i]);
+    else if (a === '--voice-comp-ratio') o.voiceCompRatio = Number(argv[++i]);
+    else if (a === '--match-loudness') o.matchLoudness = true;
     else o.takeId = a;
   }
   if (!o.takeId) throw new Error('usage: balance-sim.mjs <takeId> [options]');
@@ -131,10 +146,60 @@ function median(values) {
   return sorted[Math.floor(sorted.length / 2)];
 }
 
+function integratedLufs(samples, sampleRate) {
+  const meter = new LoudnessMeter(sampleRate);
+  const integrated = new IntegratedLoudness();
+  for (let i = 0; i < samples.length; i += 1) {
+    if (meter.push(samples[i] / 32768)) integrated.add(meter.momentaryMeanSquare);
+  }
+  return integrated.lufs;
+}
+
+/**
+ * Feed-forward RMS compressor above -30 dBFS; 10 ms attack, 150 ms release.
+ * Made up to the input's integrated loudness, so it changes the voice's
+ * dynamics and not its level.
+ */
+function compress(samples, sampleRate, ratio) {
+  if (ratio <= 1) return samples;
+  const out = new Float64Array(samples.length);
+  const thresholdDb = -30;
+  const attack = Math.exp(-1 / (0.010 * sampleRate));
+  const release = Math.exp(-1 / (0.150 * sampleRate));
+  let power = 0;
+  for (let i = 0; i < samples.length; i += 1) {
+    const x = samples[i] / 32768;
+    const p = x * x;
+    power = p > power ? attack * power + (1 - attack) * p : release * power + (1 - release) * p;
+    const levelDb = 10 * Math.log10(power + 1e-12);
+    const over = levelDb - thresholdDb;
+    const gainDb = over > 0 ? -over * (1 - 1 / ratio) : 0;
+    out[i] = x * 10 ** (gainDb / 20);
+  }
+  const compressed = Int16Array.from(out, (v) => clamp(Math.round(v * 32768), -32768, 32767));
+  const makeup = 10 ** (((integratedLufs(samples, sampleRate) ?? 0) - (integratedLufs(compressed, sampleRate) ?? 0)) / 20);
+  return Int16Array.from(out, (v) => clamp(Math.round(v * makeup * 32768), -32768, 32767));
+}
+
+/** RBJ band-pass (0 dB peak) at 2.5 kHz, Q 0.8: the presence band a dip removes. */
+function presenceBand(sampleRate) {
+  const w0 = (2 * Math.PI * 2500) / sampleRate;
+  const alpha = Math.sin(w0) / (2 * 0.8);
+  const a0 = 1 + alpha;
+  const b0 = alpha / a0, b2 = -alpha / a0, a1 = (-2 * Math.cos(w0)) / a0, a2 = (1 - alpha) / a0;
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  return (x) => {
+    const y = b0 * x + b2 * x2 - a1 * y1 - a2 * y2;
+    x2 = x1; x1 = x; y2 = y1; y1 = y;
+    return y;
+  };
+}
+
 async function main() {
   const o = parseArgs(process.argv.slice(2));
   const stemDir = path.join(o.dir, 'stems');
-  const voice = readWav(path.join(stemDir, `${o.takeId}-voice.wav`));
+  const rawVoice = readWav(path.join(stemDir, `${o.takeId}-voice.wav`));
+  const voice = { sampleRate: rawVoice.sampleRate, samples: compress(rawVoice.samples, rawVoice.sampleRate, o.voiceCompRatio) };
   const backing = readWav(path.join(stemDir, `${o.takeId}-backing.wav`));
   const sampleRate = voice.sampleRate;
   const length = Math.min(voice.samples.length, backing.samples.length);
@@ -157,6 +222,7 @@ async function main() {
   const blocks = Math.ceil(length / blockSamples);
   const meters = { voice: new LoudnessMeter(sampleRate), backing: new LoudnessMeter(sampleRate) };
   const gainAtBlock = new Float64Array(blocks + 1);
+  const singingAtBlock = new Uint8Array(blocks + 1);
   const singingVoiceMs = [];
   let gainDb = 0;
   let floor = 0;
@@ -202,6 +268,7 @@ async function main() {
     if (b === 4) floor = vM;
     floor = Number.isFinite(vM) && vM < floor ? vM : floor + FLOOR_RISE_DB_PER_BLOCK;
     const singing = Number.isFinite(vM) && vM > Math.max(floor + SINGING_ABOVE_FLOOR_DB, -60);
+    singingAtBlock[b] = singing ? 1 : 0;
     if (singing) singingVoiceMs.push(meters.voice.momentaryMeanSquare);
 
     const songPresent = bS !== null && Number.isFinite(bS) && bS > -60;
@@ -222,25 +289,43 @@ async function main() {
 
   // Render: gain interpolated across each block so it never steps.
   const original = new Int16Array(length);
-  const followed = new Int16Array(length);
+  const followed = new Float64Array(length);
   let clipped = 0;
+  const band = presenceBand(sampleRate);
+  const dipFull = 1 - 10 ** (-Math.abs(o.presenceCutDb) / 20);
+  // The dip eases in and out over about 200 ms with the singing.
+  const dipStep = 1 / (0.2 * sampleRate);
+  let dip = 0;
   for (let b = 0; b < blocks; b += 1) {
     const start = b * blockSamples;
     const end = Math.min(length, start + blockSamples);
     const g0 = 10 ** (gainAtBlock[b] / 20);
     const g1 = 10 ** (gainAtBlock[b + 1] / 20);
+    const dipTarget = singingAtBlock[b] ? 1 : 0;
     for (let i = start; i < end; i += 1) {
       const g = g0 + ((g1 - g0) * (i - start)) / blockSamples;
       const v = voice.samples[i];
-      original[i] = clamp(v + backing.samples[i], -32768, 32767);
-      const mixed = v + backing.samples[i] * g;
-      if (mixed > 32767 || mixed < -32768) clipped += 1;
-      followed[i] = clamp(Math.round(mixed), -32768, 32767);
+      original[i] = clamp(rawVoice.samples[i] + backing.samples[i], -32768, 32767);
+      dip += clamp(dipTarget - dip, -dipStep, dipStep);
+      const song = backing.samples[i] - dipFull * dip * band(backing.samples[i]);
+      followed[i] = v + song * g;
     }
+  }
+  let makeupDb = 0;
+  if (o.matchLoudness) {
+    const unscaled = Int16Array.from(followed, (v) => clamp(Math.round(v), -32768, 32767));
+    makeupDb = (integratedLufs(original, sampleRate) ?? 0) - (integratedLufs(unscaled, sampleRate) ?? 0);
+  }
+  const makeup = 10 ** (makeupDb / 20);
+  const rendered = new Int16Array(length);
+  for (let i = 0; i < length; i += 1) {
+    const value = followed[i] * makeup;
+    if (value > 32767 || value < -32768) clipped += 1;
+    rendered[i] = clamp(Math.round(value), -32768, 32767);
   }
   mkdirSync(o.outDir, { recursive: true });
   writeWav(path.join(o.outDir, `${o.takeId}.original.wav`), sampleRate, original);
-  writeWav(path.join(o.outDir, `${o.takeId}.followed.wav`), sampleRate, followed);
+  writeWav(path.join(o.outDir, `${o.takeId}.${o.suffix}.wav`), sampleRate, rendered);
 
   console.log(`target: voice ${o.targetDb} dB over the song · gain ${-o.maxCutDb}..+${o.maxBoostDb} dB at ${o.rateDb} dB/s · prediction ${o.predict ? `on (offset ${o.offsetDb} dB)` : 'off'}`);
   console.log('song          youtube  predicted  measured  pred.err   start gain  gain range     voice−song before → after (median)');
@@ -258,11 +343,11 @@ async function main() {
       `     ${fmt(median(part.before))} → ${fmt(median(part.after))}`,
     ].join(' '));
   }
-  console.log(`clipped samples in the followed mix: ${clipped}`);
+  console.log(`loudness make-up: ${makeupDb.toFixed(1)} dB · clipped samples: ${clipped}`);
   for (const [t, song, v, s, g, singing, fl] of rows) {
     console.log(`  ${fmt(t, 6)}s ${String(song ?? '').slice(0, 11).padEnd(11)} voice ${fmt(v)} song ${fmt(s)} gain ${fmt(g)} ${singing ? 'sing' : '    '} floor ${fmt(fl)}`);
   }
-  console.log(`wrote ${path.join(o.outDir, `${o.takeId}.original.wav`)} and .followed.wav`);
+  console.log(`wrote ${path.join(o.outDir, `${o.takeId}.original.wav`)} and .${o.suffix}.wav`);
 }
 
 main().catch((error) => {

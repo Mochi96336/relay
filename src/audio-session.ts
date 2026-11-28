@@ -1276,9 +1276,9 @@ export class AudioSession {
     // A copy can run a little ahead of the song: the canceller reads past the
     // frame from what the song timeline already holds.
     const songAhead = (count: number) => readPcmRange(this.backing, startSample + this.frameSamples, count);
-    this.micTrack.prepareBleed(song, songAhead, plan);
+    this.micTrack.prepareBleed(song, songAhead, plan, mic);
     const duet = this.secondary ? this.readSecondaryFrame(this.secondary, startSample) : null;
-    if (duet) duet.secondary.track.prepareBleed(song, songAhead, duet.plan);
+    if (duet) duet.secondary.track.prepareBleed(song, songAhead, duet.plan, duet.read.samples);
     this.micTrack.micUnplayableRunFrames = this.bus.micExpected
       && micReadEvidence.gapSamples + micReadEvidence.frontierMissingSamples > 0
       ? this.micTrack.micUnplayableRunFrames + 1

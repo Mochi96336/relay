@@ -41,11 +41,22 @@ const PRE_LAG_MS = 3;
 const TAPS_MS = 35;
 /**
  * Normalized step, against the reference's power summed over the partitions.
- * 1 takes a copy 23 dB down in 1 s and leaves its misadjustment (the song
- * through slightly wrong taps) about 20 dB under a voice that sings from the
- * first second; 0.25 needed 3 s for 28 dB.
+ * Normalizing by the newest block's power alone ran away at a song's
+ * transient (old loud blocks, a quiet now) and popped a real Take 12 dB over
+ * the Mic.
  */
-const STEP = 1;
+const STEP = 0.5;
+/**
+ * It may only take energy out. Taking the whole estimate adds energy to a
+ * window exactly when the estimate's best fit to the Mic, g = <mic,y>/<y,y>,
+ * is under 1/2; there it is scaled by 2g, which leaves the window's energy
+ * where the Mic had it. A right estimate is taken whole, a wrong one (a
+ * filter running away at a transient, a phone gating its own Mic) not at
+ * all: on a real Take that was a 12 dB pop over the Mic. Scaling by g itself
+ * also cut a right estimate under a loud singer, whose voice makes g noisy.
+ * Scales are interpolated across windows, never above a window's own.
+ */
+const SAFE_WINDOW_MS = 5;
 /** Per-bin power smoothing across blocks. */
 const POWER_SMOOTHING = 0.9;
 /** Cross-spectrum smoothing for the coherence: about 30 blocks, 150 ms. */
@@ -113,6 +124,7 @@ export class VoiceBleedCanceller {
   private readonly mic: Float64Array;
   private readonly scratchRe: Float64Array;
   private readonly scratchIm: Float64Array;
+  private readonly scratchPower: Float64Array;
   private constrainNext = 0;
   private delay = 0;
   private engaged = false;
@@ -120,7 +132,13 @@ export class VoiceBleedCanceller {
   private running = false;
   private fade = 0;
   private divergedFrames = 0;
+  /** The filter's own estimate, unscaled, for learning. */
+  private readonly rawEstimate: Float64Array;
+  private readonly safeWindow: number;
+  private readonly windowScales: Float64Array;
+  private lastWindowScale = 1;
   private learned = false;
+  private runaways = 0;
   private micEnergy = 0;
   private residualEnergy = 0;
 
@@ -146,9 +164,13 @@ export class VoiceBleedCanceller {
     this.power = new Float64Array(this.size);
     this.errorPower = new Float64Array(this.size);
     this.estimate = new Float64Array(frameSamples);
+    this.rawEstimate = new Float64Array(frameSamples);
+    this.safeWindow = Math.max(1, Math.round((SAFE_WINDOW_MS / 1000) * sampleRate));
+    this.windowScales = new Float64Array(Math.ceil(frameSamples / this.safeWindow));
     this.mic = new Float64Array(frameSamples);
     this.scratchRe = new Float64Array(this.size);
     this.scratchIm = new Float64Array(this.size);
+    this.scratchPower = new Float64Array(this.size);
   }
 
   /** Taps in all. */
@@ -200,16 +222,19 @@ export class VoiceBleedCanceller {
     this.engaged = false;
     this.running = false;
     this.fade = 0;
+    this.lastWindowScale = 1;
     this.micEnergy = 0;
     this.residualEnergy = 0;
   }
 
   /**
    * The song for this frame, as delivered and aligned with the frame the mix
-   * is about to sum, and the song buffered past it (`lookaheadSamples`, or
-   * fewer). Returns whether this frame carries an estimate.
+   * is about to sum, the song buffered past it (`lookaheadSamples`, or
+   * fewer), and this frame's Mic as it will be read, for the scaling that
+   * keeps the canceller from adding anything. Returns whether this frame
+   * carries an estimate.
    */
-  prepare(song: Int16Array, ahead: Int16Array | null = null) {
+  prepare(song: Int16Array, ahead: Int16Array | null = null, mic: Int16Array | null = null) {
     for (let i = 0; i < this.frameSamples; i += 1) {
       this.song[(this.songCount + i) & (SONG_HISTORY - 1)] = (song[i] ?? 0) / 32768;
     }
@@ -231,7 +256,39 @@ export class VoiceBleedCanceller {
       this.blockCount += 1;
     }
     for (let b = 0; b < BLOCKS_PER_FRAME; b += 1) this.estimateBlock(b);
+    this.rawEstimate.set(this.estimate);
+    if (mic) this.scaleToMic(mic);
     return true;
+  }
+
+  /** Scale the estimate, window by window, so that it never adds energy to `mic`. */
+  private scaleToMic(mic: Int16Array) {
+    const w = this.safeWindow;
+    const n = this.frameSamples;
+    for (let k = 0; k * w < n; k += 1) {
+      let cross = 0;
+      let energy = 0;
+      for (let i = k * w; i < Math.min(n, (k + 1) * w); i += 1) {
+        const m = (mic[i] ?? 0) / 32768;
+        const y = this.rawEstimate[i];
+        cross += m * y;
+        energy += y * y;
+      }
+      this.windowScales[k] = energy > 0 ? Math.min(1, Math.max(0, (2 * cross) / energy)) : 1;
+    }
+    // Interpolated from window centre to centre, from the last frame's last.
+    for (let i = 0; i < n; i += 1) {
+      const position = (i - (w - 1) / 2) / w;
+      const k = Math.floor(position);
+      const fraction = position - k;
+      const from = k < 0 ? this.lastWindowScale : this.windowScales[Math.min(k, this.windowScales.length - 1)];
+      const to = this.windowScales[Math.min(Math.max(k + 1, 0), this.windowScales.length - 1)];
+      // Never over the sample's own window's safe scale: a drop takes hold at
+      // once (a gated Mic stays silent), a rise is still smooth.
+      const own = this.windowScales[Math.floor(i / w)];
+      this.estimate[i] = this.rawEstimate[i] * Math.min(own, from + (to - from) * fraction);
+    }
+    this.lastWindowScale = this.windowScales[this.windowScales.length - 1];
   }
 
   /** The reference spectrum of block `blockIndex` at the current delay; returns its new samples' mean power. */
@@ -305,7 +362,7 @@ export class VoiceBleedCanceller {
       let blockEstimate = 0;
       for (let i = 0; i < block; i += 1) {
         const m = this.mic[b * block + i];
-        const y = this.estimate[b * block + i];
+        const y = this.rawEstimate[b * block + i];
         const e = m - y;
         eRe[size - block + i] = e;
         blockMic += m * m;
@@ -323,7 +380,10 @@ export class VoiceBleedCanceller {
     this.residualEnergy = residualEnergy;
     if (micEnergy > 1e-9 && residualEnergy > DIVERGED_RATIO * micEnergy) {
       this.divergedFrames += 1;
-      if (this.divergedFrames >= DIVERGED_FRAMES) this.resetWeights();
+      if (this.divergedFrames >= DIVERGED_FRAMES) {
+        this.resetWeights();
+        this.runaways += 1;
+      }
     } else {
       this.divergedFrames = 0;
     }
@@ -332,10 +392,17 @@ export class VoiceBleedCanceller {
   private learnBlock(b: number, eRe: Float64Array, eIm: Float64Array) {
     const { size, block, partitions } = this;
     this.fft.transform(eRe, eIm);
-    const newest = this.spectrum(this.frameBlock + b);
+    // The reference power each partition actually carries, summed (as MDF
+    // does), so an old loud block is not stepped as if the song were quiet.
+    const summed = this.scratchPower;
+    summed.fill(0);
+    for (let p = 0; p < partitions; p += 1) {
+      const { re, im } = this.spectrum(this.frameBlock + b - p);
+      for (let k = 0; k < size; k += 1) summed[k] += re[k] * re[k] + im[k] * im[k];
+    }
     let floor = 0;
     for (let k = 0; k < size; k += 1) {
-      const x2 = newest.re[k] ** 2 + newest.im[k] ** 2;
+      const x2 = summed[k];
       this.power[k] = this.power[k] === 0 ? x2 : POWER_SMOOTHING * this.power[k] + (1 - POWER_SMOOTHING) * x2;
       floor += this.power[k];
       const e2 = eRe[k] ** 2 + eIm[k] ** 2;
@@ -355,14 +422,16 @@ export class VoiceBleedCanceller {
         const xi = re[k] * eIm[k] - im[k] * eRe[k];
         cr[k] = c * cr[k] + (1 - c) * xr;
         ci[k] = c * ci[k] + (1 - c) * xi;
-        const measured = this.power[k] > 0 && this.errorPower[k] > 0
-          ? Math.min(1, (cr[k] ** 2 + ci[k] ** 2) / (this.power[k] * this.errorPower[k]))
+        // Coherence against this partition's share of the summed power.
+        const share = this.power[k] / partitions;
+        const measured = share > 0 && this.errorPower[k] > 0
+          ? Math.min(1, (cr[k] ** 2 + ci[k] ** 2) / (share * this.errorPower[k]))
           : 0;
         // Unrelated signals still read about 1/66 over these 66-odd blocks;
         // that bias, learned, left the voice with noise 22 dB under it.
         const coherence = Math.max(0, (measured - COHERENCE_BIAS) / (1 - COHERENCE_BIAS));
         if (coherence === 0) continue;
-        const scale = (STEP * coherence) / (partitions * this.power[k] + regularization);
+        const scale = (STEP * coherence) / (this.power[k] + regularization);
         wr[k] += scale * xr;
         wi[k] += scale * xi;
       }
@@ -421,6 +490,7 @@ export class VoiceBleedCanceller {
       engaged: this.engaged,
       fade: Math.round(this.fade * 100) / 100,
       delaySamples: this.delay,
+      runaways: this.runaways,
       /** Mic over what is left of it, dB, over the last frame: singing keeps this small. */
       lastFrameReductionDb: reduction === null ? null : Math.round(reduction * 10) / 10,
     };

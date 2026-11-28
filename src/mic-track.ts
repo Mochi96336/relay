@@ -781,10 +781,10 @@ export class MicTrack {
    * Before this frame's samples: the song it is mixed with, for the canceller.
    * A frame whose Mic alignment jumped holds what was learned no longer.
    */
-  prepareBleed(song: Int16Array, ahead: (count: number) => Int16Array, plan: { canCrossfadeReadHeadJump: boolean }) {
+  prepareBleed(song: Int16Array, ahead: (count: number) => Int16Array, plan: { canCrossfadeReadHeadJump: boolean }, mic: Int16Array) {
     if (!this.canceller) return;
     if (plan.canCrossfadeReadHeadJump) this.canceller.resetWeights();
-    this.canceller.prepare(song, this.canceller.active ? ahead(this.canceller.lookaheadSamples) : null);
+    this.canceller.prepare(song, this.canceller.active ? ahead(this.canceller.lookaheadSamples) : null, mic);
   }
 
   /** After this frame: learn from it, unless the Mic or song had a hole in it. */

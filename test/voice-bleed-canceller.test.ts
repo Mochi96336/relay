@@ -22,7 +22,11 @@ function noise(seed: number) {
  * an echo 1 ms after, and a voice at `voiceLevel`. Returns energies measured
  * over the last half.
  */
-function run(options: { seconds?: number; voiceLevel: number; copy?: boolean; lagSamples?: number | null; pathLagSamples?: number }) {
+function run(options: {
+  seconds?: number; voiceLevel: number; copy?: boolean; lagSamples?: number | null; pathLagSamples?: number;
+  /** The phone gates its own Mic, copy and all, over this span of seconds. */
+  gate?: [number, number];
+}) {
   const seconds = options.seconds ?? 10;
   const canceller = new VoiceBleedCanceller(RATE, FRAME);
   const songNoise = noise(3);
@@ -37,19 +41,31 @@ function run(options: { seconds?: number; voiceLevel: number; copy?: boolean; la
   const pathLag = options.pathLagSamples ?? 576;
   const sums = { copy: 0, left: 0, voice: 0, voiceError: 0 };
   const outputs: number[] = [];
+  const mics: number[] = [];
   for (let f = 0; f < n / FRAME; f += 1) {
     const frame = new Int16Array(FRAME);
     for (let i = 0; i < FRAME; i += 1) frame[i] = Math.round(song[f * FRAME + i] * 32767);
     if (f % 100 === 0) {
       canceller.setPath(options.lagSamples === null ? null : { lagSamples: options.lagSamples ?? 576, copyGain: 0.35 });
     }
-    canceller.prepare(frame);
+    const micFrame = new Int16Array(FRAME);
+    const voices = new Float64Array(FRAME);
+    const copies = new Float64Array(FRAME);
     for (let i = 0; i < FRAME; i += 1) {
       const t = f * FRAME + i;
-      const copy = options.copy === false || t < pathLag + 48 ? 0 : -0.3 * song[t - pathLag] + 0.1 * song[t - pathLag - 48];
-      const voice = options.voiceLevel * voiceNoise();
-      const mic = Math.round((copy + voice) * 32767) / 32768;
+      const gated = options.gate !== undefined && t >= options.gate[0] * RATE && t < options.gate[1] * RATE;
+      copies[i] = gated || options.copy === false || t < pathLag + 48 ? 0 : -0.3 * song[t - pathLag] + 0.1 * song[t - pathLag - 48];
+      voices[i] = gated ? 0 : options.voiceLevel * voiceNoise();
+      micFrame[i] = Math.round((copies[i] + voices[i]) * 32767);
+    }
+    canceller.prepare(frame, null, micFrame);
+    for (let i = 0; i < FRAME; i += 1) {
+      const t = f * FRAME + i;
+      const copy = copies[i];
+      const voice = voices[i];
+      const mic = micFrame[i] / 32768;
       const out = mic - canceller.cancel(i, mic);
+      mics.push(mic);
       outputs.push(out);
       if (t > n / 2) {
         sums.copy += copy * copy;
@@ -60,7 +76,7 @@ function run(options: { seconds?: number; voiceLevel: number; copy?: boolean; la
     canceller.finishFrame(true);
   }
   const db = (a: number, b: number) => 10 * Math.log10(a / b);
-  return { reductionDb: db(sums.copy, sums.left), leftUnderVoiceDb: sums.voice ? db(sums.left, sums.voice) : null, canceller, outputs };
+  return { reductionDb: db(sums.copy, sums.left), leftUnderVoiceDb: sums.voice ? db(sums.left, sums.voice) : null, canceller, outputs, mics };
 }
 
 test('a copy alone is taken out of the Mic', () => {
@@ -97,6 +113,28 @@ test('with no copy heard, a Mic passes untouched, sample for sample', () => {
   assert.equal(ahead.prepare(new Int16Array(FRAME)), false, 'a copy 150 ms ahead of the song, past what is read ahead, is left alone');
   ahead.setPath({ lagSamples: -480, copyGain: 0.3 });
   assert.equal(ahead.prepare(new Int16Array(FRAME), new Int16Array(ahead.lookaheadSamples)), true, 'one 10 ms ahead is cancelled');
+});
+
+test('a Mic that suddenly stops carrying the copy is never made louder', () => {
+  // Converged on the copy, then the phone gates its Mic for 200 ms while the
+  // song plays on: the whole estimate would be a copy added, inverted. On a
+  // real Take that was a pop 12 dB over the Mic.
+  const { outputs, mics } = run({ voiceLevel: 0.01, seconds: 6, gate: [5, 5.2] });
+  const window = RATE / 200;
+  let worst = -Infinity;
+  for (let start = 0; start + window <= outputs.length; start += window) {
+    let out = 0;
+    let mic = 0;
+    for (let i = start; i < start + window; i += 1) {
+      out += outputs[i] ** 2;
+      mic += mics[i] ** 2;
+    }
+    if (mic > 1e-9) worst = Math.max(worst, 10 * Math.log10(out / mic));
+  }
+  assert.ok(worst < 1, `worst 5 ms window ${worst.toFixed(1)} dB over the Mic`);
+  let gatedOut = 0;
+  for (let i = 5 * RATE; i < 5.2 * RATE; i += 1) gatedOut = Math.max(gatedOut, Math.abs(outputs[i]));
+  assert.ok(gatedOut < 1e-3, `a silent Mic stays silent (${gatedOut})`);
 });
 
 test('a copy whose lag drifts is followed', () => {

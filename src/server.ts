@@ -267,6 +267,15 @@ const session = new AudioSession({
   backingRetentionMs: BACKING_RETENTION_MS,
   // Browser voice processing is off, and its high-pass with it.
   micLowCutHz: relayConfig.micLowCutHz,
+  voiceCompressor: relayConfig.voiceCompressor,
+  mixOutputLoudness: relayConfig.mixOutputLoudness
+    ? {
+        targetLufs: relayConfig.mixOutputTargetLufs,
+        maxBoostDb: relayConfig.mixOutputMaxBoostDb,
+        maxCutDb: relayConfig.mixOutputMaxCutDb,
+        rateDbPerSecond: relayConfig.mixOutputRateDbPerSecond,
+      }
+    : null,
 });
 
 /**
@@ -2442,6 +2451,11 @@ function noteRoomSong(nowMs: number) {
  * voice and the song as they sit in the mix, the song as the Robot delivered
  * it, and the mix. Measurement only (see AudioSession.mixLoudness).
  */
+function dynamicsLog() {
+  const { compressor, output } = session.dynamicsStatus();
+  return { ...(compressor ? { compressor } : {}), ...(output ? { output } : {}) };
+}
+
 function noteMixLoudness(frameSamples: number, nowMs: number) {
   mixLoudnessSamples += frameSamples;
   if (mixLoudnessSamples < MIX_LOUDNESS_REPORT_SAMPLES) return;
@@ -2467,6 +2481,7 @@ function noteMixLoudness(frameSamples: number, nowMs: number) {
       ? Math.round((voice - backing) * 10) / 10
       : null,
     ...(backingFollow ? { backingFollow: backingFollow.status() } : {}),
+    ...dynamicsLog(),
   }));
 }
 

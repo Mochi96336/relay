@@ -1,0 +1,106 @@
+import { LoudnessMeter } from '../shared/loudness-meter.js';
+import { SingingGate } from './backing-follow.js';
+import { MicLimiter } from './mic-limiter.js';
+
+/**
+ * The room's output held at one loudness while someone sings.
+ *
+ * Once the song follows the voice (backing-follow.ts), the mix is about as
+ * loud as the voice, and voices differ by Mic: replaying 2026-11-28 Takes
+ * with the song following put them at -17, -25 and -28 LUFS, where the fixed
+ * song gain had left them at -18 to -24. Listeners heard each singer change
+ * as a volume jump.
+ *
+ * One gain on the whole mix, so the balance the song's gain set is kept:
+ * - While a voice sings over a song, the gain moves at most `rateDbPerSecond`
+ *   toward the mix at `targetLufs`, bounded by `maxBoostDb` and `maxCutDb`.
+ * - Otherwise it holds, so an instrumental under a held Mic does not swell
+ *   back into what the song's gain took out of it.
+ * - It is scaled by the bus's duck: when the singer leaves, the song returns
+ *   to its own level and the boost leaves with it, on the same ramp.
+ *
+ * Boosting can lift peaks the summing headroom had kept clear, so a peak
+ * limiter at the Mic limiter's ceiling follows, its look-ahead bought with a
+ * 3 ms delay of the whole output. That delay is the same for voice and song.
+ * The target is measured on the mix before this gain, so it never measures
+ * itself.
+ */
+
+export type MixOutputLoudnessOptions = {
+  targetLufs: number;
+  maxBoostDb: number;
+  maxCutDb: number;
+  rateDbPerSecond: number;
+};
+
+/** Under this the mix is a gap, not something to set a level from. */
+const MIX_PRESENT_LUFS = -50;
+/** The voice meter reports every 100 ms block. */
+const VOICE_BLOCK_MS = 100;
+
+export class MixOutputLoudness {
+  private readonly meter: LoudnessMeter;
+  private readonly limiter: MicLimiter;
+  private readonly delay: Float64Array;
+  private readonly stepDbPerSample: number;
+  private readonly gate = new SingingGate();
+  private delayIndex = 0;
+  private gainDb = 0;
+  private wantedDb = 0;
+  private appliedDb = 0;
+  private appliedLinear = 1;
+  private limitedSamples = 0;
+
+  constructor(sampleRate: number, private readonly options: MixOutputLoudnessOptions) {
+    this.meter = new LoudnessMeter(sampleRate);
+    this.limiter = new MicLimiter(sampleRate);
+    this.delay = new Float64Array(this.limiter.lookaheadSamples);
+    this.stepDbPerSample = options.rateDbPerSecond / sampleRate;
+  }
+
+  /** Output delay, samples: the limiter's look-ahead. */
+  get latencySamples() {
+    return this.delay.length;
+  }
+
+  /** The voice's momentary loudness, once per 100 ms block; decides when the level may move. */
+  observeVoice(momentaryLufs: number | null) {
+    this.gate.update(momentaryLufs, VOICE_BLOCK_MS);
+  }
+
+  /** One mixed sample in, one delayed and leveled sample out. `duck` is the bus's 0..1 voice-over-song share. */
+  process(value: number, duck: number) {
+    if (this.meter.push(value)) {
+      const mix = this.meter.shortTermLufs;
+      // Holding stops a move in progress too, not only the next one.
+      this.wantedDb = duck >= 1 && this.gate.singing && mix !== null && Number.isFinite(mix) && mix > MIX_PRESENT_LUFS
+        ? Math.min(this.options.maxBoostDb, Math.max(-this.options.maxCutDb, this.options.targetLufs - mix))
+        : this.gainDb;
+    }
+    if (this.gainDb !== this.wantedDb) {
+      const step = Math.min(this.stepDbPerSample, Math.abs(this.wantedDb - this.gainDb));
+      this.gainDb += this.wantedDb > this.gainDb ? step : -step;
+    }
+    const applied = this.gainDb * duck;
+    if (applied !== this.appliedDb) {
+      this.appliedDb = applied;
+      this.appliedLinear = 10 ** (applied / 20);
+    }
+    const gained = value * this.appliedLinear;
+    const delayed = this.delay[this.delayIndex];
+    this.delay[this.delayIndex] = gained;
+    this.delayIndex = (this.delayIndex + 1) % this.delay.length;
+    const out = this.limiter.apply(delayed, gained);
+    if (this.limiter.limiting) this.limitedSamples += 1;
+    return out;
+  }
+
+  status() {
+    return {
+      gainDb: Math.round(this.appliedDb * 10) / 10,
+      wantedDb: Math.round(this.wantedDb * 10) / 10,
+      singing: this.gate.singing,
+      limitedSamples: this.limitedSamples,
+    };
+  }
+}

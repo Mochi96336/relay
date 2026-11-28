@@ -174,6 +174,15 @@ export function loadRelayConfig(env: Env = process.env) {
     backingFollowYoutubeLoudness: envBoolean(env, 'RELAY_BACKING_FOLLOW_YOUTUBE_LOUDNESS', true),
     // YouTube's stereo loudness against the mono song the Robot captures.
     backingFollowYoutubeOffsetDb: envNumber(env, 'RELAY_BACKING_FOLLOW_YOUTUBE_OFFSET_DB', -4, { min: -20, max: 10 }),
+    // Compress each voice ahead of its limiter (voice-compressor.ts). Off by default.
+    voiceCompressor: envBoolean(env, 'RELAY_VOICE_COMPRESSOR', false),
+    // Hold the output at one loudness while someone sings (mix-output-loudness.ts). Off by default.
+    mixOutputLoudness: envBoolean(env, 'RELAY_MIX_OUTPUT_LOUDNESS', false),
+    // Where a song YouTube normalized arrives on its own, so a sung mix sits where the song alone did.
+    mixOutputTargetLufs: envNumber(env, 'RELAY_MIX_OUTPUT_TARGET_LUFS', -18, { min: -40, max: -6 }),
+    mixOutputMaxBoostDb: envNumber(env, 'RELAY_MIX_OUTPUT_MAX_BOOST_DB', 10, { min: 0, max: 20 }),
+    mixOutputMaxCutDb: envNumber(env, 'RELAY_MIX_OUTPUT_MAX_CUT_DB', 6, { min: 0, max: 20 }),
+    mixOutputRateDbPerSecond: envNumber(env, 'RELAY_MIX_OUTPUT_RATE_DB_PER_S', 1, { min: 0.1, max: 10 }),
   } as const;
 }
 

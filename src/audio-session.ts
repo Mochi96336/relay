@@ -25,6 +25,7 @@ import { MicTrack, type AlignmentState, type MicReadPlan } from './mic-track.js'
 import { SourceOutputEdge } from './source-output-edge.js';
 import { declickSourceGap } from './pcm-source-edge-taper.js';
 import { LoudnessMeter } from '../shared/loudness-meter.js';
+import { MixOutputLoudness, type MixOutputLoudnessOptions } from './mix-output-loudness.js';
 
 /**
  * Owns the live mix: both PCM timelines, the session clock, the alignment the
@@ -220,6 +221,13 @@ export type AudioSessionOptions = {
    * `MIC_LOW_CUT_HZ`; omitted or 0, Mic PCM is placed exactly as it arrived.
    */
   micLowCutHz?: number | null;
+  /** Compress each voice ahead of its limiter (`voice-compressor.ts`); the live room passes `RELAY_VOICE_COMPRESSOR`. */
+  voiceCompressor?: boolean;
+  /**
+   * Hold the output at one loudness while a voice sings (`mix-output-loudness.ts`);
+   * omitted or null, the mix is emitted as summed. Adds 3 ms of output delay.
+   */
+  mixOutputLoudness?: MixOutputLoudnessOptions | null;
 };
 
 export class AudioSession {
@@ -234,6 +242,7 @@ export class AudioSession {
   private readonly bus: MixBus;
   /** Measurement only: nothing reads these to change the audio. */
   private readonly loudness: Record<keyof MixLoudness, LoudnessMeter>;
+  private readonly outputLoudness: MixOutputLoudness | null;
   private readonly retentionSamples: number;
   private readonly backingRetentionSamples: number;
 
@@ -318,6 +327,7 @@ export class AudioSession {
       walkLimitMs: this.micWalkLimitMs,
       frontierPromptReleaseMs: Math.min(MIC_FRONTIER_PROMPT_RELEASE_MS, this.micWalkLimitMs),
       lowCutHz: options.micLowCutHz ?? null,
+      voiceCompressor: options.voiceCompressor ?? false,
     };
     this.micTrack = new MicTrack(this.micTrackOptions);
     // Keep the existing single-Mic methods literally unchanged: their fields
@@ -338,6 +348,9 @@ export class AudioSession {
       backingGain: options.backingGain,
       voiceCeiling: this.micLimiter.ceiling,
     });
+    this.outputLoudness = options.mixOutputLoudness
+      ? new MixOutputLoudness(options.sampleRate, options.mixOutputLoudness)
+      : null;
     this.loudness = {
       voice: new LoudnessMeter(options.sampleRate),
       voiceSource: new LoudnessMeter(options.sampleRate),
@@ -526,11 +539,13 @@ export class AudioSession {
    * phone mixed them before sending. Raising it by the room's voice gain would
    * clip it, so it is mixed at unity while the room setting is kept for the
    * next ordinary capture. The low cut is for breath on a capsule; the song's
-   * bass in a premixed capture is music, so that capture skips it.
+   * bass in a premixed capture is music, so that capture skips it, and the
+   * compressor too: compressing the song with the voice would pump it.
    */
   setMicPremixed(premixed: boolean) {
     this.micPremixedValue = premixed;
     this.micTrack.lowCut?.setEnabled(!premixed);
+    this.micTrack.compressor?.setEnabled(!premixed);
     this.applyMicGain();
   }
 
@@ -1039,6 +1054,14 @@ export class AudioSession {
     return this.bus.balanceDb;
   }
 
+  /** The voice compressor and output level, for the room's balance log; null where off. */
+  dynamicsStatus() {
+    return {
+      compressor: this.micTrack.compressor?.status() ?? null,
+      output: this.outputLoudness?.status() ?? null,
+    };
+  }
+
   /** Current loudness at each measured point of the mix. */
   mixLoudness(): MixLoudness {
     const point = (meter: LoudnessMeter): MixLoudnessPoint => ({
@@ -1320,13 +1343,14 @@ export class AudioSession {
       ) {
         this.bus.releaseBackingHold();
       }
-      const value = this.bus.mixSample(
+      const summed = this.bus.mixSample(
         voice,
         songContribution,
         effectiveTwoSourceOwnership,
         micAudibleMissing,
         backingSourceMissing,
       );
+      const value = this.outputLoudness ? this.outputLoudness.process(summed, this.bus.duckAmount) : summed;
 
       // Normal two-source peaks have already had deterministic summing headroom
       // reserved. Keep this clamp as an invariant/backstop for unexpected future
@@ -1341,7 +1365,7 @@ export class AudioSession {
       const backingShare = songContribution * headroomGain;
       voiceStem.writeInt16LE(pcm16(voiceShare), i * 2);
       backingStem.writeInt16LE(pcm16(backingShare), i * 2);
-      loudness.voice.push(voiceShare);
+      if (loudness.voice.push(voiceShare)) this.outputLoudness?.observeVoice(loudness.voice.momentaryLufs);
       loudness.voiceSource.push(voice);
       loudness.backing.push(backingShare);
       loudness.backingSource.push(song[i] / 32768);

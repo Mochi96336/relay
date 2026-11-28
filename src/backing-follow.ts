@@ -70,10 +70,43 @@ export type BackingFollowStatus = {
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 const finite = (value: number | null): value is number => value !== null && Number.isFinite(value);
 
+/**
+ * Whether a voice is singing, from its momentary loudness against its own
+ * floor. The floor follows quiet moments down at once and creeps up through
+ * continuous sound.
+ */
+export class SingingGate {
+  private floorLufs: number | null = null;
+  private singingNow = false;
+
+  get singing() {
+    return this.singingNow;
+  }
+
+  get floor() {
+    return this.floorLufs;
+  }
+
+  update(momentaryLufs: number | null, elapsedMs: number) {
+    if (!finite(momentaryLufs)) {
+      this.singingNow = false;
+      return false;
+    }
+    if (this.floorLufs === null || momentaryLufs < this.floorLufs) this.floorLufs = momentaryLufs;
+    else this.floorLufs += (FLOOR_RISE_DB_PER_SECOND * elapsedMs) / 1000;
+    this.singingNow = momentaryLufs > Math.max(this.floorLufs + SINGING_OVER_FLOOR_DB, SINGING_MIN_LUFS);
+    return this.singingNow;
+  }
+
+  reset() {
+    this.floorLufs = null;
+    this.singingNow = false;
+  }
+}
+
 export class BackingFollow {
   private gain = 0;
-  private floor: number | null = null;
-  private singing = false;
+  private readonly gate = new SingingGate();
   private settleMs = 0;
   private balance: number | null = null;
   /** Singing voice loudness accumulated for the current owner, as mean square, for its memory. */
@@ -89,8 +122,8 @@ export class BackingFollow {
   status(): BackingFollowStatus {
     return {
       gainDb: Math.round(this.gain * 10) / 10,
-      singing: this.singing,
-      floorLufs: this.floor === null ? null : Math.round(this.floor * 10) / 10,
+      singing: this.gate.singing,
+      floorLufs: this.gate.floor === null ? null : Math.round(this.gate.floor * 10) / 10,
       settling: this.settleMs > 0,
       balanceDb: this.balance === null ? null : Math.round(this.balance * 10) / 10,
     };
@@ -114,8 +147,7 @@ export class BackingFollow {
 
   /** A new singer: forget the last one's floor and singing, keep the song. */
   ownerChanged(songLufs: number | null, voiceLufs: number | null) {
-    this.floor = null;
-    this.singing = false;
+    this.gate.reset();
     this.singingEnergy = 0;
     this.singingMs = 0;
     return this.predict(songLufs, voiceLufs);
@@ -130,7 +162,7 @@ export class BackingFollow {
   observe(sample: BackingFollowObservation) {
     const { elapsedMs } = sample;
     if (this.settleMs > 0) this.settleMs = Math.max(0, this.settleMs - elapsedMs);
-    this.updateSinging(sample.voiceMomentaryLufs, elapsedMs);
+    this.gate.update(sample.voiceMomentaryLufs, elapsedMs);
 
     const voice = sample.voiceShortTermLufs;
     const song = sample.songShortTermLufs;
@@ -138,7 +170,7 @@ export class BackingFollow {
     this.balance = sample.active && finite(voice) && songPresent
       ? voice - (song + this.options.baseSongGainDb + this.gain)
       : null;
-    if (!sample.active || !this.singing || !songPresent || !finite(voice) || this.settleMs > 0) return this.gain;
+    if (!sample.active || !this.gate.singing || !songPresent || !finite(voice) || this.settleMs > 0) return this.gain;
 
     if (finite(sample.voiceMomentaryLufs)) {
       this.singingEnergy += 10 ** ((sample.voiceMomentaryLufs + 0.691) / 10) * elapsedMs;
@@ -148,16 +180,6 @@ export class BackingFollow {
     const step = (this.options.rateDbPerSecond * elapsedMs) / 1000;
     this.gain += clamp(wanted - this.gain, -step, step);
     return this.gain;
-  }
-
-  private updateSinging(momentary: number | null, elapsedMs: number) {
-    if (!finite(momentary)) {
-      this.singing = false;
-      return;
-    }
-    if (this.floor === null || momentary < this.floor) this.floor = momentary;
-    else this.floor += (FLOOR_RISE_DB_PER_SECOND * elapsedMs) / 1000;
-    this.singing = momentary > Math.max(this.floor + SINGING_OVER_FLOOR_DB, SINGING_MIN_LUFS);
   }
 
   private predict(songLufs: number | null, voiceLufs: number | null) {

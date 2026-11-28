@@ -104,3 +104,30 @@ test('a song raised under the voice never clips the sum: the headroom follows th
     }
   }
 });
+
+test('with the voice compressor and the output level on, the room still never clips', () => {
+  const session = new AudioSession({
+    sampleRate: RATE, frameMs: 20, prebufferMs: 0, backingGain: 0.65, retentionMs: 5_000,
+    voiceCompressor: true,
+    mixOutputLoudness: { targetLufs: -10, maxBoostDb: 10, maxCutDb: 6, rateDbPerSecond: 10 },
+  });
+  session.setMicGainDb(0);
+  session.setMicExpected(true);
+  session.setBackingExpected(true);
+  session.start(0);
+  const seconds = 8;
+  for (let first = 0; first < RATE * seconds; first += FRAME_SAMPLES) {
+    // Quiet first, so the voice's floor is known; then loud and soft lines.
+    const voiceDbfs = first < RATE ? -70 : first % RATE < RATE / 2 ? -6 : -20;
+    session.ingestMic(tone(first, 440, voiceDbfs), RATE, 0);
+    session.ingestBacking(tone(first, 997, -3), RATE, 0);
+  }
+  let clipped = 0;
+  for (let ms = 0; ms < (seconds - 0.2) * 1000; ms += 20) {
+    session.drain((_frame, evidence) => { clipped += evidence.clippedSamples; }, ms, 1);
+  }
+  assert.equal(clipped, 0);
+  const { compressor, output } = session.dynamicsStatus();
+  assert.notEqual(compressor!.singingDbfs, null, 'the compressor heard the voice');
+  assert.ok(output!.gainDb !== 0, `the output level moved (${output!.gainDb})`);
+});

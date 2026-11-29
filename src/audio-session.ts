@@ -296,6 +296,8 @@ export class AudioSession {
 
   private backingUnplayableRunFrames = 0;
   private clippedSamples = 0;
+  /** Summed samples that were not a number, sent as silence instead. */
+  private nonFiniteSamples = 0;
   private limitedSamples = 0;
   private heavyLimitedSamples = 0;
 
@@ -1082,6 +1084,7 @@ export class AudioSession {
         ? { ...this.micTrack.canceller.status(), arrived: this.micTrack.bleed!.status() }
         : null,
       output: this.outputLoudness?.status() ?? null,
+      nonFiniteSamples: this.nonFiniteSamples,
     };
   }
 
@@ -1381,7 +1384,11 @@ export class AudioSession {
         micAudibleMissing,
         backingSourceMissing,
       );
-      const value = this.outputLoudness ? this.outputLoudness.process(summed, this.bus.duckAmount) : summed;
+      // Never pass on a sample that is not a number: it would hold the output
+      // stage's meter and limiter, and the room, silent.
+      const finiteSum = Number.isFinite(summed) ? summed : 0;
+      if (finiteSum !== summed) this.nonFiniteSamples += 1;
+      const value = this.outputLoudness ? this.outputLoudness.process(finiteSum, this.bus.duckAmount) : finiteSum;
 
       // Normal two-source peaks have already had deterministic summing headroom
       // reserved. Keep this clamp as an invariant/backstop for unexpected future

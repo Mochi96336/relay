@@ -2493,8 +2493,9 @@ function noteRoomSong(nowMs: number) {
  * it, and the mix. Measurement only (see AudioSession.mixLoudness).
  */
 function dynamicsLog() {
-  const { compressor, secondaryCompressor, canceller, output } = session.dynamicsStatus();
+  const { compressor, secondaryCompressor, canceller, output, nonFiniteSamples } = session.dynamicsStatus();
   return {
+    ...(nonFiniteSamples > 0 ? { nonFiniteSamples } : {}),
     ...(compressor ? { compressor } : {}),
     ...(canceller ? { canceller } : {}),
     ...(secondaryCompressor ? { secondaryCompressor } : {}),

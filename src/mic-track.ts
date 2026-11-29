@@ -874,7 +874,13 @@ export class MicTrack {
     }
     const detectMicGain = 10 ** (this.gain.projectDb(detectOffset - i) / 20);
     const raw = samples[i] / 32768;
-    const copy = this.canceller ? this.canceller.cancel(i, raw) : 0;
+    let copy = this.canceller ? this.canceller.cancel(i, raw) : 0;
+    // A number gone wrong in the filter would stay in every stage after it:
+    // drop it and start the canceller over.
+    if (!Number.isFinite(copy)) {
+      copy = 0;
+      this.canceller!.reset();
+    }
     const gained = (raw - copy) * micGain;
     if (input.song !== undefined) this.noteBleed(raw * micGain, gained, input.song, input.songGain ?? 0, micGain);
     // The compressor's gain moves over milliseconds, so the look-ahead sample

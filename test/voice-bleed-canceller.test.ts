@@ -26,6 +26,8 @@ function run(options: {
   seconds?: number; voiceLevel: number; copy?: boolean; lagSamples?: number | null; pathLagSamples?: number;
   /** The phone gates its own Mic, copy and all, over this span of seconds. */
   gate?: [number, number];
+  /** The copy turns over at this second: what was learned is now wrong. */
+  flipAt?: number;
 }) {
   const seconds = options.seconds ?? 10;
   const canceller = new VoiceBleedCanceller(RATE, FRAME);
@@ -42,6 +44,8 @@ function run(options: {
   const sums = { copy: 0, left: 0, voice: 0, voiceError: 0 };
   const outputs: number[] = [];
   const mics: number[] = [];
+  /** The fade halfway through each frame. */
+  const midFades: number[] = [];
   for (let f = 0; f < n / FRAME; f += 1) {
     const frame = new Int16Array(FRAME);
     for (let i = 0; i < FRAME; i += 1) frame[i] = Math.round(song[f * FRAME + i] * 32767);
@@ -55,6 +59,7 @@ function run(options: {
       const t = f * FRAME + i;
       const gated = options.gate !== undefined && t >= options.gate[0] * RATE && t < options.gate[1] * RATE;
       copies[i] = gated || options.copy === false || t < pathLag + 48 ? 0 : -0.3 * song[t - pathLag] + 0.1 * song[t - pathLag - 48];
+      if (options.flipAt !== undefined && t >= options.flipAt * RATE) copies[i] = -copies[i];
       voices[i] = gated ? 0 : options.voiceLevel * voiceNoise();
       micFrame[i] = Math.round((copies[i] + voices[i]) * 32767);
     }
@@ -65,6 +70,7 @@ function run(options: {
       const voice = voices[i];
       const mic = micFrame[i] / 32768;
       const out = mic - canceller.cancel(i, mic);
+      if (i === FRAME / 2) midFades.push(canceller.status().fade);
       mics.push(mic);
       outputs.push(out);
       if (t > n / 2) {
@@ -76,7 +82,7 @@ function run(options: {
     canceller.finishFrame(true);
   }
   const db = (a: number, b: number) => 10 * Math.log10(a / b);
-  return { reductionDb: db(sums.copy, sums.left), leftUnderVoiceDb: sums.voice ? db(sums.left, sums.voice) : null, canceller, outputs, mics };
+  return { reductionDb: db(sums.copy, sums.left), leftUnderVoiceDb: sums.voice ? db(sums.left, sums.voice) : null, canceller, outputs, mics, midFades };
 }
 
 test('a copy alone is taken out of the Mic', () => {
@@ -135,6 +141,16 @@ test('a Mic that suddenly stops carrying the copy is never made louder', () => {
   let gatedOut = 0;
   for (let i = 5 * RATE; i < 5.2 * RATE; i += 1) gatedOut = Math.max(gatedOut, Math.abs(outputs[i]));
   assert.ok(gatedOut < 1e-3, `a silent Mic stays silent (${gatedOut})`);
+});
+
+test('a filter gone wrong fades out before it starts over, then learns again', () => {
+  // Zeroed at once, the copy it was taking out came back within a sample.
+  const { midFades, canceller, reductionDb } = run({ voiceLevel: 0, seconds: 12, flipAt: 5 });
+  assert.ok(canceller.status().runaways >= 1, 'the turned-over copy is caught as divergence');
+  const flipFrame = (5 * RATE) / FRAME;
+  const after = midFades.slice(flipFrame, flipFrame + 10);
+  assert.ok(after.some((fade) => fade > 0.2 && fade < 0.8), `fading out over a frame, not a step: ${after.join(' ')}`);
+  assert.ok(reductionDb > 30, `relearned: copy down ${reductionDb.toFixed(1)} dB over the last half`);
 });
 
 test('a copy whose lag drifts is followed', () => {

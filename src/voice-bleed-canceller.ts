@@ -76,6 +76,11 @@ const KEEP_LATE_MS = 10;
 /** Output this much over the Mic for this many frames is a filter gone wrong. */
 const DIVERGED_RATIO = 1.26;
 const DIVERGED_FRAMES = 3;
+/**
+ * A filter gone wrong fades out over this before it starts over. Zeroed at
+ * once, the copy it was taking out came back within one sample.
+ */
+const RECOVER_FADE_MS = 20;
 const SONG_HISTORY = 1 << 15;
 /**
  * The song read past the frame, ms: how far ahead of the song a copy can be
@@ -105,6 +110,7 @@ export class VoiceBleedCanceller {
   private readonly ahead: Float64Array;
   private readonly keepLate: number;
   private readonly fadeStep: number;
+  private readonly recoverFadeStep: number;
   private readonly song = new Float64Array(SONG_HISTORY);
   private songCount = 0;
   /** Reference spectra of recent blocks, the newest at blockCount - 1. */
@@ -132,6 +138,8 @@ export class VoiceBleedCanceller {
   private running = false;
   private fade = 0;
   private divergedFrames = 0;
+  /** Diverged: fading out, to start over once silent. */
+  private recovering = false;
   /** The filter's own estimate, unscaled, for learning. */
   private readonly rawEstimate: Float64Array;
   private readonly safeWindow: number;
@@ -153,6 +161,7 @@ export class VoiceBleedCanceller {
     this.ahead = new Float64Array(this.lookahead);
     this.keepLate = Math.round((KEEP_LATE_MS / 1000) * sampleRate);
     this.fadeStep = 1 / Math.max(1, Math.round((FADE_MS / 1000) * sampleRate));
+    this.recoverFadeStep = 1 / Math.max(1, Math.round((RECOVER_FADE_MS / 1000) * sampleRate));
     const spectra = this.partitions + BLOCKS_PER_FRAME;
     const make = (count: number) => Array.from({ length: count }, () => new Float64Array(this.size));
     this.spectraRe = make(spectra);
@@ -213,6 +222,7 @@ export class VoiceBleedCanceller {
     this.power.fill(0);
     this.errorPower.fill(0);
     this.divergedFrames = 0;
+    this.recovering = false;
     this.learned = false;
   }
 
@@ -340,9 +350,11 @@ export class VoiceBleedCanceller {
   cancel(i: number, mic: number) {
     this.mic[i] = mic;
     if (!this.running) return 0;
-    const target = this.engaged ? 1 : 0;
+    const target = this.engaged && !this.recovering ? 1 : 0;
     if (this.fade !== target) {
-      this.fade = target > this.fade ? Math.min(1, this.fade + this.fadeStep) : Math.max(0, this.fade - this.fadeStep);
+      this.fade = target > this.fade
+        ? Math.min(1, this.fade + this.fadeStep)
+        : Math.max(0, this.fade - (this.recovering ? this.recoverFadeStep : this.fadeStep));
     }
     return this.estimate[i] * this.fade;
   }
@@ -350,6 +362,11 @@ export class VoiceBleedCanceller {
   /** After the frame is mixed: learn from it. `learn` false holds the filter (a gap, a jump). */
   finishFrame(learn: boolean) {
     if (!this.running) return;
+    if (this.recovering) {
+      // Nothing learned while fading out; once out, start over.
+      if (this.fade === 0) this.resetWeights();
+      return;
+    }
     const { size, block } = this;
     let micEnergy = 0;
     let residualEnergy = 0;
@@ -381,7 +398,7 @@ export class VoiceBleedCanceller {
     if (micEnergy > 1e-9 && residualEnergy > DIVERGED_RATIO * micEnergy) {
       this.divergedFrames += 1;
       if (this.divergedFrames >= DIVERGED_FRAMES) {
-        this.resetWeights();
+        this.recovering = true;
         this.runaways += 1;
       }
     } else {

@@ -570,7 +570,7 @@ Two more stages around that balance, each off by default:
   soft ones come up, the voice stays as loud as the Mic gain set it, and the
   limiter has less to do. A premixed local-file capture skips it.
   It compresses only a Mic shown not to carry the song: the room correlates
-  voice and song (0-60 ms, per 2 s), and a copy over -24 dB of the song in the
+  voice and song (from 100 ms early to 200 ms late, per 2 s), and a copy over -24 dB of the song in the
   mix at a steady lag keeps it at unity, since moving that copy's gain makes
   the song's own instruments waver. A new capture is unproven until 6 s read
   clean; after a copy, 40 s.

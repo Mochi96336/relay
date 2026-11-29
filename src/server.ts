@@ -2319,7 +2319,8 @@ const mixerTimer = setInterval(() => {
   session.drain((frame, evidence, position, stems) => {
     const nowMs = performance.now();
     // The stems take exactly the frames the Take accepted, so they line up
-    // with it sample for sample.
+    // with it sample for sample (before the output level, when that is on:
+    // 3 ms earlier than the Take and without its gain).
     const recordingTakeId = takeController.recordingTakeId;
     const song = noteRoomSong(nowMs);
     noteMicOwnerForOutput();
@@ -2379,6 +2380,7 @@ function rememberFollowedVoice() {
 
 /** A new singer or input device: keep the last one's voice, start from this one's. */
 let micVoiceKey: string | null = null;
+let micVoiceOwnerId: string | null = null;
 let outputOwnerId: string | null = null;
 
 /**
@@ -2396,9 +2398,12 @@ function noteMicOwnerForOutput() {
 function noteBackingFollowOwner(ownerId: string | null, inputLabel: string | null) {
   const key = ownerId ? VoiceLoudnessMemory.key(ownerId, inputLabel) : null;
   if (key !== micVoiceKey) {
+    // The output level is per voice too, follow or not. A new owner was
+    // handled at the claim; only a new device on the same owner is news here.
+    const sameOwner = micVoiceOwnerId !== null && micVoiceOwnerId === ownerId;
     micVoiceKey = key;
-    // The output level is per voice too, follow or not.
-    session.micVoiceChanged();
+    micVoiceOwnerId = ownerId;
+    if (sameOwner) session.micVoiceChanged();
   }
   if (!backingFollow) return;
   if (key === backingFollowVoiceKey) return;

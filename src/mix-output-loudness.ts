@@ -92,6 +92,24 @@ export class MixOutputLoudness {
     this.settleSamples = this.settleSamplesAfterVoice;
   }
 
+  /**
+   * The mix clock restarted: nothing of the old mix may come out of the
+   * delay into the new one, nor set its level.
+   */
+  reset() {
+    this.delay.fill(0);
+    this.delayIndex = 0;
+    this.limiter.reset();
+    this.meter.reset();
+    this.gate.reset();
+    this.gainDb = 0;
+    this.wantedDb = 0;
+    this.appliedDb = 0;
+    this.appliedLinear = 1;
+    this.releaseStepDb = 0;
+    this.settleSamples = 0;
+  }
+
   /** Output delay, samples: the limiter's look-ahead. */
   get latencySamples() {
     return this.delay.length;

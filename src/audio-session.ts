@@ -74,12 +74,13 @@ export type MixFrameEvidence = {
   secondaryStarvedSamples?: number;
 };
 
-/** Authoritative position of one emitted frame on the shared mix timeline. */
 /**
  * Each source's share of one mixed frame, as 16-bit PCM: the voice (both Mics)
  * after gain and limiter, and the song after its gain, both after the summing
  * headroom. Their sum is the frame, except while a source joins (the
- * join-safety crossfade) and where the backstop clamp cut a sample.
+ * join-safety crossfade) and where the backstop clamp cut a sample. With the
+ * output level on, they are taken before it: the frame is theirs 3 ms later
+ * and scaled by its gain.
  */
 export type MixFrameStems = {
   voice: Buffer;
@@ -108,6 +109,7 @@ export type MixLoudness = {
   mix: MixLoudnessPoint;
 };
 
+/** Authoritative position of one emitted frame on the shared mix timeline. */
 export type MixFramePosition = {
   generation: number;
   firstSampleIndex: number;
@@ -485,6 +487,7 @@ export class AudioSession {
     this.clearTimeline(this.mic);
     this.clearTimeline(this.backing);
     if (this.secondary) this.resetSecondary(this.secondary, true);
+    this.outputLoudness?.reset();
     this.resetHealth();
   }
 
@@ -503,6 +506,7 @@ export class AudioSession {
     this.bus.reset();
     this.micGain.reset();
     if (this.secondary) this.resetSecondary(this.secondary, false);
+    this.outputLoudness?.reset();
     this.resetHealth();
   }
 

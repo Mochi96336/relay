@@ -73,3 +73,13 @@ test('a singer leaving takes the boost and the floor with them; the next starts 
   assert.ok(Math.abs(s.status().gainDb) <= 0.1, `the next singer's first 100 ms (${s.status().gainDb} dB)`);
   assert.ok(Math.abs(peakOf(first.slice(200)) - 0.3) < 0.01, 'their first line comes out as summed');
 });
+
+test('a restarted mix clock lets none of the old mix out of the delay', () => {
+  const level = stage();
+  for (let i = 0; i < RATE; i += 1) level.process(0.5 * Math.sin(i / 7), 1);
+  level.reset();
+  let leaked = 0;
+  for (let i = 0; i < level.latencySamples * 2; i += 1) leaked = Math.max(leaked, Math.abs(level.process(0, 1)));
+  assert.equal(leaked, 0);
+  assert.equal(level.status().gainDb, 0);
+});

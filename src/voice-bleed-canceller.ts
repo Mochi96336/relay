@@ -94,7 +94,10 @@ const BLOCKS_PER_FRAME = 4;
 const nextPowerOfTwo = (n: number) => 2 ** Math.ceil(Math.log2(n));
 
 export type BleedPath = {
-  /** The copy's lag behind the song as mixed, samples; null or negative: nothing to cancel. */
+  /**
+   * The copy's lag behind the song as mixed, samples; negative when it runs
+   * ahead. Null, or further ahead than the song is read ahead: nothing to cancel.
+   */
   lagSamples: number | null;
   /** The copy's gain against the song as delivered, in the Mic's own (pre-gain) units. */
   copyGain: number;
@@ -140,6 +143,8 @@ export class VoiceBleedCanceller {
   private divergedFrames = 0;
   /** Diverged: fading out, to start over once silent. */
   private recovering = false;
+  private pendingPath: BleedPath | null = null;
+  private pathPending = false;
   /** The filter's own estimate, unscaled, for learning. */
   private readonly rawEstimate: Float64Array;
   private readonly safeWindow: number;
@@ -192,9 +197,14 @@ export class VoiceBleedCanceller {
     return this.lookahead;
   }
 
-  /** Whether it is cancelling a copy. */
+  /** Whether it is cancelling a copy, or will from the next frame. */
   get active() {
-    return this.engaged;
+    return this.pathPending ? this.engages(this.pendingPath) : this.engaged;
+  }
+
+  private engages(path: BleedPath | null) {
+    const lag = path?.lagSamples ?? null;
+    return lag !== null && lag - this.preLag >= -this.lookahead;
   }
 
   private spectrum(blockIndex: number) {
@@ -202,10 +212,20 @@ export class VoiceBleedCanceller {
     return { re: this.spectraRe[slot], im: this.spectraIm[slot] };
   }
 
-  /** The detector's latest copy: where it is, how strong, and whether to cancel it. */
+  /**
+   * The detector's latest copy: where it is, how strong, and whether to
+   * cancel it. Taken at the next frame: this one was estimated at the old
+   * placement, and learning from it against spectra moved halfway would
+   * step the far partitions wrong.
+   */
   setPath(path: BleedPath | null) {
+    this.pendingPath = path;
+    this.pathPending = true;
+  }
+
+  private applyPath(path: BleedPath | null) {
     const lag = path?.lagSamples ?? null;
-    this.engaged = path !== null && lag !== null && lag - this.preLag >= -this.lookahead;
+    this.engaged = this.engages(path);
     if (!this.engaged || lag === null) return;
     this.copyGain = path!.copyGain;
     const delay = lag - this.preLag;
@@ -229,6 +249,8 @@ export class VoiceBleedCanceller {
   /** A new voice: forget everything but the song. */
   reset() {
     this.resetWeights();
+    this.pendingPath = null;
+    this.pathPending = false;
     this.engaged = false;
     this.running = false;
     this.fade = 0;
@@ -245,6 +267,10 @@ export class VoiceBleedCanceller {
    * carries an estimate.
    */
   prepare(song: Int16Array, ahead: Int16Array | null = null, mic: Int16Array | null = null) {
+    if (this.pathPending) {
+      this.pathPending = false;
+      this.applyPath(this.pendingPath);
+    }
     for (let i = 0; i < this.frameSamples; i += 1) {
       this.song[(this.songCount + i) & (SONG_HISTORY - 1)] = (song[i] ?? 0) / 32768;
     }
@@ -357,6 +383,15 @@ export class VoiceBleedCanceller {
         : Math.max(0, this.fade - (this.recovering ? this.recoverFadeStep : this.fadeStep));
     }
     return this.estimate[i] * this.fade;
+  }
+
+  /**
+   * The copy this frame will take out of a later sample `j`, for a limiter
+   * that looks ahead; null past this frame, where nothing is estimated yet.
+   */
+  peek(j: number) {
+    if (!this.running) return 0;
+    return j < this.frameSamples ? this.estimate[j] * this.fade : null;
   }
 
   /** After the frame is mixed: learn from it. `learn` false holds the filter (a gap, a jump). */

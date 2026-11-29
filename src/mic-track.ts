@@ -154,7 +154,8 @@ export class MicTrack {
     this.compressor = options.voiceCompressor ? new VoiceCompressor(sampleRate) : null;
     this.bleed = options.voiceCompressor || options.voiceBleedCancel ? new VoiceBleedDetector(sampleRate) : null;
     this.canceller = options.voiceBleedCancel ? new VoiceBleedCanceller(sampleRate, frameSamples) : null;
-    this.residualBleed = options.voiceBleedCancel ? new VoiceBleedDetector(sampleRate) : null;
+    // What is left after cancelling decides only the compressor.
+    this.residualBleed = options.voiceBleedCancel && options.voiceCompressor ? new VoiceBleedDetector(sampleRate) : null;
     this.cancelSettleSamples = Math.round(CANCEL_SETTLE_SECONDS * sampleRate);
     this.meter = new MicRawMeter(sampleRate);
     this.edge = new SourceOutputEdge(sourceEdgeFadeSamples);
@@ -781,9 +782,11 @@ export class MicTrack {
    * Before this frame's samples: the song it is mixed with, for the canceller.
    * A frame whose Mic alignment jumped holds what was learned no longer.
    */
-  prepareBleed(song: Int16Array, ahead: (count: number) => Int16Array, plan: { canCrossfadeReadHeadJump: boolean }, mic: Int16Array) {
+  prepareBleed(song: Int16Array, ahead: (count: number) => Int16Array, plan: { readHeadFrame: { readHeadJumped: boolean } }, mic: Int16Array) {
     if (!this.canceller) return;
-    if (plan.canCrossfadeReadHeadJump) this.canceller.resetWeights();
+    // Any jump, crossfaded or converged from the edge: the taps were placed
+    // for the old alignment.
+    if (plan.readHeadFrame.readHeadJumped) this.canceller.resetWeights();
     this.canceller.prepare(song, this.canceller.active ? ahead(this.canceller.lookaheadSamples) : null, mic);
   }
 
@@ -885,10 +888,23 @@ export class MicTrack {
     if (input.song !== undefined) this.noteBleed(raw * micGain, gained, input.song, input.songGain ?? 0, micGain);
     // The compressor's gain moves over milliseconds, so the look-ahead sample
     // takes the current one.
-    const compressorGain = this.compressor ? this.compressor.gainFor(gained) : 1;
+    let compressorGain = this.compressor ? this.compressor.gainFor(gained) : 1;
+    // Nor may one leave the compressor: the limiter and every meter after it
+    // would hold it.
+    if (!Number.isFinite(compressorGain)) {
+      compressorGain = 1;
+      this.compressor!.reset();
+    }
+    // The limiter looks ahead at the Mic with the copy taken out too, or the
+    // song's own hits would still pull the cleaned voice down. Past this
+    // frame (its last 3 ms) nothing is estimated yet, and the raw Mic stands
+    // in, as it did for every sample before the canceller.
+    const detectRaw = samples[detectOffset] / 32768;
+    const detectCopy = this.canceller ? this.canceller.peek(detectOffset) : 0;
+    const detect = detectCopy === null || !Number.isFinite(detectCopy) ? detectRaw : detectRaw - detectCopy;
     let voice = this.limiter.apply(
       gained * compressorGain,
-      (samples[detectOffset] / 32768) * detectMicGain * compressorGain,
+      detect * detectMicGain * compressorGain,
     );
     const limited = !audibleMissing && this.limiter.limiting;
     const heavilyLimited = !audibleMissing && this.limiter.heavilyLimiting;

@@ -95,8 +95,15 @@ export class VoiceBleedDetector {
   /** Not yet shown clean: a voice stage waits for the proof. */
   private bleeding = true;
   private lastRelativeDb: number | null = null;
-  /** The last block's copy gain against the song as delivered, in the voice's units. */
-  private lastCopyGain: number | null = null;
+  /**
+   * The copy as the last block that convicted it measured: over the level at
+   * a steady lag. An ambiguous or clean block leaves it: a loud voice over a
+   * quiet song lands its best match at any lag, and a canceller moved there
+   * throws away what it learned.
+   */
+  private pathLag: number | null = null;
+  /** Its gain against the song as delivered, in the voice's units. */
+  private pathCopyGain: number | null = null;
 
   constructor(sampleRate: number) {
     this.fineRate = sampleRate / FINE_DECIMATION;
@@ -121,8 +128,8 @@ export class VoiceBleedDetector {
    * has been heard carrying one (`bleedingSong` after a copy, not merely unproven).
    */
   get copy() {
-    if (!this.bleeding || this.lastLag === null || this.lastCopyGain === null || this.cleanBlocksNeeded !== CLEAN_BLOCKS_AFTER_BLEED) return null;
-    return { lagSamples: this.lastLag * FINE_DECIMATION, copyGain: this.lastCopyGain };
+    if (!this.bleeding || this.pathLag === null || this.pathCopyGain === null || this.cleanBlocksNeeded !== CLEAN_BLOCKS_AFTER_BLEED) return null;
+    return { lagSamples: this.pathLag * FINE_DECIMATION, copyGain: this.pathCopyGain };
   }
 
   /**
@@ -196,7 +203,6 @@ export class VoiceBleedDetector {
       const previousLag = this.lastLag;
       this.lastLag = fine.lag;
       this.lastRelativeDb = 20 * Math.log10(Math.max(fine.copyGain / songGain, 1e-6));
-      this.lastCopyGain = fine.copyGain;
       const samePath = previousLag !== null
         && Math.abs(fine.lag - previousLag) <= (SAME_PATH_LAG_MS / 1000) * this.fineRate;
       // Over the level at a steady lag is a copy; under the level is clean.
@@ -209,6 +215,8 @@ export class VoiceBleedDetector {
         this.bleeding = true;
         this.cleanBlocks = 0;
         this.cleanBlocksNeeded = CLEAN_BLOCKS_AFTER_BLEED;
+        this.pathLag = fine.lag;
+        this.pathCopyGain = fine.copyGain;
       }
     }
     this.coarseSums.fill(0);
@@ -263,7 +271,8 @@ export class VoiceBleedDetector {
     this.bleeding = true;
     this.lastRelativeDb = null;
     this.lastLag = null;
-    this.lastCopyGain = null;
+    this.pathLag = null;
+    this.pathCopyGain = null;
   }
 
   status() {

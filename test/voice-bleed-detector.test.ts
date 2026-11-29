@@ -104,3 +104,16 @@ test('a copy is found from 100 ms ahead of the song to 200 ms behind it', () => 
     assert.ok(Math.abs(status.copyUnderSongDb! - -10.2) < 0.8, `${lagMs} ms: ${status.copyUnderSongDb} dB`);
   }
 });
+
+test('a block at a wandering lag does not move the copy it reports', () => {
+  // A loud voice over a quiet song can land its best match anywhere for a
+  // block; a canceller moved there throws away what it learned.
+  const detector = new VoiceBleedDetector(RATE);
+  feed(detector, 10, 0.2, 10);
+  assert.ok(Math.abs(detector.copy!.lagSamples - 480) <= 48, String(detector.copy?.lagSamples));
+  feed(detector, 2, 0.2, 60);
+  assert.ok(Math.abs(detector.status().copyLagMs! - 60) < 1, 'the block itself read 60 ms');
+  assert.ok(Math.abs(detector.copy!.lagSamples - 480) <= 48, `still the convicted path: ${detector.copy?.lagSamples}`);
+  feed(detector, 4, 0.2, 60);
+  assert.ok(Math.abs(detector.copy!.lagSamples - 2880) <= 48, `a path that holds is followed: ${detector.copy?.lagSamples}`);
+});

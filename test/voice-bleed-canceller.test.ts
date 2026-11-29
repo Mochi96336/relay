@@ -222,3 +222,17 @@ test('in the room: a Mic carrying only the song no longer measures as a voice', 
   assert.ok(left.ownVoiceLufs - cancelled.ownVoiceLufs > 20,
     `the copy alone measured ${left.ownVoiceLufs.toFixed(1)} LUFS, cancelled ${cancelled.ownVoiceLufs.toFixed(1)}`);
 });
+
+test('a new path is taken at the next frame, not halfway through this one', () => {
+  const canceller = new VoiceBleedCanceller(RATE, FRAME);
+  canceller.setPath({ lagSamples: 576, copyGain: 0.3 });
+  assert.equal(canceller.active, true, 'known to engage before the frame that reads ahead for it');
+  const song = new Int16Array(FRAME).fill(1000);
+  canceller.prepare(song, new Int16Array(canceller.lookaheadSamples));
+  const before = canceller.status().delaySamples;
+  canceller.setPath({ lagSamples: 576 + 4_800, copyGain: 0.3 });
+  assert.equal(canceller.status().delaySamples, before, 'this frame keeps the placement it was estimated at');
+  canceller.finishFrame(true);
+  canceller.prepare(song, new Int16Array(canceller.lookaheadSamples));
+  assert.equal(canceller.status().delaySamples, before + 4_800, 'and the next one takes the new placement');
+});

@@ -579,7 +579,9 @@ Two more stages around that balance, each off by default:
   arrives on its own) while a voice sings over a song: one gain on the whole
   mix, so the balance is kept, moving at most `RELAY_MIX_OUTPUT_RATE_DB_PER_S`
   (1) within `-RELAY_MIX_OUTPUT_MAX_CUT_DB` (6) and
-  `+RELAY_MIX_OUTPUT_MAX_BOOST_DB` (10). It holds between phrases and leaves
+  `+RELAY_MIX_OUTPUT_MAX_BOOST_DB` (6: at 10 two of the 2026-11-28 Takes sat
+  at the cap, and the Mic's own hiss rose with them). It holds between
+  phrases and leaves
   with the duck when the singer does. A peak limiter at -1 dBFS follows it,
   which delays the whole output by 3 ms. Take stems are measured before it.
 

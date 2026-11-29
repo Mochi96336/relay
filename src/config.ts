@@ -180,7 +180,7 @@ export function loadRelayConfig(env: Env = process.env) {
     mixOutputLoudness: envBoolean(env, 'RELAY_MIX_OUTPUT_LOUDNESS', false),
     // Where a song YouTube normalized arrives on its own, so a sung mix sits where the song alone did.
     mixOutputTargetLufs: envNumber(env, 'RELAY_MIX_OUTPUT_TARGET_LUFS', -18, { min: -40, max: -6 }),
-    mixOutputMaxBoostDb: envNumber(env, 'RELAY_MIX_OUTPUT_MAX_BOOST_DB', 10, { min: 0, max: 20 }),
+    mixOutputMaxBoostDb: envNumber(env, 'RELAY_MIX_OUTPUT_MAX_BOOST_DB', 6, { min: 0, max: 20 }),
     mixOutputMaxCutDb: envNumber(env, 'RELAY_MIX_OUTPUT_MAX_CUT_DB', 6, { min: 0, max: 20 }),
     mixOutputRateDbPerSecond: envNumber(env, 'RELAY_MIX_OUTPUT_RATE_DB_PER_S', 1, { min: 0.1, max: 10 }),
   } as const;

@@ -298,5 +298,20 @@ window.addEventListener('relay-choir-song-anchor', (event) => {
   }));
 });
 
+// What B's page sees of its own Mic, every 2 s while its media is connected,
+// as the main Mic's uplink health reports it: the room cannot see B's device.
+const HEALTH_REPORT_MS = 2_000;
+function reportHealth() {
+  setTimeout(reportHealth, HEALTH_REPORT_MS);
+  if (!enabled || !mediaSocket || capture.socket !== mediaSocket
+    || mediaSocket.readyState !== WebSocket.OPEN) return;
+  const report = capture.healthReport();
+  if (!report) return;
+  window.dispatchEvent(new CustomEvent('relay-choir-command', {
+    detail: { type: 'choir-secondary-health', ...report },
+  }));
+}
+setTimeout(reportHealth, HEALTH_REPORT_MS);
+
 // Presence may have announced Choir before this module finished loading.
 window.dispatchEvent(new Event('relay-request-choir-availability'));

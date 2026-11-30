@@ -1,5 +1,5 @@
 import './live-i18n.js';
-import { productIssueTitleKey } from './product-issue-copy.js';
+import { productIssueTitle } from './product-issue-copy.js';
 import { sendParticipantAuthentication } from './participant-auth.js';
 import { DIAGNOSTICS_MESSAGES } from './diagnostics-copy.js';
 import {
@@ -125,7 +125,7 @@ if (
     card.dataset.severity = issue?.severity === 'critical' ? 'critical' : 'warning';
 
     const heading = document.createElement('strong');
-    heading.textContent = t(productIssueTitleKey(issue));
+    heading.textContent = productIssueTitle(issue, t);
 
     const detail = document.createElement('p');
     detail.textContent = causeCopy(issue?.cause);

@@ -311,6 +311,33 @@ test('B joins by its own press, sets its own gain, and can be taken over like th
       await sleep(300);
       assert.equal((await duet.statusAudio())?.duetSecondary?.gainDb, 12);
 
+      // B's page reports its own Mic: the room names B's issues as B's.
+      const health = {
+        type: 'choir-secondary-health', generation: 1,
+        capture: { echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+          audioSessionType: null, inputLabel: 'AirPods Pro', device: 'iPhone iOS 18.6 · Safari 26.0' },
+        captureLevel: { peakDbfs: -0.5, rmsDbfs: -14 },
+        captureClippingRecent: true, captureNarrowbandHz: 8_000,
+      };
+      a.send(health);
+      await sleep(300);
+      assert.equal((await duet.statusAudio())?.duetCapture, null, "only B's own join socket speaks for B");
+      b.send(health);
+      const reported = await requestProductStatus(b, (status) =>
+        status.issues?.some((issue: { subject?: string }) => issue.subject === 'secondary'));
+      assert.deepEqual(
+        reported.issues.filter((issue: { subject?: string }) => issue.subject === 'secondary')
+          .map(({ code, recovery }: { code: string; recovery: string }) => ({ code, recovery })),
+        [{ code: 'mic-input-clipping', recovery: 'adjust-input' }, { code: 'mic-narrowband', recovery: 'none' }],
+      );
+      const capture = (await duet.statusAudio())?.duetCapture;
+      assert.equal(capture?.capture?.inputLabel, 'AirPods Pro');
+      assert.equal(capture?.narrowbandHz, 8_000);
+      b.send({ ...health, captureClippingRecent: false, captureNarrowbandHz: null });
+      const clean = await requestProductStatus(b, (status) =>
+        !status.issues?.some((issue: { subject?: string }) => issue.subject === 'secondary'));
+      assert.equal(clean.room.duet.inputClipping, undefined);
+
       // C takes over the second Mic, as the Mic itself can be taken over:
       // B is told it was replaced and leaves the room mix, and C is asked
       // for its media.

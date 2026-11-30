@@ -47,6 +47,7 @@ async function fixture({ direct = false, denyMicrophone = false } = {}) {
     attach(socket: FakeSocket) { this.socket = socket; return true; }
     stop() { this.rate = null; }
     anchorFor() { return { generation: 7, sampleRate: 48_000, sampleIndex: 960, mediaDeltaSeconds: 0, uncertaintyMs: 40 }; }
+    healthReport() { return { generation: 7, capture: null, captureLevel: null, captureClippingRecent: false, captureNarrowbandHz: null }; }
   }
   const window: any = {
     relayParticipantId: 'participant-b',
@@ -222,6 +223,24 @@ test('song alignment anchors start only after the current media socket is regist
   f.sockets.at(-1)!.open();
   sample();
   assert.equal(anchors(), 1, 'a replacement socket must register on its own');
+});
+
+test("B reports its own Mic every 2 s, once its media socket is registered", async () => {
+  const f = await fixture();
+  await f.join();
+  const socket = f.sockets.at(-1)!;
+  const reports = () => f.events.filter(e => e.detail?.type === 'choir-secondary-health').length;
+  socket.open();
+  socket.reply({ type: 'participant-authenticated', participantId: 'participant-b' });
+  f.advance(2_000);
+  assert.equal(reports(), 0, 'nothing before the room registers this audio route');
+  socket.reply({ type: 'choir-secondary-media-registered', sampleRate: 48_000 });
+  f.advance(2_000);
+  f.advance(2_000);
+  assert.equal(reports(), 2);
+  socket.close();
+  f.advance(2_000);
+  assert.equal(reports(), 2, 'and nothing once it is gone');
 });
 
 test("going to the background silences B's scheduled test tone but keeps B's capture and media", async () => {

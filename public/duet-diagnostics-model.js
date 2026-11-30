@@ -17,6 +17,7 @@
 
 import { diagnosticsTranslator } from './diagnostics-copy.js';
 import { finite, row, signedMs } from './diagnostics-rows.js';
+import { captureDeviceRow } from './mic-diagnostics-model.js';
 
 const english = diagnosticsTranslator('en');
 
@@ -109,6 +110,14 @@ export function describeDuetMic({ product, statusz } = {}, t = english) {
     rows.push(row('duetGain', t('diag.duet.gain'), gain === null ? t('diag.unknown') : signedDb(gain),
       t('diag.duet.gain.note')));
     rows.push(describeGaps(secondary, t));
+  }
+  // What B's own page reports of its Mic, while it is recent.
+  const reported = audio.duetCapture ?? null;
+  if (reported?.capture) rows.push(captureDeviceRow(reported.capture, t, 'duetDevice'));
+  const peak = finite(reported?.captureLevel?.peakDbfs);
+  if (peak !== null) {
+    rows.push(row('duetInput', t('diag.mic.input'), t('diag.mic.input.peak', { db: Math.round(peak) }),
+      reported.inputClipping ? t('diag.duet.input.clippedNote') : '', reported.inputClipping ? 'warn' : 'neutral'));
   }
   return {
     title: t('diag.duet.title', { name: partnerName(duet, t) }),

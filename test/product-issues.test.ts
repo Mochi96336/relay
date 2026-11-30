@@ -243,6 +243,23 @@ describe('product issue contract', () => {
     assert.equal(model.actions.canStartTake, true, 'it does not block a recording');
   });
 
+  test("the second Mic's own reports become its issues, after the owner's, only while its audio is connected", () => {
+    const issues = buildProductIssues({
+      ...HEALTHY_ISSUES,
+      mic: { ownerId: 'participant-a', state: 'live', inputClipping: true },
+      secondaryMic: { connected: true, inputClipping: true, narrowband: true },
+    });
+    assert.deepEqual(issues.map(({ code, subject }) => ({ code, subject })), [
+      { code: 'mic-input-clipping', subject: undefined },
+      { code: 'mic-input-clipping', subject: 'secondary' },
+      { code: 'mic-narrowband', subject: 'secondary' },
+    ]);
+    assert.deepEqual(buildProductIssues({
+      ...HEALTHY_ISSUES,
+      secondaryMic: { connected: false, inputClipping: true, narrowband: true },
+    }), [], 'a B whose audio has not connected reports nothing yet');
+  });
+
   test('surfaces Mic level as a non-blocking gain warning', () => {
     for (const [levelWarning, code, recovery] of [
       ['too-loud', 'mic-too-loud', 'lower-mic-gain'],

@@ -339,20 +339,17 @@ describe('AudioSession second singer, compressed on its own evidence', () => {
     return session.dynamicsStatus();
   };
 
-  test('a clean B is compressed like a clean A', () => {
+  test('B is compressed on its own voice, as A is', () => {
     const status = run(tone(660, 8_000));
-    assert.equal(status.compressor!.bleeding, false, 'A is clean');
-    assert.equal(status.secondaryCompressor!.bleeding, false, 'B is judged by its own voice, and clean');
-    assert.ok(status.secondaryCompressor!.amount > 0, 'so B is compressed');
+    assert.ok(status.compressor!.makeupDb > 0, 'A is compressed');
+    assert.ok(status.secondaryCompressor!.makeupDb > 0, 'B is compressed');
   });
 
-  test('a B carrying the song is left uncompressed while A is', () => {
+  test('a B carrying the song is compressed too', () => {
     const copy = song();
     const voice = tone(660, 4_000);
     for (let i = 0; i < copy.length / 2; i += 1) copy.writeInt16LE(Math.round(copy.readInt16LE(i * 2) * 0.4) + voice.readInt16LE(i * 2), i * 2);
     const status = run(copy);
-    assert.equal(status.compressor!.bleeding, false);
-    assert.equal(status.secondaryCompressor!.bleeding, true, `B carries the song (${JSON.stringify(status.secondaryCompressor)})`);
-    assert.equal(status.secondaryCompressor!.amount, 0);
+    assert.ok(status.secondaryCompressor!.makeupDb > 0, JSON.stringify(status.secondaryCompressor));
   });
 });

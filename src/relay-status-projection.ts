@@ -296,6 +296,7 @@ export function projectProductStatus(facts: ProductStatusFacts) {
     micAudibilityDegraded: facts.micAudibilityDegraded,
     micAudioInTransit: facts.micAudioInTransit,
     micInputClipping: freshMicUplink?.captureClipping?.recentDetected === true,
+    micNarrowbandHz: freshMicUplink?.captureNarrowbandHz ?? null,
     micLevelWarning: facts.micLevelWarning,
     roomSong: {
       videoId: typeof room.videoId === 'string' && room.videoId ? room.videoId : null,

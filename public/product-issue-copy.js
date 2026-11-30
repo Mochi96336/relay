@@ -11,6 +11,7 @@ const codeTitles = {
   'mic-input-clipping': 'system.attention.mic-input-clipping',
   'mic-too-loud': 'system.attention.mic-too-loud',
   'mic-too-quiet': 'system.attention.mic-too-quiet',
+  'mic-narrowband': 'system.attention.mic-narrowband',
   'timing-recovering': 'system.attention.timing-recovering',
   'timing-clamped': 'system.attention.timing-clamped',
   'take-failed': 'system.attention.take-failed',

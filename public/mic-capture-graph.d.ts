@@ -2,6 +2,8 @@ export type MicVisualAnalysis = {
   spectrumBands: number[];
   f0Hz: number | null;
   pitchConfidence: number;
+  /** Highest frequency this Mic carries when it is narrowband (a headset's call mode), Hz; null when full band or not yet known. */
+  narrowbandHz: number | null;
 };
 export const CAPTURE_OUTPUT_KEEPALIVE_LEVEL: number;
 export function parseMicVisualAnalysis(payload: unknown): MicVisualAnalysis | null;

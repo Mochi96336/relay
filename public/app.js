@@ -199,6 +199,8 @@ function audioUplinkHealthPayload(healthRequestId) {
     // Browser/worklet observations only; none of these fields is a calibration gate.
     capture: captureAppliedSettings,
     captureLevel: captureLevelSnapshot(latestLocalMicLevel),
+    // Measured before any encoder: a Mic that sends nothing above this, or null.
+    captureNarrowbandHz: publisherSession.graph?.visualAnalysis?.narrowbandHz ?? null,
     ...uplinkEvidenceReport(latestLocalMicLevel),
     controlReconnects: Math.max(0, publisherControlConnections - 1),
     transport: { ...audioTransport.stats(), codec: publisherSession.encoder ? 'opus' : 'pcm16',

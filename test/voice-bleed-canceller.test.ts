@@ -204,14 +204,10 @@ function room(options: { cancel: boolean; copy: number; voiceLevel: number; seco
   return { status: session.dynamicsStatus(), ownVoiceLufs: mean };
 }
 
-test('in the room: the copy is cancelled, the voice keeps its loudness, and a cleaned Mic may be compressed', () => {
+test('in the room: the copy is cancelled and the voice keeps its loudness', () => {
   const clean = room({ cancel: true, copy: 0, voiceLevel: 0.1 });
   const carried = room({ cancel: true, copy: 0.4, voiceLevel: 0.1 });
-  const uncancelled = room({ cancel: false, copy: 0.4, voiceLevel: 0.1 });
   assert.equal(carried.status.canceller!.engaged, true, JSON.stringify(carried.status.canceller));
-  assert.equal(carried.status.compressor!.bleeding, false, `what is left reads clean (${JSON.stringify(carried.status.compressor)})`);
-  assert.ok(carried.status.compressor!.amount > 0, 'so the voice is compressed after all');
-  assert.equal(uncancelled.status.compressor!.amount, 0, 'without cancelling, the copy keeps the compressor out');
   assert.ok(Math.abs(carried.ownVoiceLufs - clean.ownVoiceLufs) < 1,
     `the voice as measured: ${carried.ownVoiceLufs.toFixed(1)} with the copy cancelled, ${clean.ownVoiceLufs.toFixed(1)} with none`);
 });

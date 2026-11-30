@@ -8,7 +8,9 @@
  * energy, and compressing that voice made the guitar's level and tone waver
  * as the copy cancelled more or less of it. All three Takes measured that
  * day carried the song for part of their length, at a steady lag (drifting
- * 36 to 29 ms on one), 7-20 dB under the song in the mix.
+ * 36 to 29 ms on one), 7-20 dB under the song in the mix. The tuned
+ * compressor moved the song about 1 dB on them, which was not heard, so it
+ * no longer waits on this; the detector places the canceller.
  *
  * The room has both signals, so it measures the copy directly: at the lag
  * where voice and song correlate most, per 2 s block, the regression of voice

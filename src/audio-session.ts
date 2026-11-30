@@ -1074,12 +1074,8 @@ export class AudioSession {
   /** The voice compressor and output level, for the room's balance log; null where off. */
   dynamicsStatus() {
     return {
-      compressor: this.micTrack.compressor
-        ? { ...this.micTrack.compressor.status(), ...(this.micTrack.residualBleed ?? this.micTrack.bleed)!.status() }
-        : null,
-      secondaryCompressor: this.secondary?.track.compressor
-        ? { ...this.secondary.track.compressor.status(), ...(this.secondary.track.residualBleed ?? this.secondary.track.bleed)!.status() }
-        : null,
+      compressor: this.micTrack.compressor?.status() ?? null,
+      secondaryCompressor: this.secondary?.track.compressor?.status() ?? null,
       canceller: this.micTrack.canceller
         ? { ...this.micTrack.canceller.status(), arrived: this.micTrack.bleed!.status() }
         : null,

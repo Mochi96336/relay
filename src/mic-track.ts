@@ -73,12 +73,10 @@ export class MicTrack {
   readonly limiter: MicLimiter;
   /** Null when the voice reaches its limiter uncompressed (`voice-compressor.ts`). */
   readonly compressor: VoiceCompressor | null;
-  /** Whether this Mic carries the song, as it arrives; places the canceller and, without one, gates the compressor. */
+  /** Whether this Mic carries the song, as it arrives: places the canceller; null without one. */
   readonly bleed: VoiceBleedDetector | null;
   /** Takes the song's copy out of the Mic before its gain dynamics (`voice-bleed-canceller.ts`). */
   readonly canceller: VoiceBleedCanceller | null;
-  /** What copy is left after the canceller: what the compressor waits on when there is one. */
-  readonly residualBleed: VoiceBleedDetector | null;
   /** Samples since the canceller engaged, up to its settling time; -1 while it is not cancelling. */
   private cancellingSamples = -1;
   private readonly cancelSettleSamples: number;
@@ -152,10 +150,8 @@ export class MicTrack {
     this.lowCut = options.lowCutHz ? new MicLowCut(sampleRate, options.lowCutHz) : null;
     this.limiter = new MicLimiter(sampleRate);
     this.compressor = options.voiceCompressor ? new VoiceCompressor(sampleRate) : null;
-    this.bleed = options.voiceCompressor || options.voiceBleedCancel ? new VoiceBleedDetector(sampleRate) : null;
+    this.bleed = options.voiceBleedCancel ? new VoiceBleedDetector(sampleRate) : null;
     this.canceller = options.voiceBleedCancel ? new VoiceBleedCanceller(sampleRate, frameSamples) : null;
-    // What is left after cancelling decides only the compressor.
-    this.residualBleed = options.voiceBleedCancel && options.voiceCompressor ? new VoiceBleedDetector(sampleRate) : null;
     this.cancelSettleSamples = Math.round(CANCEL_SETTLE_SECONDS * sampleRate);
     this.meter = new MicRawMeter(sampleRate);
     this.edge = new SourceOutputEdge(sourceEdgeFadeSamples);
@@ -774,7 +770,6 @@ export class MicTrack {
   private resetBleed() {
     this.bleed?.reset();
     this.canceller?.reset();
-    this.residualBleed?.reset();
     this.cancellingSamples = -1;
   }
 
@@ -885,7 +880,7 @@ export class MicTrack {
       this.canceller!.reset();
     }
     const gained = (raw - copy) * micGain;
-    if (input.song !== undefined) this.noteBleed(raw * micGain, gained, input.song, input.songGain ?? 0, micGain);
+    if (input.song !== undefined) this.noteBleed(raw * micGain, input.song, input.songGain ?? 0, micGain);
     // The compressor's gain moves over milliseconds, so the look-ahead sample
     // takes the current one.
     let compressorGain = this.compressor ? this.compressor.gainFor(gained) : 1;
@@ -913,11 +908,8 @@ export class MicTrack {
     return { voice, limited, heavilyLimited };
   }
 
-  /**
-   * The Mic as it arrived places the canceller; what is left after it decides
-   * the compressor. Without a canceller the one detector does both.
-   */
-  private noteBleed(arrived: number, cleaned: number, song: number, songGain: number, micGain: number) {
+  /** The Mic as it arrived places the canceller. */
+  private noteBleed(arrived: number, song: number, songGain: number, micGain: number) {
     const bleed = this.bleed;
     if (!bleed) return;
     if (bleed.push(arrived, song, songGain)) {
@@ -927,22 +919,14 @@ export class MicTrack {
       this.canceller?.setPath(copy && micGain > 0 ? { lagSamples: copy.lagSamples, copyGain: copy.copyGain / micGain } : null);
       if (this.canceller?.active && !wasCancelling) this.cancellingSamples = 0;
       if (!this.canceller?.active) this.cancellingSamples = -1;
-      if (!this.residualBleed) this.compressor?.setAllowed(!bleed.bleedingSong);
     }
-    const residual = this.residualBleed;
-    if (!residual) return;
-    // What was left before cancelling began, or while it converged, says
-    // nothing about what is left: the verdict starts once it has settled. So
-    // does the compressor's sense of the voice, which the copy had inflated
-    // (a learned singing level 5 dB high made the voice 3 dB louder).
+    // The compressor learned the voice with the copy in it, which inflated
+    // its singing level (5 dB high made the voice 3 dB louder): it learns
+    // again once the canceller has settled.
     if (this.cancellingSamples >= 0 && this.cancellingSamples < this.cancelSettleSamples) {
       this.cancellingSamples += 1;
-      if (this.cancellingSamples === this.cancelSettleSamples) {
-        residual.reset();
-        this.compressor?.reset();
-      }
+      if (this.cancellingSamples === this.cancelSettleSamples) this.compressor?.reset();
     }
-    if (residual.push(cleaned, song, songGain)) this.compressor?.setAllowed(!residual.bleedingSong);
   }
 
   /**

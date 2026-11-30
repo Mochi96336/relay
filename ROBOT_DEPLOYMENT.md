@@ -569,11 +569,9 @@ Two more stages around that balance, each off by default:
   make-up that restores the singing energy it took. Loud lines come down,
   soft ones come up, the voice stays as loud as the Mic gain set it, and the
   limiter has less to do. A premixed local-file capture skips it.
-  It compresses only a Mic shown not to carry the song: the room correlates
-  voice and song (from 100 ms early to 200 ms late, per 2 s), and a copy over -24 dB of the song in the
-  mix at a steady lag keeps it at unity, since moving that copy's gain makes
-  the song's own instruments waver. A new capture is unproven until 6 s read
-  clean; after a copy, 40 s.
+  It compresses a Mic that carries the song too: on the 2026-11-28 Takes the
+  copy's movement shifted the song in the mix by about 1 dB, which was not
+  heard, and the compressed voice was steadier.
 - `RELAY_MIX_OUTPUT_LOUDNESS=1` holds the room's output near
   `RELAY_MIX_OUTPUT_TARGET_LUFS` (-18, where a YouTube-normalized song
   arrives on its own) while a voice sings over a song: one gain on the whole
@@ -593,12 +591,11 @@ Two more stages around that balance, each off by default:
   that runs ahead). It runs only on a Mic heard carrying a copy, about 10% of
   a Pi core while it does; a clean Mic is untouched. The voice the room
   measures (the song's gain, the memory, the output level) is the cleaned
-  one, and the compressor waits on what is left after it has settled (8 s).
+  one, and the compressor learns the voice again once it has settled (8 s).
   On the 11-28 Takes it took the copy from 17-19 dB to about 26 dB under the
   song; what is left is mostly the phone speaker's own distortion.
 
-`[mix-loudness]` carries `compressor` (singing level, reduction, make-up,
-amount, and the copy's level and lag) and
+`[mix-loudness]` carries `compressor` (singing level, reduction, make-up) and
 `output` (gain, target, limited samples) while each is on.
 
 

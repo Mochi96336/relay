@@ -510,6 +510,7 @@ export class AudioSession {
       track: new MicTrack(this.micTrackOptions),
       audible: false, blend: 0, detaching: false, sumGain: 1,
       gapSamples: 0, starvedSamples: 0, mixedFrames: 0, heardAtFrame: null, pendingLagMs: null,
+      heavyLimitedSamples: 0, primaryEnergy: 0, secondaryEnergy: 0, balanceSamples: 0,
     };
     return true;
   }
@@ -595,6 +596,11 @@ export class AudioSession {
       bufferedSamples: secondary.track.timeline.totalSamples,
       /** B's audio that has arrived past this frame's read: its real buffer. */
       headroomMs: Math.round(secondary.track.micHeadroomMs),
+      heavyLimitedSamples: secondary.heavyLimitedSamples,
+      /** Cumulative, for windows taken by difference: each voice's summed square while B is heard. */
+      primaryEnergy: secondary.primaryEnergy,
+      secondaryEnergy: secondary.secondaryEnergy,
+      balanceSamples: secondary.balanceSamples,
       /** The rate every *Samples field above counts in. */
       sampleRate: this.sampleRate,
     };
@@ -1348,6 +1354,12 @@ export class AudioSession {
       evidenceMissing,
       audibleMissing: sourceSample < 0 || evidenceMissing,
     });
+    if (secondary.audible && !evidenceMissing) {
+      if (processed.heavilyLimited) secondary.heavyLimitedSamples += 1;
+      secondary.primaryEnergy += primaryVoice * primaryVoice;
+      secondary.secondaryEnergy += processed.voice * processed.voice;
+      secondary.balanceSamples += 1;
+    }
     const target = secondary.audible && secondary.pendingLagMs === null ? 1 : 0;
     secondary.blend = secondary.blend < target
       ? Math.min(target, secondary.blend + duet.blendStep)
@@ -1413,6 +1425,15 @@ type SecondaryVoice = {
   heardAtFrame: number | null;
   /** A lag too far to ease to, applied once B has faded out; null otherwise. */
   pendingLagMs: number | null;
+  /** B's samples its limiter held down audibly while B was heard, since this track began. */
+  heavyLimitedSamples: number;
+  /**
+   * Each voice's energy as the sum takes it (after gain, compressor and
+   * limiter), summed over samples while B is heard: the duet's balance.
+   */
+  primaryEnergy: number;
+  secondaryEnergy: number;
+  balanceSamples: number;
 };
 
 type SecondaryFrame = {

@@ -154,13 +154,13 @@ async function startDuet() {
       return { claim, registration };
     };
     /** Sends one 20 ms frame of `pcm` from A, the Robot and B, every 20 ms. */
-    const singAlong = (pcm: Buffer) => {
+    const singAlong = (pcm: Buffer, bPcm: Buffer = pcm) => {
       let sequence = 0;
       const timer = setInterval(() => {
         publisher.sendAudioPacket(pcm);
         robotBacking.sendPcm(pcm);
         bMedia.sendBinary(encodeAudioPacket({
-          source: 'mic', generation: 7, firstSampleIndex: 960 * sequence, sequence, pcm,
+          source: 'mic', generation: 7, firstSampleIndex: 960 * sequence, sequence, pcm: bPcm,
         }));
         sequence += 1;
       }, 20);
@@ -700,6 +700,32 @@ test('a takeover pressed for the previous Mic owner leaves the current duet in p
     next.send({ type: 'choir-secondary-join', commandId: 42, expectedSecondaryId: participantIdForCapability(CAPABILITY_B),
       expectedPrimaryId: participantIdForCapability(CAPABILITY_A) });
     assert.equal((await next.waitFor(m => m.commandId === 42)).status, 'accepted');
+  } finally {
+    await duet.close();
+  }
+});
+
+test("a B singing far under A is measured against A, as the mix takes both voices", async () => {
+  const duet = await startDuet();
+  const tone = (amplitude: number) => Buffer.from(Int16Array.from({ length: 960 },
+    (_, i) => Math.round(amplitude * Math.sin((2 * Math.PI * 480 * i) / 48_000))).buffer);
+  try {
+    await duet.join();
+    await duet.claimMedia();
+    const stop = duet.singAlong(tone(4_000), tone(400));
+    try {
+      await duet.waitForSecondary((d) => d?.audible && d?.recentlyHeard, 4_000);
+      let balance: any = null;
+      for (const until = Date.now() + 6_000; Date.now() < until; await sleep(200)) {
+        balance = (await duet.statusAudio())?.duetBalance;
+        if (balance?.windows >= 3) break;
+      }
+      assert.ok(balance?.windows >= 3, `windows were counted: ${JSON.stringify(balance)}`);
+      assert.ok(balance.differenceDb > 3, `B reads under A: ${JSON.stringify(balance)}`);
+      assert.ok((await duet.statusAudio())?.duetLevel, "B's level is judged");
+    } finally {
+      stop();
+    }
   } finally {
     await duet.close();
   }

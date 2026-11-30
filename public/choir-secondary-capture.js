@@ -15,6 +15,12 @@ const CLOCK_PROOF_WINDOW_MS = 5_000;
 const MIN_CLOCK_RATE_RATIO = 0.75;
 const MAX_CLOCK_RATE_RATIO = 1.25;
 const OPUS_FRAME_SAMPLES = 960;
+/** A muted input gets this long to come back by itself before B's Mic is reopened. */
+const MUTED_GRACE_MS = 8_000;
+/** An input gap gets this long to recover in the Worklet before B's Mic is reopened. */
+const GAP_GRACE_MS = 3_000;
+/** Reopening without a tap waits this long for a suspended AudioContext. */
+const REOPEN_RESUME_TIMEOUT_MS = 2_000;
 
 /**
  * Whether B sends Opus, as the main Mic does when the server's codec trial is
@@ -59,8 +65,17 @@ export function encodeChoirMicV2(pcm, generation, sequence, firstSampleIndex) {
  * gesture, before any short-lived room claim is issued.
  */
 export class ChoirSecondaryCapture {
-  constructor(onFailure = () => {}) {
+  /**
+   * `onFailure`: B's capture is gone for good. `onTrouble`, when given: B's
+   * input stopped or changed in a way `reopen()` can come back from.
+   */
+  constructor(onFailure = () => {}, onTrouble = null) {
     this.onFailure = onFailure;
+    this.onTrouble = onTrouble;
+    this.mutedTimer = null;
+    this.gapTimer = null;
+    /** The AudioContext the capture Worklet module is installed in. */
+    this.workletContext = null;
     this.epoch = 0;
     this.claimedAudio = false;
     this.stream = null;
@@ -90,6 +105,10 @@ export class ChoirSecondaryCapture {
     return this.opus ? 3 : 2;
   }
 
+  /**
+   * B's own tap: a new AudioContext (iOS lets it run only from a gesture),
+   * then B's microphone.
+   */
   async prepare() {
     this.stop();
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('HTTPS microphone required');
@@ -98,17 +117,50 @@ export class ChoirSecondaryCapture {
     // opens, rather than switching while B's local song plays.
     claimMicrophoneAudio(true, this);
     this.claimedAudio = true;
-    // Establish the AudioContext during the actual click gesture on iOS.
     // Opus takes 20 ms frames at 48 kHz, so ask for that rate, as app.js does.
+    const context = new AudioContext({ latencyHint: 'interactive', ...(micCodec.opus ? { sampleRate: 48_000 } : {}) });
+    this.context = context;
+    // Invoke resume() in the SAME user gesture, before the asynchronous
+    // permission dialog consumes transient activation (notably on iOS).
+    // Full graph readiness is checked again after the worklet is installed.
+    void context.resume().catch(() => {});
+    return this.openInput(epoch, context, false);
+  }
+
+  /**
+   * Opens B's microphone again without a tap, after its route changed or its
+   * input stopped: a new track, Worklet graph and capture generation, on the
+   * running AudioContext when there is one. A context that will not run
+   * without a gesture (iOS) fails here, and B has to join again.
+   */
+  async reopen() {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('HTTPS microphone required');
+    const kept = this.context && this.context.state !== 'closed' ? this.context : null;
+    this.release({ keepContext: kept !== null });
+    const epoch = this.epoch;
+    if (!this.claimedAudio) {
+      claimMicrophoneAudio(true, this);
+      this.claimedAudio = true;
+    }
+    const context = kept ?? new AudioContext({ latencyHint: 'interactive', ...(micCodec.opus ? { sampleRate: 48_000 } : {}) });
+    this.context = context;
+    if (context.state !== 'running') {
+      await Promise.race([
+        context.resume(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('AudioContext will not resume')), REOPEN_RESUME_TIMEOUT_MS)),
+      ]);
+    }
+    if (this.epoch !== epoch) return null;
+    if (context.state !== 'running') throw new Error('Capture AudioContext is not running');
+    // A failed try keeps the context for the next one.
+    return this.openInput(epoch, context, true);
+  }
+
+  /** B's microphone, Worklet graph and encoder on `context`, as capture `epoch`. */
+  async openInput(epoch, context, keepContextOnError) {
     const wantOpus = micCodec.opus;
     let stream;
     try {
-      const context = new AudioContext({ latencyHint: 'interactive', ...(wantOpus ? { sampleRate: 48_000 } : {}) });
-      this.context = context;
-      // Invoke resume() in the SAME user gesture, before the asynchronous
-      // permission dialog consumes transient activation (notably on iOS).
-      // Full graph readiness is checked again after the worklet is installed.
-      void context.resume().catch(() => {});
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, echoCancellation: false,
           noiseSuppression: false, autoGainControl: false },
@@ -127,8 +179,11 @@ export class ChoirSecondaryCapture {
       const rate = context.sampleRate;
       if (!Number.isSafeInteger(rate) || rate < 8_000 || rate > 192_000)
         throw new Error('Invalid capture sample rate');
-      await context.audioWorklet.addModule('/capture-worklet.js');
-      if (this.epoch !== epoch) return null;
+      if (this.workletContext !== context) {
+        await context.audioWorklet.addModule('/capture-worklet.js');
+        if (this.epoch !== epoch) return null;
+        this.workletContext = context;
+      }
       await context.resume();
       if (this.epoch !== epoch || context.state !== 'running')
         throw new Error('Capture AudioContext is not running');
@@ -141,15 +196,14 @@ export class ChoirSecondaryCapture {
       this.clockWallOriginMs = null;
       this.clockSampleOrigin = 0;
       this.track = stream.getAudioTracks()[0] ?? null;
-      if (!this.track || this.track.readyState !== 'live'
-        || this.track.muted) throw new Error('Microphone track unavailable');
+      if (!this.track || this.track.readyState !== 'live') throw new Error('Microphone track unavailable');
       if (wantOpus && rate === 48_000) {
         // An encoder that will not start leaves B on PCM, not out of the room.
         const opus = await createMicOpusTrial({
           bitrate: micCodec.bitrate,
           onPacket: packet => this.sendOpusPacket(packet),
           onDrop: () => {},
-          onError: () => { if (this.epoch === epoch) this.fail('opus-failed'); },
+          onError: () => { if (this.epoch === epoch) this.trouble('opus-failed'); },
         }).catch(() => null);
         if (this.epoch !== epoch) { opus?.close(); return null; }
         if (opus) {
@@ -158,26 +212,60 @@ export class ChoirSecondaryCapture {
           this.transport.setEncodedBitrate(opus.bitrate);
         }
       }
-      const revoke = () => { if (this.epoch === epoch) this.fail('capture-route-changed'); };
-      this.track.addEventListener('ended', revoke, { once: true });
-      this.track.addEventListener('mute', revoke, { once: true });
+      const current = () => this.epoch === epoch;
+      // A muted input (a call, Siri, another app taking the Mic) usually comes
+      // back by itself: wait for it before reopening.
+      if (this.track.muted) this.noteMuted(epoch);
+      this.track.addEventListener('mute', () => { if (current()) this.noteMuted(epoch); });
+      this.track.addEventListener('unmute', () => { if (current()) this.clearMuted(); });
+      this.track.addEventListener('ended', () => { if (current()) this.trouble('input-ended'); }, { once: true });
       context.addEventListener('statechange', () => {
-        if (this.epoch === epoch && context.state !== 'running') revoke();
+        if (current() && context.state !== 'running') this.trouble(`context-${context.state}`);
       });
       this.graph = createMicCaptureGraph({
         epoch, sessionEpoch: epoch, stream, context,
-        isCurrent: () => this.epoch === epoch,
+        isCurrent: current,
         onCaptureMessage: (event, graph) => this.onCapture(event, graph, epoch),
-        onProcessorError: () => revoke(),
-        onInputDeviceChanged: () => revoke(),
-        onInputDeviceRemoved: () => revoke(),
+        onProcessorError: () => this.trouble('processor-error'),
+        onInputDeviceChanged: () => this.trouble('input-device-changed'),
+        onInputDeviceRemoved: () => this.trouble('input-device-removed'),
       });
       return rate;
     } catch (error) {
-      if (this.epoch === epoch) this.stop();
+      if (this.epoch === epoch) this.release({ keepContext: keepContextOnError });
       else stream?.getTracks().forEach(track => track.stop());
       throw error;
     }
+  }
+
+  /** The input went quiet: reopen only if it stays that way. */
+  noteMuted(epoch) {
+    if (this.mutedTimer !== null) return;
+    this.mutedTimer = setTimeout(() => {
+      this.mutedTimer = null;
+      if (this.epoch === epoch) this.trouble('input-muted');
+    }, MUTED_GRACE_MS);
+  }
+
+  clearMuted() {
+    if (this.mutedTimer !== null) clearTimeout(this.mutedTimer);
+    this.mutedTimer = null;
+  }
+
+  /**
+   * Something B's capture can come back from by reopening (onTrouble), as the
+   * main Mic rebuilds its own. Without a handler it is a failure, as before.
+   */
+  trouble(reason) {
+    this.clearMuted();
+    this.clearGap();
+    if (!this.onTrouble) {
+      this.fail(reason);
+      return;
+    }
+    // Nothing more from this capture until it is reopened.
+    ++this.epoch;
+    this.onTrouble(reason);
   }
 
   /**
@@ -226,9 +314,9 @@ export class ChoirSecondaryCapture {
       ? { buffer: event.data, capturedAtContextTime: null }
       : event.data?.type === 'pcm' && event.data.buffer instanceof ArrayBuffer
         ? event.data : null;
-    if (event.data?.type === 'input-gap'
-      && event.data.recovered !== true && event.data.reason !== 'digital-silence') {
-      this.fail('input-gap');
+    if (event.data?.type === 'input-gap') {
+      if (event.data.recovered === true) this.clearGap();
+      else if (event.data.reason !== 'digital-silence') this.noteGap(epoch);
       return;
     }
     if (event.data?.type === 'input-level') {
@@ -237,6 +325,7 @@ export class ChoirSecondaryCapture {
       return;
     }
     if (!value) return;
+    this.clearGap();
     const pcm = value.buffer;
     graph.submitVisualAnalysis(pcm);
     // Own the Worklet buffer before doing any fallible clock or network work.
@@ -258,7 +347,7 @@ export class ChoirSecondaryCapture {
           if (!Number.isFinite(clockRateRatio)
             || clockRateRatio < MIN_CLOCK_RATE_RATIO
             || clockRateRatio > MAX_CLOCK_RATE_RATIO) {
-            this.fail('capture-clock-diverged');
+            this.trouble('capture-clock-diverged');
             return;
           }
           // Periodically re-anchor after healthy evidence; a long singer
@@ -333,13 +422,37 @@ export class ChoirSecondaryCapture {
     return true;
   }
 
+  /** The Worklet reported missing input: reopen only if it does not recover. */
+  noteGap(epoch) {
+    if (this.gapTimer !== null) return;
+    this.gapTimer = setTimeout(() => {
+      this.gapTimer = null;
+      if (this.epoch === epoch) this.trouble('input-gap');
+    }, GAP_GRACE_MS);
+  }
+
+  clearGap() {
+    if (this.gapTimer !== null) clearTimeout(this.gapTimer);
+    this.gapTimer = null;
+  }
+
   fail(reason) {
     this.stop();
     this.onFailure(reason);
   }
 
   stop() {
+    this.release({ keepContext: false });
+  }
+
+  /**
+   * Everything of this capture but, with `keepContext`, its running
+   * AudioContext and iOS audio claim, which a reopen without a tap needs.
+   */
+  release({ keepContext }) {
     ++this.epoch;
+    this.clearMuted();
+    this.clearGap();
     this.socket = null;
     this.transport.unbind();
     this.transport.setEncodedBitrate(null);
@@ -350,12 +463,15 @@ export class ChoirSecondaryCapture {
     this.track = null;
     this.stream?.getTracks().forEach(track => track.stop());
     this.stream = null;
-    const ctx = this.context;
-    this.context = null;
-    if (ctx) void ctx.close().catch(() => {});
-    if (this.claimedAudio) {
-      this.claimedAudio = false;
-      claimMicrophoneAudio(false, this);
+    if (!keepContext) {
+      const ctx = this.context;
+      this.context = null;
+      this.workletContext = null;
+      if (ctx) void ctx.close().catch(() => {});
+      if (this.claimedAudio) {
+        this.claimedAudio = false;
+        claimMicrophoneAudio(false, this);
+      }
     }
     this.rate = null;
     this.generation = null;

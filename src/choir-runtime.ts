@@ -424,6 +424,7 @@ export class ChoirRuntime {
         return health ? {
           capture: health.capture, captureLevel: health.captureLevel,
           inputClipping: health.inputClipping, narrowbandHz: health.narrowbandHz,
+          recoveries: health.recoveries, lastRecoveryReason: health.lastRecoveryReason,
           ageMs: Math.round(nowMs - health.receivedAtMs),
         } : null;
       })(),
@@ -593,6 +594,10 @@ export class ChoirRuntime {
         if (!health) return;
         const changed = this.health?.secondaryId !== joined.secondaryId
           || this.health.inputClipping !== health.inputClipping || this.health.narrowbandHz !== health.narrowbandHz;
+        if (health.recoveries > (this.health?.secondaryId === joined.secondaryId ? this.health.recoveries : 0)) {
+          logChoir('b-recovered', { participant: deps.logLabel(joined.secondaryId),
+            recoveries: health.recoveries, reason: health.lastRecoveryReason });
+        }
         this.health = { ...health, secondaryId: joined.secondaryId, receivedAtMs: nowMs };
         const capture = JSON.stringify(health.capture);
         if (capture !== this.lastCaptureReport) {

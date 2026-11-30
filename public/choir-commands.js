@@ -21,6 +21,7 @@ const COMMANDS = new Map([
   ['choir-secondary-health', (p) => ({
     generation: p.generation, capture: p.capture, captureLevel: p.captureLevel,
     captureClippingRecent: p.captureClippingRecent, captureNarrowbandHz: p.captureNarrowbandHz,
+    recoveries: p.recoveries, lastRecoveryReason: p.lastRecoveryReason,
   })],
   ['choir-secondary-song-anchor', (p) => ({
     videoId: p.videoId, state: p.state, currentTime: p.currentTime,

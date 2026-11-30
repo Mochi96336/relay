@@ -286,3 +286,16 @@ test('an unanswered or refused join explains why capture stopped and allows retr
   assert.equal(f.notice.hidden, true);
   assert.equal(f.leave.hidden, false);
 });
+
+test("while B's page reopens its own Mic it says so and stays in, until B's audio is registered again", async () => {
+  const f = await choirPage();
+  f.join();
+  f.accept();
+  f.emit('relay-choir-media-connection', { state: 'recovering', reason: 'input-device-changed' });
+  assert.equal(f.notice.hidden, false);
+  assert.equal(f.notice.textContent, 'choir.reopeningMic');
+  assert.equal(f.leave.hidden, false, 'B is still in');
+  assert.equal(f.events.some(e => e.detail?.type === 'choir-secondary-withdraw'), false);
+  f.emit('relay-choir-media-connection', { state: 'registered' });
+  assert.equal(f.notice.hidden, true);
+});

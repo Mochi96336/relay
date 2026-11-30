@@ -16,13 +16,20 @@ const report = {
 test("B's report is read field by field, and anything malformed is refused whole", () => {
   assert.deepEqual(parseSecondaryMicHealth(report), {
     generation: 7, capture: report.capture, captureLevel: report.captureLevel, inputClipping: false, narrowbandHz: null,
+    recoveries: 0, lastRecoveryReason: null,
   });
+  assert.deepEqual(
+    [parseSecondaryMicHealth({ ...report, recoveries: 2, lastRecoveryReason: 'input-device-changed' })]
+      .map((h) => h && [h.recoveries, h.lastRecoveryReason]),
+    [[2, 'input-device-changed']],
+  );
   assert.equal(parseSecondaryMicHealth({ ...report, captureNarrowbandHz: 8_000 })?.narrowbandHz, 8_000);
   assert.equal(parseSecondaryMicHealth({ ...report, capture: null, captureLevel: null })?.capture, null,
     'a page without settings or a level yet still reports');
   for (const bad of [
     { generation: -1 }, { generation: '7' }, { captureClippingRecent: 'yes' }, { captureClippingRecent: undefined },
-    { captureNarrowbandHz: 8_000.5 }, { captureNarrowbandHz: 500 }, { capture: 'phone' }, { captureLevel: { peakDbfs: 'loud' } },
+    { captureNarrowbandHz: 8_000.5 }, { captureNarrowbandHz: 500 }, { recoveries: -1 }, { recoveries: 1.5 },
+    { lastRecoveryReason: 7 }, { lastRecoveryReason: 'x'.repeat(81) }, { capture: 'phone' }, { captureLevel: { peakDbfs: 'loud' } },
   ]) {
     assert.equal(parseSecondaryMicHealth({ ...report, ...bad }), null, JSON.stringify(bad));
   }

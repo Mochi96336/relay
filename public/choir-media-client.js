@@ -28,7 +28,59 @@ let prepareAttempt = 0;
 const capture = new ChoirSecondaryCapture((reason) => {
   disconnect();
   notify('capture-failed', reason);
-});
+}, (reason) => { void recoverCapture(reason); });
+
+/**
+ * B's input stopped or changed (a new route, a removed headset, a muted or
+ * gapped input, a stopped context): reopen it without a tap, as the main Mic
+ * rebuilds its own, and claim media again for the new capture. Up to three
+ * tries; and at most RECOVERY_LIMIT reopenings a minute, so a Mic that keeps
+ * failing ends B's join (as before) instead of cycling.
+ */
+const RECOVERY_DELAYS_MS = [0, 1_000, 3_000];
+const RECOVERY_WINDOW_MS = 60_000;
+const RECOVERY_LIMIT = 4;
+let recovering = false;
+let recoveryTimes = [];
+/** Reopenings since B's own tap, and why the last one was needed: for the server log. */
+let recoveries = 0;
+let lastRecoveryReason = null;
+async function recoverCapture(reason) {
+  if (recovering || !enabled) return;
+  const nowMs = performance.now();
+  recoveryTimes = recoveryTimes.filter((at) => nowMs - at < RECOVERY_WINDOW_MS);
+  if (recoveryTimes.length >= RECOVERY_LIMIT) {
+    disconnect();
+    notify('capture-failed', `recovery-limit:${reason}`);
+    return;
+  }
+  recoveryTimes.push(nowMs);
+  recovering = true;
+  const currentPrepare = ++prepareAttempt;
+  closeMedia();
+  notify('recovering', reason);
+  try {
+    for (const delayMs of RECOVERY_DELAYS_MS) {
+      if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
+      if (currentPrepare !== prepareAttempt || !enabled) return;
+      let rate = null;
+      try { rate = await capture.reopen(); } catch {}
+      if (currentPrepare !== prepareAttempt) return;
+      if (rate) {
+        recoveries += 1;
+        lastRecoveryReason = reason;
+        notify('recovered', reason);
+        mediaWanted = true;
+        requestClaim();
+        return;
+      }
+    }
+    disconnect();
+    notify('capture-failed', `recovery-failed:${reason}`);
+  } finally {
+    recovering = false;
+  }
+}
 
 // B's test tone: the main Mic's three notes, on B's own capture clock. The
 // replies go back through the socket B joined from, under B's own names so
@@ -62,6 +114,7 @@ function notify(state, reason = null) {
 function disconnect() {
   ++prepareAttempt;
   preparing = false;
+  recovering = false;
   mediaWanted = false;
   closeMedia();
   capture.stop();
@@ -118,6 +171,9 @@ window.addEventListener('relay-choir-start-secondary-capture', async () => {
   try {
     const sourceRate = await capture.prepare();
     if (currentPrepare !== prepareAttempt || !sourceRate) return;
+    recoveries = 0;
+    lastRecoveryReason = null;
+    recoveryTimes = [];
     notify('capture-ready');
     requestClaim();
   } catch (error) {
@@ -308,7 +364,7 @@ function reportHealth() {
   const report = capture.healthReport();
   if (!report) return;
   window.dispatchEvent(new CustomEvent('relay-choir-command', {
-    detail: { type: 'choir-secondary-health', ...report },
+    detail: { type: 'choir-secondary-health', ...report, recoveries, lastRecoveryReason },
   }));
 }
 setTimeout(reportHealth, HEALTH_REPORT_MS);

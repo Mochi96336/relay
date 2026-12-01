@@ -17,22 +17,27 @@ const gain = document.querySelector('#listen-gain');
 const gainValue = document.querySelector('#listen-gain-value');
 const stateNote = document.querySelector('#listen-adjust-state');
 const actionNote = document.querySelector('#listen-note');
-const gate = document.querySelector('#room-sound-gate');
-const gateLabel = document.querySelector('#room-sound-gate-label');
+const songCard = document.querySelector('#song-observer');
+const hints = [document.querySelector('#room-sound-hint'), document.querySelector('#room-sound-mic-hint')];
 
 let latestState = window.relayListenState ?? null;
 /** What the room is playing, for the song stage's call to start sound. */
 const room = { songState: null, roomMicLive: document.body.dataset.roomMic === 'live' };
 
 /**
- * The song stage's call to start sound. Pressing it is the press that starts
- * Listen, as a press anywhere would; the button only gives it a place.
+ * While the browser holds sound back and the room is audible, the song card
+ * (or, with no song, the live Mic line) says it is silent. Pressing the hint
+ * is the press that starts Listen, as a press anywhere would; it only gives
+ * that press a place.
  */
 function renderGate(detail = latestState) {
-  if (!gate || !gateLabel) return;
   const key = roomSoundGateKey(detail ?? {}, room);
-  gate.hidden = key === null;
-  gateLabel.textContent = localized(key);
+  if (songCard) songCard.dataset.soundHeld = key === null ? 'false' : 'true';
+  for (const hint of hints) {
+    if (!hint) continue;
+    hint.hidden = key === null;
+    hint.textContent = localized(key);
+  }
 }
 
 function localized(key) {

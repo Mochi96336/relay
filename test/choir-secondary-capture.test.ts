@@ -186,6 +186,22 @@ test('a gap or a mute that comes back by itself is left alone; one that stays as
   }
 });
 
+test("a kept context does not keep each reopened capture's statechange listener", () => {
+  const c = new ChoirSecondaryCapture(() => {}, () => {});
+  const removed: unknown[] = [];
+  const context = { state: 'running', close: async () => {}, removeEventListener: (type: string, listener: unknown) => {
+    assert.equal(type, 'statechange');
+    removed.push(listener);
+  } };
+  const listener = () => {};
+  c.context = context;
+  c.contextStateListener = { context, listener };
+  c.release({ keepContext: true });
+  assert.deepEqual(removed, [listener]);
+  assert.equal(c.context, context, 'the context itself is kept for the reopen');
+  assert.equal(c.contextStateListener, null);
+});
+
 test('a newly claimed B socket starts matching codec history without replacing the capture clock', () => {
   const previous = globalThis.WebSocket;
   Object.assign(globalThis, { WebSocket: { OPEN: 1 } });

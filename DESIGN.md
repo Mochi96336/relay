@@ -131,4 +131,5 @@ Choosing which step each place belongs to is the design decision. The lint only 
 The page does not meet these rules everywhere yet. Fix one, then remove it from this list.
 
 - **Change song is a capsule** (`song-surface.css`), against §3. It should be a text action like Lyrics.
+- **+ Second Mic and Take over second Mic are capsules** (`.choir-invite-open`), against §3. Joining or taking the second Mic changes who sings, so it is a commit action. The Lab's `duet` state shows it next to Take Mic.
 - **The name button in People is 29 px tall**, against §10.

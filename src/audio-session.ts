@@ -1392,8 +1392,11 @@ export class AudioSession {
       evidenceMissing,
       audibleMissing: sourceSample < 0 || evidenceMissing,
     });
-    if (secondary.audible && !evidenceMissing) {
-      if (processed.heavilyLimited) secondary.heavyLimitedSamples += 1;
+    if (secondary.audible) {
+      if (!evidenceMissing && processed.heavilyLimited) secondary.heavyLimitedSamples += 1;
+      // The balance takes what the sum takes, missing B included: B's PCM
+      // that stopped arriving is silence in the room, so A singing on reads
+      // as A alone and a duet correction is let go, not held for good.
       secondary.primaryEnergy += primaryVoice * primaryVoice;
       secondary.secondaryEnergy += processed.voice * processed.voice;
       secondary.balanceSamples += 1;

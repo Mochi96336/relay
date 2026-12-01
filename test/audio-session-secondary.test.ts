@@ -315,6 +315,30 @@ describe('AudioSession second singer', () => {
     assert.equal(session.secondaryMic!.recentlyHeard, false, 'but nothing of B has reached the mix for a second');
   });
 
+  test("B's PCM that stops arriving counts as B silent in the balance, not as no window", () => {
+    const session = makeSession({ duetAutoBalance: true });
+    session.start(0);
+    session.ingestBacking(frame(silence(4_000)), RATE, 0);
+    session.ingestMic(frame(square(4_000, 8_000, 96)), RATE, 0);
+    session.setAlignment({ calibratedMicLagMs: 0 });
+    session.attachSecondaryMic();
+    session.setSecondaryMicGainDb(0);
+    // One second of B, then B's media stops while B stays connected and allowed to sound.
+    session.ingestSecondaryMic(frame(square(1_000, 8_000, 96)), RATE, 0);
+    session.setSecondaryMicLag(0);
+    drainAll(session, 600 + 1_200);
+    const before = { ...session.secondaryMic! };
+    drainAll(session, 600 + 3_200);
+    const after = session.secondaryMic!;
+    assert.equal(after.audible, true, 'B is still in the mix');
+    const seconds = (after.balanceSamples - before.balanceSamples) / RATE;
+    assert.ok(Math.abs(seconds - 2) < 0.05, `the balance keeps counting through the gap: ${seconds} s`);
+    assert.ok(after.primaryEnergy > before.primaryEnergy, 'A singing on is counted');
+    const bDbfs = 10 * Math.log10((after.secondaryEnergy - before.secondaryEnergy) / (after.balanceSamples - before.balanceSamples));
+    assert.ok(bDbfs < -45, `B reads as not singing: ${bDbfs} dBFS`);
+    assert.equal(after.heavyLimitedSamples, before.heavyLimitedSamples, 'missing PCM is no evidence for gain advice');
+  });
+
   test("each frame's evidence carries B's part only while B is attached, counted only while B may sound", () => {
     const session = makeSession();
     session.start(0);

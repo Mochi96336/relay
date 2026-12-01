@@ -209,6 +209,39 @@ test('the silence the Worklet pads a gap with does not end it', () => {
   }
 });
 
+test('a reopen whose microphone never comes gives up in 10 s, and a late one is stopped', async () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  let grant: (stream: unknown) => void = () => {};
+  let stoppedTracks = 0;
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { mediaDevices: {
+    getUserMedia: () => new Promise((resolve) => { grant = resolve; }),
+  } } });
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const c = new ChoirSecondaryCapture(() => {}, () => {});
+    const context = { state: 'running', close: async () => {}, removeEventListener: () => {} };
+    c.context = context;
+    c.claimedAudio = true;
+    let outcome: unknown = 'pending';
+    const reopening = c.reopen().then((value: unknown) => { outcome = value; }, (error: Error) => { outcome = error.message; });
+    await Promise.resolve();
+    mock.timers.tick(9_999);
+    await Promise.resolve();
+    assert.equal(outcome, 'pending');
+    mock.timers.tick(1);
+    await reopening;
+    assert.equal(outcome, 'Microphone did not open in time');
+    assert.equal(c.context, context, 'the context is kept for the next try');
+    grant({ getTracks: () => [{ stop: () => { stoppedTracks += 1; } }] });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(stoppedTracks, 1, 'a microphone granted after the deadline is stopped');
+    assert.equal(c.stream, null);
+  } finally {
+    mock.timers.reset();
+    if (previous) Object.defineProperty(globalThis, 'navigator', previous);
+  }
+});
+
 test("a kept context does not keep each reopened capture's statechange listener", () => {
   const c = new ChoirSecondaryCapture(() => {}, () => {});
   const removed: unknown[] = [];

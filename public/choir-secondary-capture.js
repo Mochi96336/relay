@@ -21,6 +21,12 @@ const MUTED_GRACE_MS = 8_000;
 const GAP_GRACE_MS = 3_000;
 /** Reopening without a tap waits this long for a suspended AudioContext. */
 const REOPEN_RESUME_TIMEOUT_MS = 2_000;
+/**
+ * The longest one reopen may take to get the microphone. getUserMedia can wait
+ * on a permission prompt indefinitely; past this the try is abandoned so the
+ * next one, or the failure B can rejoin from, still comes.
+ */
+const REOPEN_INPUT_TIMEOUT_MS = 10_000;
 
 /**
  * Whether B sends Opus, as the main Mic does when the server's codec trial is
@@ -155,7 +161,22 @@ export class ChoirSecondaryCapture {
     if (this.epoch !== epoch) return null;
     if (context.state !== 'running') throw new Error('Capture AudioContext is not running');
     // A failed try keeps the context for the next one.
-    return this.openInput(epoch, context, true);
+    const opening = this.openInput(epoch, context, true);
+    let timer;
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        // Retire the try: a microphone granted after this is stopped by
+        // openInput's own epoch checks.
+        if (this.epoch === epoch) this.release({ keepContext: true });
+        reject(new Error('Microphone did not open in time'));
+      }, REOPEN_INPUT_TIMEOUT_MS);
+    });
+    opening.catch(() => {});
+    try {
+      return await Promise.race([opening, deadline]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** B's microphone, Worklet graph and encoder on `context`, as capture `epoch`. */

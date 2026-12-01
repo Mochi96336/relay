@@ -14,6 +14,9 @@ export class ChoirSecondaryCapture {
   context: any;
   /** This capture's statechange listener on `context`, removed on release. */
   contextStateListener: { context: any; listener: () => void } | null;
+  /** Whether this capture holds the page's microphone audio claim. */
+  claimedAudio: boolean;
+  stream: MediaStream | null;
   /** Everything of this capture but, with `keepContext`, its AudioContext and iOS audio claim. */
   release(options: { keepContext: boolean }): void;
   socket: any;

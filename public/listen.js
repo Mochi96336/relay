@@ -20,6 +20,7 @@ import { shouldForceMuteListen } from './playback-recovery.js';
 import { createReconnectBackoff } from './reconnect-backoff.js';
 import { wsUrl } from './ws-url.js';
 import { openAudioSocket } from './open-audio-socket.js';
+import { AUDIO_ACTIVATION_EVENTS, SAME_PRESS_MS, grantsAudioActivation } from './audio-activation.js';
 
 const toggle = document.querySelector('#listen-toggle');
 const gainControl = document.querySelector('#listen-gain');
@@ -528,15 +529,13 @@ if (toggle && gainControl && publisherButton && takeoverButton) {
   function armAudioUnlock() {
     if (audioUnlockArmed || effectiveMuted() || audioRendering()) return;
     audioUnlockArmed = true;
-    window.addEventListener('pointerdown', activateFromGesture, { capture: true });
-    window.addEventListener('keydown', activateFromGesture, { capture: true });
+    for (const type of AUDIO_ACTIVATION_EVENTS) window.addEventListener(type, activateFromGesture, { capture: true });
   }
 
   function disarmAudioUnlock() {
     if (!audioUnlockArmed) return;
     audioUnlockArmed = false;
-    window.removeEventListener('pointerdown', activateFromGesture, true);
-    window.removeEventListener('keydown', activateFromGesture, true);
+    for (const type of AUDIO_ACTIVATION_EVENTS) window.removeEventListener(type, activateFromGesture, true);
   }
 
   function recoverAudioGraph() {
@@ -946,10 +945,18 @@ if (toggle && gainControl && publisherButton && takeoverButton) {
     }
   }
 
+  let lastActivationPressMs = -Infinity;
+
   async function activateFromGesture(event) {
     // A press on the Listen button is that button's own action (its click
     // follows); unlocking here too would act twice on one press.
     if (event?.target instanceof Node && toggle.contains(event.target)) return;
+    // Only the moment a press grants activation can start sound: on a phone
+    // that is the finger lifting, not touching down. Each press counts once.
+    if (!grantsAudioActivation(event)) return;
+    const pressAt = Number.isFinite(event?.timeStamp) ? event.timeStamp : performance.now();
+    if (pressAt - lastActivationPressMs < SAME_PRESS_MS) return;
+    lastActivationPressMs = pressAt;
     if (audioContext && !audioRendering() && !effectiveMuted()) {
       if (stalledResumeGestures >= 1) {
         discardStuckAudioGraph();

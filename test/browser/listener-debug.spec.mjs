@@ -159,7 +159,8 @@ async function installBrowserAudioHarness(page) {
 async function startListener(page) {
   await page.goto(`${LIVE_URL}__listener-debug.html?audioDebug=1`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => Boolean(window.__relayListenerDiagnostics));
-  await page.dispatchEvent('body', 'pointerdown');
+  // A real press: a synthetic event grants no user activation.
+  await page.mouse.click(1, 1);
   await page.waitForFunction(() => {
     const snapshot = window.__relayListenerDiagnostics?.snapshot?.();
     return snapshot?.contextState === 'running' && snapshot?.monitorConnectionCount >= 1;

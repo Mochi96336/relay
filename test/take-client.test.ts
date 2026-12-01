@@ -60,7 +60,7 @@ test('durable Take history keeps Live compact and reuses one review player in a 
   assert.match(model, /Array\.isArray\(status\?\.history\)/);
   assert.match(model, /export function groupHistory/);
   assert.match(model, /`song:\$\{videoId\}`/);
-  assert.match(history, /i\.ytimg\.com\/vi/);
+  assert.match(history, /i\.ytimg\.com\/vi\/\$\{[^}]+\}\/mqdefault\.jpg/);
   assert.match(history, /t\('takeHistory\.group\.voice'\)/);
   assert.match(history, /t\('takeHistory\.group\.recovered'\)/);
   assert.match(history, /panel\.id = 'take-history-panel'/,

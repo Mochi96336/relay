@@ -134,7 +134,9 @@ if (
     observerPlaybackState.hidden = !recoverable && state === 1;
 
     if (videoId) {
-      const nextSrc = `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`;
+      // mqdefault is the 16:9 frame; hqdefault is 4:3 with the video's black
+      // bars baked in, which the square artwork cell kept above and below.
+      const nextSrc = `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/mqdefault.jpg`;
       if (observerArtwork.src !== nextSrc) observerArtwork.src = nextSrc;
       observerArtwork.alt = '';
     } else {

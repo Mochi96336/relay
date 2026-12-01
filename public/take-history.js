@@ -204,7 +204,7 @@ if (root && recentButton && review && recordingPlayer && recordingDownload) {
     if (group.kind === 'song' && group.videoId) {
       const artwork = document.createElement('img');
       artwork.className = 'take-history-artwork';
-      artwork.src = `https://i.ytimg.com/vi/${encodeURIComponent(group.videoId)}/hqdefault.jpg`;
+      artwork.src = `https://i.ytimg.com/vi/${encodeURIComponent(group.videoId)}/mqdefault.jpg`;
       artwork.alt = '';
       artwork.loading = 'lazy';
       groupHeading.append(artwork);

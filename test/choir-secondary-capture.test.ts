@@ -160,9 +160,9 @@ test('a gap or a mute that comes back by itself is left alone; one that stays as
     let epoch = c.epoch;
     c.onCapture({ data: { type: 'input-gap', quanta: 2, samples: 256 } }, graph, epoch);
     mock.timers.tick(2_000);
-    c.onCapture({ data: { type: 'pcm', buffer: new Int16Array(960).buffer, capturedAtContextTime: 2.99 } }, graph, epoch);
+    c.onCapture({ data: { type: 'input-gap', recovered: true, quanta: 0, samples: 0 } }, graph, epoch);
     mock.timers.tick(5_000);
-    assert.deepEqual(troubles, [], 'audio arriving again ends the gap');
+    assert.deepEqual(troubles, [], 'the Worklet reporting the input back ends the gap');
 
     c.noteMuted(epoch);
     mock.timers.tick(7_000);
@@ -181,6 +181,29 @@ test('a gap or a mute that comes back by itself is left alone; one that stays as
     mock.timers.tick(3_000);
     assert.deepEqual(troubles, ['input-muted', 'input-gap']);
     assert.deepEqual(failures, [], 'trouble is not failure when the Mic can be reopened');
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('the silence the Worklet pads a gap with does not end it', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const troubles: string[] = [];
+    const c = new ChoirSecondaryCapture(() => {}, reason => troubles.push(reason));
+    const graph = { returnBuffer: () => {}, submitVisualAnalysis: () => {}, dispose: () => {} };
+    c.graph = graph;
+    c.context = { state: 'running', currentTime: 3, close: async () => {} };
+    c.rate = 48_000;
+    c.generation = 9;
+    const epoch = c.epoch;
+    c.onCapture({ data: { type: 'input-gap', quanta: 2, samples: 256 } }, graph, epoch);
+    // The input stays missing: a padded 20 ms chunk keeps arriving.
+    for (let ms = 0; ms < 3_000; ms += 20) {
+      c.onCapture({ data: { type: 'pcm', buffer: new Int16Array(960).buffer, capturedAtContextTime: 3 } }, graph, c.epoch);
+      mock.timers.tick(20);
+    }
+    assert.deepEqual(troubles, ['input-gap']);
   } finally {
     mock.timers.reset();
   }

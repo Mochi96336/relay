@@ -329,7 +329,8 @@ export class ChoirSecondaryCapture {
       return;
     }
     if (!value) return;
-    this.clearGap();
+    // No clearGap here: through a gap the Worklet keeps sending PCM padded
+    // with silence to hold the timeline, so only its `recovered` report ends it.
     const pcm = value.buffer;
     graph.submitVisualAnalysis(pcm);
     // Own the Worklet buffer before doing any fallible clock or network work.

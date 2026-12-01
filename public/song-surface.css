@@ -137,6 +137,10 @@
 .song-stage[data-song-editing="true"] .youtube-form {
   margin-bottom: 10px;
 }
+/* A listener changing the song edits below the card, not against it. */
+.song-observer:not([hidden]) ~ .youtube-form {
+  margin-top: 12px;
+}
 /* The normal holder state is player + direct Change song action. Keep the URL
    editor structurally absent until that action explicitly enters editing; this
    also prevents a first-paint flash before song-surface.js sets hidden. */
@@ -235,8 +239,16 @@
 
 #song-lyrics::-webkit-scrollbar { display: none; }
 
+/* Lines scrolled past fade out at either edge, as they do at the bottom, so
+   neither edge cuts a line in half next to the Mic's controls. */
+#song-lyrics[data-more-above="true"] {
+  mask-image: linear-gradient(transparent, #000 12px);
+}
 #song-lyrics[data-more-below="true"] {
   mask-image: linear-gradient(#000 calc(100% - 12px), transparent);
+}
+#song-lyrics[data-more-above="true"][data-more-below="true"] {
+  mask-image: linear-gradient(transparent, #000 12px, #000 calc(100% - 12px), transparent);
 }
 
 #song-lyrics-text { white-space: pre-wrap; }

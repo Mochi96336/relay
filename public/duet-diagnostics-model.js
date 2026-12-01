@@ -122,6 +122,16 @@ export function describeDuetMic({ product, statusz } = {}, t = english) {
       t('diag.duet.balance.note', { windows: finite(balance.windows) ?? 0, needed: finite(balance.windowsNeeded) ?? 0 }),
       balance.verdict ? 'warn' : 'neutral'));
   }
+  // What the room itself takes away of that gap (RELAY_DUET_AUTO_BALANCE).
+  const applied = balance?.applied ?? null;
+  if (applied) {
+    const primaryCut = finite(applied.primaryCutDb) ?? 0;
+    const secondaryCut = finite(applied.secondaryCutDb) ?? 0;
+    const value = primaryCut >= 0.5 ? t('diag.duet.autoBalance.primary', { db: Math.round(primaryCut) })
+      : secondaryCut >= 0.5 ? t('diag.duet.autoBalance.secondary', { db: Math.round(secondaryCut) })
+        : t('diag.duet.autoBalance.none');
+    rows.push(row('duetAutoBalance', t('diag.duet.autoBalance'), value, t('diag.duet.autoBalance.note')));
+  }
   // What B's own page reports of its Mic, while it is recent.
   const reported = audio.duetCapture ?? null;
   if (reported?.capture) rows.push(captureDeviceRow(reported.capture, t, 'duetDevice'));

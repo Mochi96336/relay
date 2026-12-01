@@ -6,9 +6,9 @@ import type { PcmFrame } from '../src/pcm-frame.js';
 
 const RATE = 48_000;
 
-function makeSession() {
+function makeSession(options: { duetAutoBalance?: boolean } = {}) {
   const session = new AudioSession({
-    sampleRate: RATE, frameMs: 20, prebufferMs: 600, backingGain: 1, retentionMs: 5_000,
+    sampleRate: RATE, frameMs: 20, prebufferMs: 600, backingGain: 1, retentionMs: 5_000, ...options,
   });
   session.setMicGainDb(0);
   session.setMicExpected(true);
@@ -121,6 +121,53 @@ describe('AudioSession second singer', () => {
     const aloneAfter = peakAt(mixed, 1_600, 2_300).value;
     assert.ok(Math.abs(together - aloneAfter) / aloneAfter < 0.05,
       `two full voices are held at one voice's ceiling (${together} vs ${aloneAfter})`);
+  });
+
+  test('auto balance turns the louder voice down in the mix, and only while B is there', () => {
+    // A sings a steady tone throughout; B is present but silent for 6 s, then leaves.
+    const run = (duetAutoBalance: boolean, correctionDb: number) => {
+      const session = makeSession({ duetAutoBalance });
+      session.start(0);
+      session.ingestBacking(frame(silence(12_000)), RATE, 0);
+      session.ingestMic(frame(square(12_000, 8_000, 96)), RATE, 0);
+      session.setAlignment({ calibratedMicLagMs: 0 });
+      session.attachSecondaryMic();
+      session.setSecondaryMicGainDb(0);
+      session.ingestSecondaryMic(frame(silence(12_000)), RATE, 0);
+      session.setSecondaryMicLag(0);
+      session.setDuetBalanceCorrectionDb(correctionDb);
+      const first = drainAll(session, 600 + 6_000).mixed;
+      const status = session.duetBalanceStatus;
+      session.detachSecondaryMic();
+      const rest = drainAll(session, 600 + 11_500).mixed;
+      return { mixed: Buffer.concat([first, rest]), status };
+    };
+    const plain = run(false, 4);
+    assert.ok(plain.mixed.equals(run(false, 0).mixed), 'without the flag a correction changes nothing');
+    assert.equal(plain.status, null);
+    assert.ok(plain.mixed.equals(run(true, 0).mixed), 'a balanced duet is left byte-identical');
+
+    const cut = run(true, 4);
+    assert.deepEqual(cut.status, { targetDb: 4, primaryCutDb: 4, secondaryCutDb: 0 });
+    const ratioDb = (fromMs: number, toMs: number) =>
+      20 * Math.log10(peakAt(cut.mixed, fromMs, toMs).value / peakAt(plain.mixed, fromMs, toMs).value);
+    assert.ok(Math.abs(ratioDb(5_000, 5_900) + 4) < 0.2, `A down 4 dB once settled: ${ratioDb(5_000, 5_900)}`);
+    assert.ok(Math.abs(ratioDb(10_500, 11_400)) < 0.2, `A alone again is back at its own level: ${ratioDb(10_500, 11_400)}`);
+    // B turned down by the same rule: B singing, A silent.
+    const session = makeSession({ duetAutoBalance: true });
+    session.start(0);
+    session.ingestBacking(frame(silence(6_000)), RATE, 0);
+    session.ingestMic(frame(silence(6_000)), RATE, 0);
+    session.setAlignment({ calibratedMicLagMs: 0 });
+    session.attachSecondaryMic();
+    session.setSecondaryMicGainDb(0);
+    session.ingestSecondaryMic(frame(square(6_000, 8_000, 96)), RATE, 0);
+    session.setSecondaryMicLag(0);
+    const before = peakAt(drainAll(session, 600 + 1_000).mixed, 500, 1_000).value;
+    session.setDuetBalanceCorrectionDb(-3);
+    const mixed = drainAll(session, 600 + 5_400).mixed;
+    const after = peakAt(mixed, mixed.length / 2 / RATE * 1000 - 800, mixed.length / 2 / RATE * 1000).value;
+    assert.ok(Math.abs(20 * Math.log10(after / before) + 3) < 0.2, `B down 3 dB: ${before} -> ${after}`);
   });
 
   test('two full-scale voices and the song never clip the room mix', () => {

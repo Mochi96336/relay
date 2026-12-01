@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { DuetBalanceMonitor } from '../src/duet-balance.js';
+import { DuetBalanceGain, DuetBalanceMonitor, duetBalanceCorrectionDb } from '../src/duet-balance.js';
 
 test('judged on 10 seconds both sing, raised 8 dB apart, held between, cleared within 5', () => {
   const m = new DuetBalanceMonitor();
@@ -31,4 +31,55 @@ test('a single phrase one singer leads does not move the median', () => {
   assert.equal(m.verdict, null);
   m.reset();
   assert.equal(m.status().windows, 0);
+});
+
+test('the correction takes half of the gap beyond 2 dB, at most 6, from the louder voice', () => {
+  assert.equal(duetBalanceCorrectionDb(0), 0);
+  assert.equal(duetBalanceCorrectionDb(2), 0);
+  assert.equal(duetBalanceCorrectionDb(-2), 0);
+  assert.equal(duetBalanceCorrectionDb(8), 3, 'A 8 dB louder: A down 3');
+  assert.equal(duetBalanceCorrectionDb(-12), -5, 'B 12 dB louder: B down 5');
+  assert.equal(duetBalanceCorrectionDb(30), 6);
+  assert.equal(duetBalanceCorrectionDb(Number.NaN), 0);
+});
+
+test('with autoBalance the advice judges the gap left after the correction', () => {
+  const m = new DuetBalanceMonitor({ autoBalance: true });
+  for (let i = 0; i < 10; i += 1) m.observeWindow(-20, -32);
+  assert.equal(m.correctionDb, 5);
+  assert.equal(m.verdict, null, '12 dB apart is 7 dB after the correction: no advice');
+  for (let i = 0; i < 10; i += 1) m.observeWindow(-20, -36);
+  assert.equal(m.correctionDb, 6);
+  assert.equal(m.verdict, 'secondary-quieter', '16 dB apart is still 10 dB after it');
+  assert.deepEqual({ ...m.status() }, {
+    verdict: 'secondary-quieter', differenceDb: 16, correctionDb: 6, windows: 10, windowsNeeded: 10,
+  });
+  // Resting windows hold the correction.
+  for (let i = 0; i < 10; i += 1) m.observeWindow(-20, -80);
+  assert.equal(m.correctionDb, 6);
+  m.reset();
+  assert.equal(m.correctionDb, 0);
+
+  const off = new DuetBalanceMonitor();
+  for (let i = 0; i < 10; i += 1) off.observeWindow(-20, -32);
+  assert.equal(off.correctionDb, 0);
+  assert.equal(off.verdict, 'secondary-quieter');
+});
+
+test('the gains ease at 1 dB/s, cut only the louder voice, and return to unity without B', () => {
+  const rate = 1_000;
+  const g = new DuetBalanceGain(rate);
+  g.setCorrectionDb(-4);
+  for (let i = 0; i < rate * 2; i += 1) g.next(true);
+  assert.equal(g.primary, 1);
+  assert.ok(Math.abs(g.status().secondaryCutDb - 2) < 0.05, `2 s at 1 dB/s: ${g.status().secondaryCutDb}`);
+  for (let i = 0; i < rate * 3; i += 1) g.next(true);
+  assert.equal(g.status().secondaryCutDb, 4, 'holds at the target');
+  g.setCorrectionDb(3);
+  for (let i = 0; i < rate * 5; i += 1) g.next(true);
+  assert.deepEqual(g.status(), { targetDb: 3, primaryCutDb: 3, secondaryCutDb: 0 });
+  for (let i = 0; i < rate * 4; i += 1) g.next(false);
+  assert.equal(g.primary, 1, 'A alone ends up untouched');
+  g.setCorrectionDb(40);
+  assert.equal(g.targetDb, 6);
 });

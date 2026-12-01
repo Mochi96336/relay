@@ -263,6 +263,7 @@ const session = new AudioSession({
   backingRetentionMs: BACKING_RETENTION_MS,
   // Browser voice processing is off, and its high-pass with it.
   micLowCutHz: relayConfig.micLowCutHz,
+  duetAutoBalance: relayConfig.duetAutoBalance,
 });
 
 /**

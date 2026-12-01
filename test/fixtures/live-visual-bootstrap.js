@@ -1,5 +1,9 @@
 const params = new URLSearchParams(location.search);
 const state = params.get('state') || 'listener';
+// States that are a listener's room with one more thing on top.
+const LISTENER_VARIANTS = new Set(['lyrics', 'sound-held', 'duet-invite', 'duet']);
+const roomState = LISTENER_VARIANTS.has(state) ? 'listener' : state;
+const duetState = state === 'duet-invite' || state === 'duet';
 const selfId = 'visual-self';
 const ownerId = state === 'singer' || state === 'recording' ? selfId : 'visual-owner';
 const now = Date.now();
@@ -26,6 +30,8 @@ const songSnapshot = {
 function productStatusFor(nextState) {
   if (nextState === 'reconnecting') return null;
   const empty = nextState === 'empty';
+  // A song is playing but nobody holds the Mic, so a listener may change it.
+  const micFree = empty || nextState === 'change-song';
   const recording = nextState === 'recording';
   const selfOwner = nextState === 'singer' || recording;
   const issueState = nextState === 'system-issue';
@@ -56,25 +62,26 @@ function productStatusFor(nextState) {
     health: recordingBlocked ? 'blocked' : issueState ? 'degraded' : 'healthy',
     room: {
       participantCount: 2,
-      mic: empty
+      mic: micFree
         ? { state: 'free', ownerId: null, ownerNickname: null }
         : issueState
           ? { state: 'interrupted', ownerId: 'visual-owner', ownerNickname: 'Mellow Rabbit 57' }
           : { state: 'live', ownerId: selfOwner ? selfId : 'visual-owner', ownerNickname: selfOwner ? '浚翔' : 'Mellow Rabbit 57' },
       song: empty ? { state: 'empty', videoId: null } : { state: 'playing', ...songSnapshot },
+      duet: state === 'duet' ? { secondaryId: 'visual-second', secondaryNickname: 'Quiet Heron 3', state: 'singing' } : null,
     },
     timing: { state: empty ? 'idle' : 'aligned' },
     take: { lifecycle: recording ? 'recording' : 'idle' },
     issues,
     actions: {
-      canStartTake: !empty && !recording && !recordingBlocked,
-      startTakeBlockedReason: empty ? 'mix-not-active' : recordingBlocked ? 'room-blocked' : null,
+      canStartTake: !micFree && !recording && !recordingBlocked,
+      startTakeBlockedReason: micFree ? 'mix-not-active' : recordingBlocked ? 'room-blocked' : null,
       startTakeBlockingIssue,
     },
   };
 }
 
-const productStatus = productStatusFor(state);
+const productStatus = productStatusFor(roomState);
 
 class FixtureWebSocket extends EventTarget {
   static CONNECTING = 0;
@@ -126,7 +133,7 @@ function presenceStateFor(nextState) {
       },
     };
   }
-  const empty = nextState === 'empty';
+  const micFree = nextState === 'empty' || nextState === 'change-song';
   const selfOwner = nextState === 'singer' || nextState === 'recording';
   return {
     authorityFresh: true,
@@ -134,16 +141,17 @@ function presenceStateFor(nextState) {
       participants: [
         { id: selfOwner ? selfId : 'visual-owner', nickname: selfOwner ? '浚翔' : 'Mellow Rabbit 57', connected: true },
         { id: selfOwner ? 'visual-owner' : selfId, nickname: selfOwner ? 'Mellow Rabbit 57' : 'Jade Fox 18', connected: true },
+        ...(duetState ? [{ id: 'visual-second', nickname: 'Quiet Heron 3', connected: true }] : []),
       ],
-      micOwnerId: empty ? null : selfOwner ? selfId : 'visual-owner',
-      micConnected: !empty,
+      micOwnerId: micFree ? null : selfOwner ? selfId : 'visual-owner',
+      micConnected: !micFree,
     },
   };
 }
 
 function micActionStateFor(nextState) {
   const reconnecting = nextState === 'reconnecting';
-  const empty = nextState === 'empty';
+  const empty = nextState === 'empty' || nextState === 'change-song';
   const selfOwner = nextState === 'singer' || nextState === 'recording';
   const takeoverOpen = nextState === 'takeover';
   const owner = empty ? null : {
@@ -198,7 +206,7 @@ function recordingStateFor(nextState) {
       commandError: null,
     };
   }
-  const empty = nextState === 'empty';
+  const empty = nextState === 'empty' || nextState === 'change-song';
   const recordingBlocked = nextState === 'recording-blocked';
   const canStart = !empty && !recordingBlocked;
   return {
@@ -244,6 +252,16 @@ function roomSoundStateFor(nextState) {
       volumePercent: 100,
     };
   }
+  if (nextState === 'sound-held') {
+    // The browser holds sound back until this device's first press.
+    return {
+      state: 'ready',
+      phase: 'first-interaction',
+      muted: false,
+      forcedReason: null,
+      volumePercent: 100,
+    };
+  }
   return {
     state: nextState === 'empty' ? 'ready' : 'audible',
     phase: nextState === 'empty' ? '' : 'playing',
@@ -253,29 +271,56 @@ function roomSoundStateFor(nextState) {
   };
 }
 
-window.relayPresenceState = presenceStateFor(state);
-window.relayMicActionState = micActionStateFor(state);
-window.relayRecordingState = recordingStateFor(state);
+window.relayPresenceState = presenceStateFor(roomState);
+window.relayMicActionState = micActionStateFor(roomState);
+window.relayRecordingState = recordingStateFor(roomState);
 window.relayListenState = roomSoundStateFor(state);
+
+// Lyrics come through the production lookup; only the lyrics state has any.
+// The lines are placeholders, not a real song's words.
+const realFetch = window.fetch.bind(window);
+window.fetch = (input, init) => {
+  const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+  if (url.pathname === '/api/song-lyrics') {
+    const lyrics = state === 'lyrics'
+      ? {
+          text: Array.from({ length: 36 }, (_, i) => (i % 6 === 5 ? '' : `（第 ${i + 1} 行歌詞：示意文字）`)).join('\n'),
+          source: 'Fixture',
+        }
+      : null;
+    return Promise.resolve(new Response(JSON.stringify({ videoId: url.searchParams.get('videoId'), lyrics }), {
+      headers: { 'content-type': 'application/json' },
+    }));
+  }
+  return realFetch(input, init);
+};
 
 await import('/live-ia.js');
 await import('/mic-actions.js');
 await import('/room-sound-ui.js');
 await import('/recording-ui.js');
 await import('/song-surface.js');
+await import('/song-lyrics.js');
 await import('/live-status.js');
+if (duetState) {
+  await import('/choir-ui.js');
+  window.dispatchEvent(new CustomEvent('relay-choir-availability', { detail: { available: true } }));
+  window.dispatchEvent(new CustomEvent('relay-presence-state', { detail: window.relayPresenceState }));
+}
 
-const playbackRole = state === 'empty'
+const playbackRole = roomState === 'empty'
   ? 'empty'
-  : state === 'singer' || state === 'recording'
+  : roomState === 'singer' || roomState === 'recording'
     ? 'holder'
     : 'observer';
 window.dispatchEvent(new CustomEvent('relay:playback-view', {
   detail: {
     role: playbackRole,
-    timeline: state === 'empty' ? { videoId: null, handoffState: 'idle' } : songSnapshot,
-    isMicOwner: state === 'singer' || state === 'recording',
-    isMicFree: state === 'empty',
+    timeline: roomState === 'empty' ? { videoId: null, handoffState: 'idle' } : songSnapshot,
+    // The room's song as the server reports it; song-lyrics reads the song from here.
+    ...(roomState === 'empty' ? {} : { room: songSnapshot }),
+    isMicOwner: roomState === 'singer' || roomState === 'recording',
+    isMicFree: roomState === 'empty' || roomState === 'change-song',
   },
 }));
 
@@ -312,6 +357,15 @@ await new Promise((resolve) => setTimeout(resolve, 20));
 if (state === 'people') document.querySelector('.people-menu').open = true;
 if (state === 'more') document.querySelector('#room-more').open = true;
 if (state === 'system' || state === 'system-issue') document.querySelector('#system-panel').open = true;
+if (state === 'change-song') document.querySelector('#change-youtube').click();
+if (state === 'lyrics') {
+  const toggle = document.querySelector('#show-song-lyrics');
+  for (let i = 0; i < 50 && toggle.hidden; i++) await new Promise((resolve) => setTimeout(resolve, 20));
+  toggle.click();
+  const panel = document.querySelector('#song-lyrics');
+  panel.scrollTop = Math.round((panel.scrollHeight - panel.clientHeight) / 2);
+  panel.dispatchEvent(new Event('scroll'));
+}
 
 document.body.dataset.fixtureState = state;
 window.__relayVisualReady = true;

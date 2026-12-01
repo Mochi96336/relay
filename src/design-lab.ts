@@ -14,9 +14,11 @@ import { buildLiveVisualFixture } from '../scripts/build-live-visual-fixture.mjs
  * test/fixtures/live-visual-bootstrap.js). There is no second copy of the
  * page to drift. A state added to the driver appears here and in CI.
  *
- * A frame never touches the live room: its WebSocket fails like the CI
- * fixture's, with no Relay behind it, and its status reads get 404. It holds
- * only fixture data, so it follows the page's own key rule.
+ * A frame never touches the live room. The driver installs its own fixture
+ * socket that answers product status; the guard below runs first, so any
+ * socket opened before or around the driver fails instead of reaching Relay,
+ * and status reads get 404. A frame holds only fixture data, so it follows
+ * the page's own key rule.
  */
 export type DesignLabOptions = {
   publicDir: string;
@@ -27,6 +29,11 @@ export type DesignLabOptions = {
 
 export const DESIGN_LAB_STATES = [
   { state: 'listener', zh: '聽眾：歌曲播放中', en: 'Listener, song playing' },
+  { state: 'sound-held', zh: '聲音被瀏覽器擋住', en: 'Sound held back' },
+  { state: 'lyrics', zh: '歌詞開著（捲到中間）', en: 'Lyrics open, scrolled' },
+  { state: 'change-song', zh: '換歌中（Mic 空著）', en: 'Changing the song, Mic free' },
+  { state: 'duet-invite', zh: '開放副 Mic', en: 'Second Mic open' },
+  { state: 'duet', zh: '雙人合唱中', en: 'Duet in progress' },
   { state: 'empty', zh: '空房間', en: 'Empty room' },
   { state: 'singer', zh: '自己在唱', en: 'Singing' },
   { state: 'recording', zh: '錄音中', en: 'Recording' },
@@ -41,7 +48,7 @@ export const DESIGN_LAB_STATES = [
 
 const STATES = new Set<string>(DESIGN_LAB_STATES.map(({ state }) => state));
 
-/** Runs before the driver: no socket reaches the room and no status read returns real data. */
+/** Runs before the driver: no socket reaches the room and no status read returns real data. The driver may layer its own fixture socket and fetch on top. */
 export const DESIGN_LAB_PREAMBLE = `
     <script>
       (() => {

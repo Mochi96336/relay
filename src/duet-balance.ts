@@ -19,8 +19,11 @@
  *
  * With `autoBalance` the room also takes part of the gap away itself
  * (`duetBalanceCorrectionDb`, applied by `DuetBalanceGain`), and the advice
- * judges what is left: the balance the room actually hears. Without it the
- * monitor is diagnostic evidence only and changes no audio.
+ * judges what is left: the balance the room actually hears. The correction
+ * is the duet's, so it holds through a breath or a break, but a stretch one
+ * voice sings alone (`soloReleaseWindows`) lets the mix go back to unity; it
+ * comes back as soon as both sing again. Without `autoBalance` the monitor is
+ * diagnostic evidence only and changes no audio.
  */
 
 export type DuetBalance = 'secondary-quieter' | 'secondary-louder';
@@ -32,6 +35,8 @@ export type DuetBalanceOptions = {
   singingDbfs?: number;
   /** Correct part of the gap in the mix, and advise on what remains. */
   autoBalance?: boolean;
+  /** Windows in a row one voice sings alone before the mix stops correcting. */
+  soloReleaseWindows?: number;
 };
 
 /** Gaps up to this, dB, are left as sung. */
@@ -115,7 +120,11 @@ export class DuetBalanceMonitor {
   readonly clearDb: number;
   readonly singingDbfs: number;
   readonly autoBalance: boolean;
+  readonly soloReleaseWindows: number;
+  /** The duet's correction, kept while one voice sings alone. */
   private correctionValue = 0;
+  /** Windows in a row only one voice sang. */
+  private soloWindows = 0;
   /** Primary minus secondary, dB, of the counted windows, newest last. */
   private differences: number[] = [];
   private verdictValue: DuetBalance | null = null;
@@ -126,6 +135,7 @@ export class DuetBalanceMonitor {
     this.clearDb = options.clearDb ?? 5;
     this.singingDbfs = options.singingDbfs ?? -45;
     this.autoBalance = options.autoBalance ?? false;
+    this.soloReleaseWindows = options.soloReleaseWindows ?? 5;
     if (!Number.isInteger(this.windows) || this.windows < 1) throw new RangeError('windows must be a positive integer');
     if (!(this.clearDb < this.onDb)) throw new RangeError('clearDb must be under onDb');
   }
@@ -134,9 +144,12 @@ export class DuetBalanceMonitor {
     return this.verdictValue;
   }
 
-  /** The correction the mix should take, dB (see `duetBalanceCorrectionDb`); 0 without autoBalance. */
+  /**
+   * The correction the mix should take now, dB (see `duetBalanceCorrectionDb`):
+   * 0 without autoBalance, and while one voice has been singing alone.
+   */
   get correctionDb(): number {
-    return this.correctionValue;
+    return this.soloWindows >= this.soloReleaseWindows ? 0 : this.correctionValue;
   }
 
   /** Primary minus secondary over the counted windows, dB; null before any. */
@@ -152,11 +165,16 @@ export class DuetBalanceMonitor {
    * held nothing). Returns true when the verdict changed.
    */
   observeWindow(primaryDbfs: number | null, secondaryDbfs: number | null): boolean {
-    if (
-      primaryDbfs === null || secondaryDbfs === null
-      || !Number.isFinite(primaryDbfs) || !Number.isFinite(secondaryDbfs)
-      || primaryDbfs < this.singingDbfs || secondaryDbfs < this.singingDbfs
-    ) return false;
+    const sings = (value: number | null): value is number =>
+      value !== null && Number.isFinite(value) && value >= this.singingDbfs;
+    const primarySings = sings(primaryDbfs);
+    const secondarySings = sings(secondaryDbfs);
+    if (!primarySings || !secondarySings) {
+      // Both quiet is a break and changes nothing; one alone is a solo.
+      if (primarySings !== secondarySings) this.soloWindows += 1;
+      return false;
+    }
+    this.soloWindows = 0;
     this.differences.push(primaryDbfs - secondaryDbfs);
     if (this.differences.length > this.windows) this.differences.shift();
     if (this.differences.length < this.windows) return false;
@@ -177,8 +195,10 @@ export class DuetBalanceMonitor {
       verdict: this.verdictValue,
       /** Primary minus secondary, dB: positive when B is the quieter. */
       differenceDb: difference === null ? null : Math.round(difference * 10) / 10,
-      /** The part of it the mix takes away (positive turns A down); 0 without autoBalance. */
-      correctionDb: Math.round(this.correctionValue * 10) / 10,
+      /** The part of it the mix takes away now (positive turns A down); 0 without autoBalance or in a solo. */
+      correctionDb: Math.round(this.correctionDb * 10) / 10,
+      /** The duet's correction, held through a solo for when both sing again. */
+      duetCorrectionDb: Math.round(this.correctionValue * 10) / 10,
       windows: this.differences.length,
       windowsNeeded: this.windows,
     };
@@ -189,5 +209,6 @@ export class DuetBalanceMonitor {
     this.differences = [];
     this.verdictValue = null;
     this.correctionValue = 0;
+    this.soloWindows = 0;
   }
 }

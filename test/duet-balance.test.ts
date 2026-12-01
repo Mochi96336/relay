@@ -52,11 +52,24 @@ test('with autoBalance the advice judges the gap left after the correction', () 
   assert.equal(m.correctionDb, 6);
   assert.equal(m.verdict, 'secondary-quieter', '16 dB apart is still 10 dB after it');
   assert.deepEqual({ ...m.status() }, {
-    verdict: 'secondary-quieter', differenceDb: 16, correctionDb: 6, windows: 10, windowsNeeded: 10,
+    verdict: 'secondary-quieter', differenceDb: 16, correctionDb: 6, duetCorrectionDb: 6, windows: 10, windowsNeeded: 10,
   });
-  // Resting windows hold the correction.
-  for (let i = 0; i < 10; i += 1) m.observeWindow(-20, -80);
+  // A break, both quiet, holds the correction however long.
+  for (let i = 0; i < 30; i += 1) m.observeWindow(-80, -80);
   assert.equal(m.correctionDb, 6);
+  // A breath of B's holds it; a stretch A sings alone lets it go.
+  for (let i = 0; i < 4; i += 1) m.observeWindow(-20, -80);
+  assert.equal(m.correctionDb, 6, 'four seconds alone is still a breath');
+  m.observeWindow(-20, -80);
+  assert.equal(m.correctionDb, 0, 'five seconds alone is a solo: A back at unity');
+  for (let i = 0; i < 60; i += 1) m.observeWindow(-20, -80);
+  assert.equal(m.correctionDb, 0);
+  assert.equal(m.status().duetCorrectionDb, 6, 'the duet correction is remembered');
+  m.observeWindow(-20, -36);
+  assert.equal(m.correctionDb, 6, 'both singing again brings it straight back (the gain eases it in)');
+  // B alone releases it just the same.
+  for (let i = 0; i < 5; i += 1) m.observeWindow(-80, -30);
+  assert.equal(m.correctionDb, 0);
   m.reset();
   assert.equal(m.correctionDb, 0);
 

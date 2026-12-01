@@ -122,6 +122,7 @@ Choosing which step each place belongs to is the design decision. The lint only 
 ## 12. Checking a change
 
 - Look at every state the change touches, at phone width, before calling it done. The states include an empty room, a listener during a song, changing the song, lyrics open and scrolled, singing, and sound held back.
+- `/design-lab` shows the Live page in every state the CI fixture driver knows, side by side. Open it on a phone. A state the Lab lacks belongs in `test/fixtures/live-visual-bootstrap.js`, which adds it to CI's screenshots as well.
 - Check on a real phone whenever typography matters. The Pi's headless fonts are not the phone's: letter spacing and CJK glyph widths differ.
 - A sound-changing change still needs its offline A/B. This document covers only what people see.
 

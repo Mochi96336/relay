@@ -1,0 +1,12 @@
+{
+  "rules": {
+    "declaration-property-value-allowed-list": [
+      {
+        "/radius$/": ["/^(0|var\\(--radius-(card|control|sheet|round)\\))( (0|var\\(--radius-(card|control|sheet|round)\\))){0,3}$/"]
+      },
+      {
+        "message": "A corner radius takes the radius tokens in style.css (--radius-card, --radius-control, --radius-sheet, --radius-round) or 0"
+      }
+    ]
+  }
+}

@@ -23,6 +23,8 @@ jobs:
       - run: npm ci
       - name: Check CI summary runner syntax
         run: bash -n scripts/ci-run.sh
+      - name: Lint CSS
+        run: npm run lint:css
       - name: Run npm check
         id: npm-check
         run: bash scripts/ci-run.sh test check "npm run check" -- npm run check

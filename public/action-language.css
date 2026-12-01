@@ -81,7 +81,7 @@
 #confirm-takeover {
   min-height: 44px;
   border: 1px solid #dedbd3;
-  border-radius: 9px;
+  border-radius: var(--radius-control);
   background: var(--accent);
   color: #111214;
   box-shadow: none;
@@ -144,7 +144,7 @@
 /* Shared-song commit inside its input row: rectangular, never a pill. */
 #load-youtube {
   min-height: 44px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }

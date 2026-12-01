@@ -16,7 +16,8 @@
     "robot:recovery-live": "bash scripts/robot-semantic-recovery-live.sh",
     "check": "tsc --noEmit && tsc --project tsconfig.browser-core.json",
     "test": "node --import tsx --test --test-concurrency=1 test/*.test.ts",
-    "test:webtransport-loopback": "node --import tsx scripts/webtransport-loopback.mjs"
+    "test:webtransport-loopback": "node --import tsx scripts/webtransport-loopback.mjs",
+    "lint:css": "stylelint \"public/**/*.css\""
   },
   "dependencies": {
     "@evan/opus": "1.0.3",
@@ -29,6 +30,7 @@
     "@types/express": "^5.0.6",
     "@types/node": "^26.1.2",
     "@types/ws": "^8.18.1",
+    "stylelint": "^17.16.0",
     "tsx": "^4.23.1",
     "typescript": "^7.0.2"
   }

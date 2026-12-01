@@ -1,7 +1,7 @@
 import { authorityState } from './authority-freshness.js';
 import { choirCommandMessage, ChoirSeatCommands } from './choir-commands.js';
 import { sendParticipantAuthentication } from './participant-auth.js';
-import { wsUrl } from './ws-url.js';
+import { openRelaySocket } from './relay-socket.js';
 import { waitForSocketOpen } from './socket-open.js';
 window.relayIdentityReady = (async () => {
   const identityButton = document.querySelector('#identity-name');
@@ -354,7 +354,7 @@ window.relayIdentityReady = (async () => {
     publishMicActionState();
     publishPresenceState();
 
-    const next = new WebSocket(wsUrl());
+    const next = openRelaySocket();
     socket = next;
     seatCommands = new ChoirSeatCommands();
     try {

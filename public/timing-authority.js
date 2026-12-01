@@ -1,4 +1,4 @@
-import { wsUrl } from './ws-url.js';
+import { openRelaySocket } from './relay-socket.js';
 
 const RECONNECT_MS = 1_000;
 const REFRESH_MS = 250;
@@ -164,7 +164,7 @@ function connect() {
   stopRefresh();
   expireTimingAuthority();
 
-  const next = new WebSocket(wsUrl());
+  const next = openRelaySocket();
   socket = next;
   armSocketDeadline(next, OPEN_DEADLINE_MS);
 

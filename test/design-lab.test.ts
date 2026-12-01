@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { runInNewContext } from 'node:vm';
+import test from 'node:test';
+
+import { DESIGN_LAB_PREAMBLE, DESIGN_LAB_STATES } from '../src/design-lab.js';
+import { createRelayHttpServer } from '../src/relay-http-server.js';
+
+const INDEX = `<!doctype html><html><head><title>Relay</title></head><body><main id="live">Live</main>
+    <script type="module" src="/presence.js"></script>
+    <script type="module" src="/app.js"></script>
+</body></html>`;
+
+async function withLab(
+  options: { designLab?: boolean; relayKey?: string | null },
+  run: (baseUrl: string) => Promise<void>,
+) {
+  const root = await mkdtemp(path.join(tmpdir(), 'relay-lab-'));
+  const publicDir = path.join(root, 'public');
+  await mkdir(publicDir, { recursive: true });
+  await writeFile(path.join(publicDir, 'index.html'), INDEX);
+  const bootstrapPath = path.join(root, 'bootstrap.js');
+  await writeFile(bootstrapPath, "document.body.dataset.fixtureState = 'x';\n");
+  const server = createRelayHttpServer({
+    publicDir,
+    takeDir: root,
+    build: 'labbuild',
+    relayKey: options.relayKey ?? null,
+    remoteStatus: () => ({}),
+    observationStatusV1: () => ({}),
+    readiness: () => ({ ready: true }),
+    ...(options.designLab === false ? {} : { designLab: { bootstrapPath } }),
+  });
+  try {
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    await run(`http://127.0.0.1:${address.port}`);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+test('the Lab is off unless the server is given a state driver', async () => {
+  await withLab({ designLab: false }, async (base) => {
+    assert.equal((await fetch(`${base}/design-lab`)).status, 404);
+    assert.equal((await fetch(`${base}/design-lab/frame?state=listener`)).status, 404);
+  });
+});
+
+test('the gallery frames every driver state, in either language, and is not indexed', async () => {
+  await withLab({}, async (base) => {
+    const response = await fetch(`${base}/design-lab`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(response.headers.get('x-robots-tag'), 'noindex');
+    const html = await response.text();
+    for (const { state, zh } of DESIGN_LAB_STATES) {
+      assert.match(html, new RegExp(`<iframe src="/design-lab/frame\\?state=${state}"`), state);
+      assert.ok(html.includes(zh), state);
+    }
+    const english = await (await fetch(`${base}/design-lab?lang=en`)).text();
+    assert.match(english, /<iframe src="\/design-lab\/frame\?state=listener&amp;lang=en"/);
+    assert.ok(english.includes('Listener, song playing'));
+  });
+});
+
+test('a frame is the production page with its runtime replaced, kept off the room', async () => {
+  await withLab({}, async (base) => {
+    const html = await (await fetch(`${base}/design-lab/frame?state=singer&lang=en`)).text();
+    assert.ok(html.includes('<main id="live">Live</main>'), 'the production DOM');
+    assert.doesNotMatch(html, /src="\/(app|presence)\.js"/, 'none of the page\'s own runtime');
+    const guard = html.indexOf('window.WebSocket = LabSocket');
+    const driver = html.indexOf('<script type="module" src="/design-lab/bootstrap.js"></script>');
+    assert.ok(guard > 0 && driver > guard, 'the socket guard runs before the state driver');
+    assert.ok(html.includes("localStorage.setItem('relay.locale.v1', 'en')"));
+    assert.equal((await fetch(`${base}/design-lab/frame?state=nope`)).status, 404);
+    const bootstrap = await fetch(`${base}/design-lab/bootstrap.js`);
+    assert.match(bootstrap.headers.get('content-type') ?? '', /javascript/);
+    assert.match(await bootstrap.text(), /fixtureState/);
+  });
+});
+
+test('with a Relay key the Lab asks for it and carries it to its frames', async () => {
+  await withLab({ relayKey: 'k1' }, async (base) => {
+    for (const route of ['/design-lab', '/design-lab/frame?state=listener', '/design-lab/bootstrap.js']) {
+      assert.equal((await fetch(`${base}${route}`)).status, 401, route);
+    }
+    const html = await (await fetch(`${base}/design-lab?key=k1`)).text();
+    assert.match(html, /<iframe src="\/design-lab\/frame\?state=listener&amp;key=k1"/);
+    assert.equal((await fetch(`${base}/design-lab/frame?state=listener&key=k1`)).status, 200);
+  });
+});
+
+test('in a frame no socket opens and no status read reaches Relay', async () => {
+  const script = DESIGN_LAB_PREAMBLE.replace(/^\s*<script>/, '').replace(/<\/script>\s*$/, '');
+  const timers: Array<() => void> = [];
+  const passed: string[] = [];
+  const window: Record<string, any> = {
+    fetch: async (input: string) => { passed.push(String(input)); return new Response('asset'); },
+  };
+  class CloseEvent extends Event {
+    code: number;
+    constructor(type: string, init: { code: number }) { super(type); this.code = init.code; }
+  }
+  runInNewContext(script, {
+    window, EventTarget, Event, CloseEvent, URL, Request, Response,
+    location: { href: 'https://relay.example/design-lab/frame?state=listener', origin: 'https://relay.example' },
+    setTimeout: (run: () => void) => { timers.push(run); },
+  });
+
+  const socket = new window.WebSocket('wss://relay.example/ws');
+  const seen: string[] = [];
+  socket.addEventListener('error', () => seen.push('error'));
+  socket.onclose = () => seen.push('close');
+  assert.equal(socket.readyState, 0);
+  for (const run of timers) run();
+  assert.deepEqual(seen, ['error', 'close'], 'fails as with no Relay behind it, so callers take their offline path');
+  assert.equal(socket.readyState, 3);
+
+  for (const route of ['/statusz', '/readyz', '/healthz', '/api/song-lyrics?videoId=x']) {
+    assert.equal((await window.fetch(route)).status, 404, route);
+  }
+  assert.equal(await (await window.fetch('/style.css')).text(), 'asset');
+  assert.equal(await (await window.fetch('https://i.ytimg.com/vi/x/mqdefault.jpg')).text(), 'asset');
+  assert.deepEqual(passed, ['/style.css', 'https://i.ytimg.com/vi/x/mqdefault.jpg']);
+});

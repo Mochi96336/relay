@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http';
 import path from 'node:path';
 
 import express from 'express';
+import { installDesignLab } from './design-lab.js';
 import { SongLyricsRetryLater, type SongLyrics } from './song-lyrics.js';
 
 const TAKE_ARTIFACT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -24,6 +25,8 @@ export type RelayHttpServerOptions = {
   songLyrics?: { currentVideoId: () => string | null; lookup: (videoId: string) => Promise<SongLyrics | null> };
   /** Where a Mic may open its socket without the tunnel (direct-socket.ts), read per request. */
   directSocketUrl?: () => string | null;
+  /** Serve the Design Lab (design-lab.ts) with this state driver; off when absent. */
+  designLab?: { bootstrapPath: string };
 };
 
 /**
@@ -110,6 +113,13 @@ export function createRelayHttpServer(options: RelayHttpServerOptions): Server {
       next(error);
     }
   });
+  if (options.designLab) {
+    installDesignLab(app, {
+      publicDir: options.publicDir,
+      bootstrapPath: options.designLab.bootstrapPath,
+      relayKey: options.relayKey,
+    });
+  }
   app.use('/shared', express.static(path.resolve(options.publicDir, '../shared')));
   app.use(express.static(options.publicDir));
   // Live status must never be served from a cache. Behind Cloudflare a

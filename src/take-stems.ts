@@ -61,10 +61,12 @@ export type TakeLoudnessSummary = {
   integratedLufs: { voice: number | null; backing: number | null; mix: number | null };
   /** Voice loudness over only the seconds it was singing. */
   singingVoiceLufs: number | null;
-  /** Seconds the voice was singing while the song played. */
+  /** Seconds the voice was singing, with or without the song. */
   singingSeconds: number;
   /** Voice minus song short-term loudness, sampled each second the voice sang over the song. */
   vocalToBackingDb: Spread | null;
+  /** How many seconds `vocalToBackingDb` is drawn from: those the voice sang while the song played. */
+  vocalToBackingSeconds: number;
   /**
    * The same, per song in the order they played: a Take can run across a song
    * change, and its own metadata names only the song it started with.
@@ -83,6 +85,7 @@ export type TakeSongLoudness = {
   singingVoiceLufs: number | null;
   singingSeconds: number;
   vocalToBackingDb: Spread | null;
+  vocalToBackingSeconds: number;
 };
 
 type Segment = {
@@ -114,6 +117,11 @@ type Active = {
 export class TakeStemRecorder {
   readonly directory: string;
   private active: Active | null = null;
+  /**
+   * The Take whose stems did not start. It gets none: stems begun partway
+   * would not line up with it, and the disk is not asked again each frame.
+   */
+  private passedTakeId: string | null = null;
   private chain: Promise<void> = Promise.resolve();
 
   constructor(private readonly options: {
@@ -153,7 +161,11 @@ export class TakeStemRecorder {
   append(takeId: string, frame: Buffer, stems: MixFrameStems, song: string | null = null) {
     if (this.active && this.active.takeId !== takeId) this.finish();
     if (!this.active) {
-      if (!this.start(takeId)) return;
+      if (this.passedTakeId === takeId) return;
+      if (!this.start(takeId)) {
+        this.passedTakeId = takeId;
+        return;
+      }
     }
     const active = this.active!;
     if (active.failed) return;
@@ -359,6 +371,7 @@ function summarize(active: Active, sampleCount: number): TakeLoudnessSummary {
     singingVoiceLufs: round(active.singingVoice.lufs),
     singingSeconds: Math.round(active.singingVoice.blockCount / 10),
     vocalToBackingDb: spread(active.differences),
+    vocalToBackingSeconds: active.differences.length,
     songs: active.segments.map((part, index) => {
       const endBlock = active.segments[index + 1]?.startBlock ?? active.blocks;
       return {
@@ -369,6 +382,7 @@ function summarize(active: Active, sampleCount: number): TakeLoudnessSummary {
         singingVoiceLufs: round(part.singingVoice.lufs),
         singingSeconds: Math.round(part.singingVoice.blockCount / 10),
         vocalToBackingDb: spread(part.differences),
+        vocalToBackingSeconds: part.differences.length,
       };
     }),
   };

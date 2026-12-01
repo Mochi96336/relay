@@ -981,9 +981,11 @@ if (toggle && gainControl && publisherButton && takeoverButton) {
   toggle.addEventListener('click', async () => {
     if (forcedMuteReason() !== null) return;
     // The button shows Retry (a failed start, or a failed unlock that left
-    // userMuted false): pressing it means start, never mute.
+    // userMuted false): pressing it means start, never mute. So does sound the
+    // browser has not let start yet, which the button shows as off.
     const retryShown = presentedPhase === 'retry' || presentedPhase === 'start-failed';
-    userMuted = retryShown ? false : !userMuted;
+    const heldBack = !userMuted && !audioRendering();
+    userMuted = retryShown || heldBack ? false : !userMuted;
     claimPlaybackAudio(!userMuted);
     if (!userMuted) {
       try {

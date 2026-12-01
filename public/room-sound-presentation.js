@@ -14,6 +14,9 @@ export function roomSoundControlPresentation(detail = {}) {
   const muted = detail.muted === true;
   const phase = String(detail.phase ?? '');
   const retry = phase === 'retry' || phase === 'start-failed';
+  // Not playing yet because the browser holds it back: shown as off, and
+  // pressing it starts sound.
+  const off = muted || forced || String(detail.state ?? '') === 'ready';
 
   return {
     labelKey: 'roomSound.label',
@@ -22,10 +25,10 @@ export function roomSoundControlPresentation(detail = {}) {
     volumeAriaLabelKey: 'roomSound.volumeAria',
     toggleAriaLabelKey: retry
       ? 'roomSound.retry'
-      : muted || forced
+      : off
         ? 'roomSound.turnOnAria'
         : 'roomSound.muteAria',
-    iconState: retry ? 'retry' : muted || forced ? 'muted' : 'audible',
+    iconState: retry ? 'retry' : off ? 'muted' : 'audible',
   };
 }
 
@@ -75,4 +78,27 @@ export function roomSoundPresentation(detail = {}) {
     toggleKey: 'roomSound.mute',
     noteKey: operationalNoteKey(phase) ?? (state === 'ready' ? 'roomSound.enableHint' : null),
   };
+}
+
+/**
+ * The room is making sound this device does not play: its song is moving
+ * (YouTube PLAYING 1 or BUFFERING 3) or someone holds a live Mic.
+ */
+export function roomIsAudible({ songState = null, roomMicLive = false } = {}) {
+  const state = Number(songState);
+  return roomMicLive === true || state === 1 || state === 3;
+}
+
+/**
+ * The song stage's call to start sound, or null. It shows only while the
+ * browser holds this device's sound back (`ready`: Listen wants to play but
+ * its audio has not started, before the first press or after a failed one)
+ * and the room has something to hear. A device muted by choice, paused for
+ * its own Mic or the song, or in a quiet room is not asked.
+ */
+export function roomSoundGateKey(detail = {}, room = {}) {
+  if (String(detail.state ?? '') !== 'ready') return null;
+  if (!roomIsAudible(room)) return null;
+  const phase = String(detail.phase ?? '');
+  return phase === 'retry' || phase === 'start-failed' ? 'roomSound.retry' : 'roomSound.gate';
 }

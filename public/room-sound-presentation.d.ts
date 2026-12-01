@@ -34,3 +34,15 @@ export function roomSoundActionNote(
 export function roomSoundPresentation(
   detail?: RoomSoundPresentationState,
 ): RoomSoundPresentationCopy;
+
+export interface RoomAudibility {
+  songState?: number | null;
+  roomMicLive?: boolean;
+}
+
+export function roomIsAudible(room?: RoomAudibility): boolean;
+
+export function roomSoundGateKey(
+  detail?: RoomSoundPresentationState,
+  room?: RoomAudibility,
+): 'roomSound.gate' | 'roomSound.retry' | null;

@@ -79,3 +79,28 @@ test('stable Room sound reason and transient action feedback stay separate', () 
   );
   assert.equal(roomSoundActionNote({ state: 'audible', phase: 'playing' }), null);
 });
+
+test('the song stage asks for a tap only while the browser holds sound back and the room plays', async () => {
+  const { roomSoundGateKey } = await import('../public/room-sound-presentation.js');
+  const playing = { songState: 1, roomMicLive: false };
+  assert.equal(roomSoundGateKey({ state: 'ready', phase: 'first-interaction' }, playing), 'roomSound.gate');
+  assert.equal(roomSoundGateKey({ state: 'ready' }, { songState: 3 }), 'roomSound.gate', 'a buffering song is playing');
+  assert.equal(roomSoundGateKey({ state: 'ready' }, { songState: 2, roomMicLive: true }), 'roomSound.gate',
+    'someone singing with the song paused');
+  assert.equal(roomSoundGateKey({ state: 'ready', phase: 'retry' }, playing), 'roomSound.retry');
+  assert.equal(roomSoundGateKey({ state: 'ready' }, { songState: 2 }), null, 'a quiet room asks nothing');
+  assert.equal(roomSoundGateKey({ state: 'ready' }, {}), null);
+  for (const state of ['audible', 'muted', 'mic-muted', 'playback-muted', 'review-muted']) {
+    assert.equal(roomSoundGateKey({ state }, playing), null, state);
+  }
+});
+
+test('sound the browser holds back shows as off, and its button turns sound on', async () => {
+  const { roomSoundControlPresentation } = await import('../public/room-sound-presentation.js');
+  const held = roomSoundControlPresentation({ state: 'ready', phase: 'first-interaction', muted: false, forcedReason: null });
+  assert.equal(held.iconState, 'muted');
+  assert.equal(held.toggleAriaLabelKey, 'roomSound.turnOnAria');
+  const playing = roomSoundControlPresentation({ state: 'audible', muted: false, forcedReason: null });
+  assert.equal(playing.iconState, 'audible');
+  assert.equal(playing.toggleAriaLabelKey, 'roomSound.muteAria');
+});

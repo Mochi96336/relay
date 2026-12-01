@@ -60,6 +60,32 @@
 
 /* Observer phones do not host the YouTube transport. They get one compact room
    song snapshot instead of a fake player or duplicate transport controls. */
+/* The browser holds this device's sound back while the room plays: the one
+   thing to do on arrival, so it is the brightest surface on the stage. */
+.room-sound-gate {
+  appearance: none;
+  width: 100%;
+  min-height: 44px;
+  margin: 0 0 10px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -.01em;
+  -webkit-tap-highlight-color: transparent;
+}
+.room-sound-gate[hidden] { display: none; }
+.room-sound-gate:active { transform: scale(.99); }
+.room-sound-gate-icon { flex: none; }
+
 .song-observer {
   position: relative;
   width: 100%;

@@ -2,6 +2,7 @@ import './live-i18n.js';
 import {
   roomSoundActionNote,
   roomSoundControlPresentation,
+  roomSoundGateKey,
   roomSoundPresentation,
   roomSoundStableNote,
 } from './room-sound-presentation.js';
@@ -16,8 +17,23 @@ const gain = document.querySelector('#listen-gain');
 const gainValue = document.querySelector('#listen-gain-value');
 const stateNote = document.querySelector('#listen-adjust-state');
 const actionNote = document.querySelector('#listen-note');
+const gate = document.querySelector('#room-sound-gate');
+const gateLabel = document.querySelector('#room-sound-gate-label');
 
 let latestState = window.relayListenState ?? null;
+/** What the room is playing, for the song stage's call to start sound. */
+const room = { songState: null, roomMicLive: document.body.dataset.roomMic === 'live' };
+
+/**
+ * The song stage's call to start sound. Pressing it is the press that starts
+ * Listen, as a press anywhere would; the button only gives it a place.
+ */
+function renderGate(detail = latestState) {
+  if (!gate || !gateLabel) return;
+  const key = roomSoundGateKey(detail ?? {}, room);
+  gate.hidden = key === null;
+  gateLabel.textContent = localized(key);
+}
 
 function localized(key) {
   return key ? t(key) : '';
@@ -61,11 +77,13 @@ function renderState(detail = latestState) {
   gainValue.value = `${volumePercent}%`;
   stateNote.textContent = localized(stableKey);
   if (actionNote) actionNote.textContent = localized(transientKey);
+  renderGate(detail);
 }
 
 function render() {
   renderLabels(latestState);
   renderState(latestState);
+  renderGate(latestState);
 }
 
 for (const node of [title, scope, volumeLabel, stateNote, actionNote]) {
@@ -74,6 +92,20 @@ for (const node of [title, scope, volumeLabel, stateNote, actionNote]) {
 
 window.addEventListener('relay-listen-state', (event) => renderState(event.detail));
 window.addEventListener('relay-locale-changed', render);
+window.addEventListener('relay:playback-view', (event) => {
+  const detail = event.detail ?? {};
+  const snapshot = { ...(detail.timeline ?? {}), ...(detail.room ?? {}) };
+  const songState = Number.isFinite(Number(snapshot.state)) ? Number(snapshot.state) : null;
+  if (songState === room.songState) return;
+  room.songState = songState;
+  renderGate();
+});
+window.addEventListener('relay-room-mic-presence', (event) => {
+  const live = event.detail?.active === true;
+  if (live === room.roomMicLive) return;
+  room.roomMicLive = live;
+  renderGate();
+});
 
 render();
 window.dispatchEvent(new Event('relay-request-listen-state'));

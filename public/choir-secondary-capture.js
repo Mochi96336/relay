@@ -76,6 +76,8 @@ export class ChoirSecondaryCapture {
     this.gapTimer = null;
     /** The AudioContext the capture Worklet module is installed in. */
     this.workletContext = null;
+    /** This capture's statechange listener: a kept context outlives it. */
+    this.contextStateListener = null;
     this.epoch = 0;
     this.claimedAudio = false;
     this.stream = null;
@@ -219,9 +221,11 @@ export class ChoirSecondaryCapture {
       this.track.addEventListener('mute', () => { if (current()) this.noteMuted(epoch); });
       this.track.addEventListener('unmute', () => { if (current()) this.clearMuted(); });
       this.track.addEventListener('ended', () => { if (current()) this.trouble('input-ended'); }, { once: true });
-      context.addEventListener('statechange', () => {
+      const onStateChange = () => {
         if (current() && context.state !== 'running') this.trouble(`context-${context.state}`);
-      });
+      };
+      context.addEventListener('statechange', onStateChange);
+      this.contextStateListener = { context, listener: onStateChange };
       this.graph = createMicCaptureGraph({
         epoch, sessionEpoch: epoch, stream, context,
         isCurrent: current,
@@ -460,6 +464,11 @@ export class ChoirSecondaryCapture {
     this.opus = null;
     this.graph?.dispose();
     this.graph = null;
+    if (this.contextStateListener) {
+      const { context, listener } = this.contextStateListener;
+      try { context.removeEventListener('statechange', listener); } catch {}
+      this.contextStateListener = null;
+    }
     this.track = null;
     this.stream?.getTracks().forEach(track => track.stop());
     this.stream = null;

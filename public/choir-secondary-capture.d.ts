@@ -12,6 +12,10 @@ export class ChoirSecondaryCapture {
   epoch: number;
   graph: any;
   context: any;
+  /** This capture's statechange listener on `context`, removed on release. */
+  contextStateListener: { context: any; listener: () => void } | null;
+  /** Everything of this capture but, with `keepContext`, its AudioContext and iOS audio claim. */
+  release(options: { keepContext: boolean }): void;
   socket: any;
   transport: any;
   rate: number | null;

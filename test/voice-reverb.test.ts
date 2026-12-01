@@ -92,3 +92,17 @@ test('in the room: the reverb is in the mix, the voice stem stays dry, and a pre
   const premixedWet = room({ voiceReverb: true, premixed: true });
   assert.ok(premixedDry.every((f, k) => f.frame.equals(premixedWet[k].frame)), 'a premixed capture is mixed as without it');
 });
+
+test('a sample that is not a number is taken as silence, so the room keeps sounding', () => {
+  const reverb = new VoiceReverb(RATE);
+  for (let i = 0; i < RATE / 10; i += 1) reverb.wetFor(Math.sin(i / 7) * 0.3);
+  reverb.wetFor(Number.NaN);
+  reverb.wetFor(Number.POSITIVE_INFINITY);
+  let heard = 0;
+  for (let i = 0; i < RATE; i += 1) {
+    const wet = reverb.wetFor(Math.sin(i / 7) * 0.3);
+    assert.ok(Number.isFinite(wet), `sample ${i} is a number`);
+    heard = Math.max(heard, Math.abs(wet));
+  }
+  assert.ok(heard > 0, 'and the reverb still sounds');
+});

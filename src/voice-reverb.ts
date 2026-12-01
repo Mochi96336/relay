@@ -88,11 +88,15 @@ export class VoiceReverb {
     this.allpasses = ALLPASS_TUNING.map((n) => line(n * scale));
   }
 
-  /** The reverb to add to this voice sample. */
+  /**
+   * The reverb to add to this voice sample. A sample that is not a number is
+   * taken as silence: once inside the filters and combs it would recirculate,
+   * and the mix's own guard would then hold the room silent until a reset.
+   */
   wetFor(voice: number) {
     const delay = this.preDelay;
     const sent = delay.buffer[delay.at];
-    delay.buffer[delay.at] = this.low.apply(this.high.apply(voice));
+    delay.buffer[delay.at] = this.low.apply(this.high.apply(Number.isFinite(voice) ? voice : 0));
     delay.at = (delay.at + 1) % delay.buffer.length;
 
     let out = 0;

@@ -90,6 +90,9 @@ test('the song stage asks for a tap only while the browser holds sound back and 
   assert.equal(roomSoundGateKey({ state: 'ready', phase: 'retry' }, playing), 'roomSound.retry');
   assert.equal(roomSoundGateKey({ state: 'ready' }, { songState: 2 }), null, 'a quiet room asks nothing');
   assert.equal(roomSoundGateKey({ state: 'ready' }, {}), null);
+  assert.equal(roomSoundGateKey({ state: 'ready' }, { roomMicLive: true, stageKnown: false }), null,
+    'before the song stage knows whether a card stands there, no hint that would then move to it');
+  assert.equal(roomSoundGateKey({ state: 'ready' }, { roomMicLive: true, stageKnown: true }), 'roomSound.gate');
   for (const state of ['audible', 'muted', 'mic-muted', 'playback-muted', 'review-muted']) {
     assert.equal(roomSoundGateKey({ state }, playing), null, state);
   }

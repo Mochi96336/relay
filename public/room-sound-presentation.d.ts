@@ -38,6 +38,8 @@ export function roomSoundPresentation(
 export interface RoomAudibility {
   songState?: number | null;
   roomMicLive?: boolean;
+  /** False until the song stage has its first room state: where a hint belongs is not known yet. */
+  stageKnown?: boolean;
 }
 
 export function roomIsAudible(room?: RoomAudibility): boolean;

@@ -98,6 +98,10 @@ export function roomIsAudible({ songState = null, roomMicLive = false } = {}) {
  */
 export function roomSoundGateKey(detail = {}, room = {}) {
   if (String(detail.state ?? '') !== 'ready') return null;
+  // Before the song stage has its first room state it cannot say whether a
+  // song card will stand there, and a hint shown under the Mic would jump to
+  // the card a moment later. Wait, and show it once, in its place.
+  if (room.stageKnown === false) return null;
   if (!roomIsAudible(room)) return null;
   const phase = String(detail.phase ?? '');
   return phase === 'retry' || phase === 'start-failed' ? 'roomSound.retry' : 'roomSound.gate';

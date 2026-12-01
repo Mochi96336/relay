@@ -22,7 +22,7 @@ const hints = [document.querySelector('#room-sound-hint'), document.querySelecto
 
 let latestState = window.relayListenState ?? null;
 /** What the room is playing, for the song stage's call to start sound. */
-const room = { songState: null, roomMicLive: document.body.dataset.roomMic === 'live' };
+const room = { songState: null, roomMicLive: document.body.dataset.roomMic === 'live', stageKnown: false };
 
 /**
  * While the browser holds sound back and the room is audible, the song card
@@ -101,8 +101,9 @@ window.addEventListener('relay:playback-view', (event) => {
   const detail = event.detail ?? {};
   const snapshot = { ...(detail.timeline ?? {}), ...(detail.room ?? {}) };
   const songState = Number.isFinite(Number(snapshot.state)) ? Number(snapshot.state) : null;
-  if (songState === room.songState) return;
+  if (songState === room.songState && room.stageKnown) return;
   room.songState = songState;
+  room.stageKnown = true;
   renderGate();
 });
 window.addEventListener('relay-room-mic-presence', (event) => {

@@ -67,6 +67,8 @@ test('stems hold exactly the frames given and a loudness summary beside them', a
     assert.ok(Math.abs(summary.integratedLufs.backing - -33.0) < 0.2, JSON.stringify(summary));
     assert.ok(summary.integratedLufs.voice > -24 && summary.integratedLufs.voice < -22.5, JSON.stringify(summary));
     assert.ok(summary.singingSeconds >= 4);
+    // Short-term loudness needs its first 3 s before it reads.
+    assert.ok(summary.vocalToBackingSeconds >= 2 && summary.vocalToBackingSeconds < summary.singingSeconds, JSON.stringify(summary));
     assert.ok(Math.abs(summary.vocalToBackingDb.p50 - (summary.integratedLufs.voice - summary.integratedLufs.backing)) < 0.3);
     assert.ok(f.events.some((event) => event.event === 'finalized'));
   } finally {
@@ -155,6 +157,46 @@ test('no stems when turned off or when the disk is below the reserve; the Take i
     } finally {
       f.cleanup();
     }
+  }
+});
+
+test('singing with no song counts as singing, but not toward the voice-to-song difference', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.takeDir, `${TAKE}.wav`), '');
+    const recorder = f.recorder();
+    record(recorder, TAKE, 5, null, -200);
+    recorder.settle(null);
+    await recorder.shutdown();
+    const summary = JSON.parse(readFileSync(path.join(f.stems, `${TAKE}.loudness.json`), 'utf8'));
+    assert.ok(summary.singingSeconds >= 4, JSON.stringify(summary));
+    assert.equal(summary.vocalToBackingSeconds, 0);
+    assert.equal(summary.vocalToBackingDb, null);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('a Take whose stems could not start gets none, even when the disk frees up during it', async () => {
+  const policy: TakeStemPolicy = { ...open, minFreeBytes: Number.MAX_SAFE_INTEGER };
+  const takeDir = mkdtempSync(path.join(tmpdir(), 'relay-stems-'));
+  const events: Record<string, unknown>[] = [];
+  try {
+    writeFileSync(path.join(takeDir, `${OTHER}.wav`), '');
+    const recorder = new TakeStemRecorder({ takeDir, sampleRate: RATE, policy, log: (event) => events.push(event) });
+    const silent = Buffer.alloc(FRAME * 2);
+    for (let i = 0; i < 50; i += 1) recorder.append(TAKE, silent, { voice: silent, backing: silent });
+    policy.minFreeBytes = 0;
+    for (let i = 0; i < 50; i += 1) recorder.append(TAKE, silent, { voice: silent, backing: silent });
+    assert.equal(events.filter((event) => event.event === 'skipped').length, 1, 'the disk is asked once per Take');
+    record(recorder, OTHER, 1);
+    recorder.settle(null);
+    await recorder.shutdown();
+    const files = readdirSync(path.join(takeDir, 'stems'));
+    assert.ok(!files.some((name) => name.startsWith(TAKE)), files.join());
+    assert.ok(files.includes(`${OTHER}-voice.wav`), 'the next Take tries again');
+  } finally {
+    rmSync(takeDir, { recursive: true, force: true });
   }
 });
 

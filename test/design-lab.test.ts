@@ -124,6 +124,7 @@ test('in a frame no socket opens and no status read reaches Relay', async () => 
   }
   runInNewContext(script, {
     window, EventTarget, Event, CloseEvent, URL, Request, Response,
+    document: { addEventListener: () => {} },
     location: { href: 'https://relay.example/design-lab/frame?state=listener', origin: 'https://relay.example' },
     setTimeout: (run: () => void) => { timers.push(run); },
   });

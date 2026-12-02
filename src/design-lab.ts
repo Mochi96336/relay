@@ -97,6 +97,9 @@ export const DESIGN_LAB_PREAMBLE = `
           close() { this.readyState = 3; }
         }
         window.WebSocket = LabSocket;
+        // iOS Safari applies :active only under a touchstart listener, so a
+        // press shows on a phone as it would in a page that listens.
+        document.addEventListener('touchstart', () => {}, { passive: true });
         const realFetch = window.fetch.bind(window);
         window.fetch = (input, init) => {
           const url = new URL(input instanceof Request ? input.url : String(input), location.href);

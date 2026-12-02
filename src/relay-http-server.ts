@@ -26,7 +26,7 @@ export type RelayHttpServerOptions = {
   /** Where a Mic may open its socket without the tunnel (direct-socket.ts), read per request. */
   directSocketUrl?: () => string | null;
   /** Serve the Design Lab (design-lab.ts) with this state driver; off when absent. */
-  designLab?: { bootstrapPath: string };
+  designLab?: { bootstrapPath: string; variantsDir?: string | null };
 };
 
 /**
@@ -117,6 +117,7 @@ export function createRelayHttpServer(options: RelayHttpServerOptions): Server {
     installDesignLab(app, {
       publicDir: options.publicDir,
       bootstrapPath: options.designLab.bootstrapPath,
+      variantsDir: options.designLab.variantsDir ?? null,
       relayKey: options.relayKey,
     });
   }

@@ -208,3 +208,22 @@ body {
   color: var(--text);
   text-decoration: underline;
 }
+
+.lab-single[data-side="true"] {
+  display: flex;
+  gap: 16px;
+}
+
+.lab-pane {
+  margin: 0;
+}
+
+.lab-pane figcaption {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.lab-single[data-side="false"] .lab-pane figcaption {
+  display: none;
+}

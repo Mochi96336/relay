@@ -8,19 +8,33 @@ import test from 'node:test';
 import { DESIGN_LAB_PREAMBLE, DESIGN_LAB_STATES } from '../src/design-lab.js';
 import { createRelayHttpServer } from '../src/relay-http-server.js';
 
-const INDEX = `<!doctype html><html><head><title>Relay</title></head><body><main id="live">Live</main>
+const INDEX = `<!doctype html><html><head><title>Relay</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/live-ia.css" />
+</head><body><main id="live">Live</main>
     <script type="module" src="/presence.js"></script>
     <script type="module" src="/app.js"></script>
 </body></html>`;
 
 async function withLab(
-  options: { designLab?: boolean; relayKey?: string | null },
+  options: { designLab?: boolean; relayKey?: string | null; variants?: Record<string, Record<string, string>> },
   run: (baseUrl: string) => Promise<void>,
 ) {
   const root = await mkdtemp(path.join(tmpdir(), 'relay-lab-'));
   const publicDir = path.join(root, 'public');
   await mkdir(publicDir, { recursive: true });
   await writeFile(path.join(publicDir, 'index.html'), INDEX);
+  await writeFile(path.join(publicDir, 'style.css'), ':root { --live: 1; }');
+  await writeFile(path.join(publicDir, 'live-ia.css'), "@import url('/people-ui.css');\n.live {}");
+  await writeFile(path.join(publicDir, 'people-ui.css'), '.people { color: live; }');
+  let variantsDir: string | null = null;
+  if (options.variants) {
+    variantsDir = path.join(root, 'variants');
+    for (const [name, files] of Object.entries(options.variants)) {
+      await mkdir(path.join(variantsDir, name), { recursive: true });
+      for (const [file, css] of Object.entries(files)) await writeFile(path.join(variantsDir, name, file), css);
+    }
+  }
   const bootstrapPath = path.join(root, 'bootstrap.js');
   await writeFile(bootstrapPath, "document.body.dataset.fixtureState = 'x';\n");
   const server = createRelayHttpServer({
@@ -31,7 +45,7 @@ async function withLab(
     remoteStatus: () => ({}),
     observationStatusV1: () => ({}),
     readiness: () => ({ ready: true }),
-    ...(options.designLab === false ? {} : { designLab: { bootstrapPath } }),
+    ...(options.designLab === false ? {} : { designLab: { bootstrapPath, variantsDir } }),
   });
   try {
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -129,4 +143,42 @@ test('in a frame no socket opens and no status read reaches Relay', async () => 
   assert.equal(await (await window.fetch('/style.css')).text(), 'asset');
   assert.equal(await (await window.fetch('https://i.ytimg.com/vi/x/mqdefault.jpg')).text(), 'asset');
   assert.deepEqual(passed, ['/style.css', 'https://i.ytimg.com/vi/x/mqdefault.jpg']);
+});
+
+test('a variant replaces only the stylesheets it holds, imports included', async () => {
+  await withLab({ variants: { 'type-scale': { 'style.css': ':root { --draft: 1; }', 'people-ui.css': '.people { color: draft; }' } } }, async (base) => {
+    const gallery = await (await fetch(`${base}/design-lab`)).text();
+    assert.match(gallery, /<option value="type-scale">type-scale<\/option>/);
+    assert.match(gallery, /"variants":\["type-scale"\]/);
+
+    const frame = await (await fetch(`${base}/design-lab/frame?state=listener&variant=type-scale`)).text();
+    assert.ok(frame.includes('href="/design-lab/v/type-scale/style.css"'));
+    assert.ok(frame.includes('href="/design-lab/v/type-scale/live-ia.css"'));
+    const live = await (await fetch(`${base}/design-lab/frame?state=listener`)).text();
+    assert.ok(live.includes('href="/style.css"'), 'without a variant the page keeps its own');
+
+    assert.match(await (await fetch(`${base}/design-lab/v/type-scale/style.css`)).text(), /--draft/);
+    const ia = await (await fetch(`${base}/design-lab/v/type-scale/live-ia.css`)).text();
+    assert.ok(ia.includes("@import url('/design-lab/v/type-scale/people-ui.css')"), 'a file the variant lacks falls back, its imports stay in the variant');
+    assert.match(await (await fetch(`${base}/design-lab/v/type-scale/people-ui.css`)).text(), /draft/);
+
+    for (const route of [
+      '/design-lab/frame?state=listener&variant=nope',
+      '/design-lab/frame?state=listener&variant=..',
+      '/design-lab/v/nope/style.css',
+      '/design-lab/v/type-scale/app.js',
+      '/design-lab/v/type-scale/missing.css',
+      '/design-lab/v/type-scale/%2e%2e/index.html',
+    ]) {
+      assert.equal((await fetch(`${base}${route}`)).status, 404, route);
+    }
+  });
+});
+
+test('without a variants directory the Lab offers no versions', async () => {
+  await withLab({}, async (base) => {
+    const gallery = await (await fetch(`${base}/design-lab`)).text();
+    assert.doesNotMatch(gallery, /id="lab-variant"/);
+    assert.equal((await fetch(`${base}/design-lab/frame?state=listener&variant=type-scale`)).status, 404);
+  });
 });

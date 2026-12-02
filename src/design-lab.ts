@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import type express from 'express';
@@ -25,7 +25,25 @@ export type DesignLabOptions = {
   /** The state driver, served to frames as /design-lab/bootstrap.js. */
   bootstrapPath: string;
   relayKey: string | null;
+  /**
+   * Drafts to compare against the page: each subdirectory is one variant
+   * holding only the stylesheets it replaces, at their public paths. It lives
+   * outside the repository and is removed once the draft is decided.
+   */
+  variantsDir?: string | null;
 };
+
+const VARIANT_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+/** Point the page's stylesheets at a variant; a file the variant lacks falls back to the page's own. */
+export function withVariantStyles(html: string, variant: string) {
+  return html.replace(/(<link\b[^>]*\bhref=")\/([^"]+\.css)"/g, `$1/design-lab/v/${variant}/$2"`);
+}
+
+/** Keep a stylesheet's @imports inside the same variant. */
+export function withVariantImports(css: string, variant: string) {
+  return css.replace(/@import\s+url\((['"]?)\/([^'")]+\.css)\1\)/g, `@import url($1/design-lab/v/${variant}/$2$1)`);
+}
 
 export const DESIGN_LAB_STATES = [
   { state: 'listener', zh: '聽眾：歌曲播放中', en: 'Listener, song playing' },
@@ -100,10 +118,24 @@ export function installDesignLab(app: express.Express, options: DesignLabOptions
     return true;
   };
   const localeOf = (req: express.Request) => (req.query.lang === 'en' ? 'en' : 'zh-Hant');
+  const variantDir = async (name: unknown) => {
+    if (!options.variantsDir || typeof name !== 'string' || !VARIANT_NAME.test(name)) return null;
+    const dir = path.join(options.variantsDir, name);
+    try { return (await stat(dir)).isDirectory() ? dir : null; } catch { return null; }
+  };
+  const variants = async () => {
+    if (!options.variantsDir) return [];
+    try {
+      const entries = await readdir(options.variantsDir, { withFileTypes: true });
+      return entries.filter((entry) => entry.isDirectory() && VARIANT_NAME.test(entry.name)).map((entry) => entry.name).sort();
+    } catch {
+      return [];
+    }
+  };
 
-  app.get('/design-lab', (req, res) => {
+  app.get('/design-lab', async (req, res) => {
     if (!keyed(req, res)) return;
-    res.type('html').send(galleryHtml(localeOf(req), typeof req.query.key === 'string' ? req.query.key : null));
+    res.type('html').send(galleryHtml(localeOf(req), typeof req.query.key === 'string' ? req.query.key : null, await variants()));
   });
 
   app.get('/design-lab/frame', async (req, res, next) => {
@@ -113,8 +145,14 @@ export function installDesignLab(app: express.Express, options: DesignLabOptions
       res.sendStatus(404);
       return;
     }
+    const variant = req.query.variant === undefined ? null : req.query.variant;
+    if (variant !== null && !(await variantDir(variant))) {
+      res.sendStatus(404);
+      return;
+    }
     try {
-      const index = await readFile(path.join(options.publicDir, 'index.html'), 'utf8');
+      let index = await readFile(path.join(options.publicDir, 'index.html'), 'utf8');
+      if (typeof variant === 'string') index = withVariantStyles(index, variant);
       res.type('html').send(buildLiveVisualFixture(index, {
         bootstrapSrc: '/design-lab/bootstrap.js',
         locale: localeOf(req),
@@ -125,6 +163,29 @@ export function installDesignLab(app: express.Express, options: DesignLabOptions
     }
   });
 
+  // A variant's stylesheets. Only CSS, and only fixture-free: no key needed.
+  app.get('/design-lab/v/:variant/*file', async (req, res, next) => {
+    const dir = await variantDir(req.params.variant);
+    const file = Array.isArray(req.params.file) ? req.params.file.join('/') : String(req.params.file);
+    if (!dir || !file.endsWith('.css') || file.split('/').some((part) => part === '..' || part === '')) {
+      res.sendStatus(404);
+      return;
+    }
+    try {
+      let css: string;
+      try {
+        css = await readFile(path.join(dir, file), 'utf8');
+      } catch {
+        css = await readFile(path.join(options.publicDir, file), 'utf8');
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      res.type('text/css').send(withVariantImports(css, req.params.variant as string));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') res.sendStatus(404);
+      else next(error);
+    }
+  });
+
   app.get('/design-lab/bootstrap.js', (req, res) => {
     if (!keyed(req, res)) return;
     res.type('application/javascript');
@@ -132,7 +193,7 @@ export function installDesignLab(app: express.Express, options: DesignLabOptions
   });
 }
 
-function galleryHtml(locale: 'zh-Hant' | 'en', key: string | null) {
+function galleryHtml(locale: 'zh-Hant' | 'en', key: string | null, variantNames: string[] = []) {
   const zh = locale === 'zh-Hant';
   const query = (extra: Record<string, string>) => {
     const params = new URLSearchParams(extra);
@@ -154,14 +215,14 @@ function galleryHtml(locale: 'zh-Hant' | 'en', key: string | null) {
   const links = states.map(({ state, label }) =>
     `<li><a href="${escapeHtml(`/design-lab/frame?${query({ state })}`)}">${escapeHtml(label)}</a> <code>${state}</code></li>`).join('');
   const L = zh
-    ? { state: '狀態', prev: '上一個', next: '下一個', width: '寬度', content: '內容', fit: '裝置', desktop: '桌面',
+    ? { variant: '版本', live: '正式版', flip: '切換', state: '狀態', prev: '上一個', next: '下一個', width: '寬度', content: '內容', fit: '裝置', desktop: '桌面',
         default: '一般', long: '長名稱', crowd: '很多人', check: '檢查', gray: '灰階', blur: '模糊', all: '全部', open: '單獨開啟',
         intro: '正式 Live 頁面的 DOM 與 CSS，各自注入一個固定狀態（與 CI 截圖同一份）。不連線到房間。原則見 DESIGN.md。' }
-    : { state: 'State', prev: 'Previous', next: 'Next', width: 'Width', content: 'Content', fit: 'Device', desktop: 'Desktop',
+    : { variant: 'Version', live: 'Live', flip: 'Flip', state: 'State', prev: 'Previous', next: 'Next', width: 'Width', content: 'Content', fit: 'Device', desktop: 'Desktop',
         default: 'Default', long: 'Long names', crowd: 'Crowd', check: 'Check', gray: 'Grayscale', blur: 'Blur', all: 'All', open: 'Open',
         intro: 'The production Live page, its DOM and CSS, each frame driven into one fixed state (the same driver CI screenshots). Frames never reach the room. Principles: DESIGN.md.' };
   // `<` cannot close the script element from inside JSON.
-  const labData = JSON.stringify({ locale, key, states }).replace(/</g, '\\u003c');
+  const labData = JSON.stringify({ locale, key, states, variants: variantNames }).replace(/</g, '\\u003c');
   return `<!doctype html>
 <html lang="${zh ? 'zh-Hant' : 'en'}">
   <head>
@@ -192,6 +253,10 @@ function galleryHtml(locale: 'zh-Hant' | 'en', key: string | null) {
             <option value="default">${L.default}</option><option value="long">${L.long}</option><option value="crowd">${L.crowd}</option>
           </select>
         </label>
+        ${variantNames.length ? `<label>${L.variant}
+          <select id="lab-variant"><option value="">${L.live}</option>${variantNames.map((name) => `<option value="${name}">${name}</option>`).join('')}</select>
+        </label>
+        <button id="lab-flip" type="button" hidden>${L.flip}</button>` : ''}
         <button type="button" data-lab-toggle="check" aria-pressed="false">${L.check}</button>
         <button type="button" data-lab-toggle="gray" aria-pressed="false">${L.gray}</button>
         <button type="button" data-lab-toggle="blur" aria-pressed="false">${L.blur}</button>

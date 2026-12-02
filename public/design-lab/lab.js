@@ -6,7 +6,7 @@ const T = zh
   ? {
       prev: '上一個', next: '下一個', width: '寬度', content: '內容', fit: '裝置', desktop: '桌面',
       default: '一般', long: '長名稱', crowd: '很多人', check: '檢查', gray: '灰階', blur: '模糊',
-      all: '全部', one: '單一', findings: '檢查結果', none: '沒有發現', loading: '載入中…', open: '單獨開啟',
+      all: '全部', one: '單一', live: '正式版', findings: '檢查結果', none: '沒有發現', loading: '載入中…', open: '單獨開啟',
       rules: {
         touch: '觸控小於 44 px', capsule: '膠囊形按鍵', box: '卡片以外的盒子', accent: '強調色',
         overflow: '超出畫面', contrast: '對比不足', truncated: '文字被截斷',
@@ -15,7 +15,7 @@ const T = zh
   : {
       prev: 'Previous', next: 'Next', width: 'Width', content: 'Content', fit: 'Device', desktop: 'Desktop',
       default: 'Default', long: 'Long names', crowd: 'Crowd', check: 'Check', gray: 'Grayscale', blur: 'Blur',
-      all: 'All', one: 'One', findings: 'Findings', none: 'Nothing found', loading: 'Loading…', open: 'Open',
+      all: 'All', one: 'One', live: 'Live', findings: 'Findings', none: 'Nothing found', loading: 'Loading…', open: 'Open',
       rules: {
         touch: 'Touch under 44 px', capsule: 'Capsule control', box: 'Box besides the card', accent: 'Accent',
         overflow: 'Off screen', contrast: 'Low contrast', truncated: 'Text cut off',
@@ -35,6 +35,9 @@ const settings = {
   check: flag('check'),
   gray: flag('gray'),
   blur: flag('blur'),
+  // A draft's stylesheets against the live ones; on a phone one is shown at a time.
+  variant: (data.variants ?? []).includes(params.get('variant')) ? params.get('variant') : '',
+  shown: params.get('shown') === 'live' ? 'live' : 'variant',
 };
 const shownRules = new Set(RULES.map(({ id }) => id).filter((id) => id !== 'contrast' && id !== 'truncated'));
 
@@ -44,9 +47,13 @@ const widthSelect = $('#lab-width');
 const contentSelect = $('#lab-content');
 const stage = $('#lab-stage');
 const results = $('#lab-results');
+const variantSelect = $('#lab-variant');
+const flipButton = $('#lab-flip');
+const sideBySide = () => matchMedia('(min-width: 900px)').matches;
 
-function frameSrc(state) {
+function frameSrc(state, variant = '') {
   const query = new URLSearchParams({ state });
+  if (variant) query.set('variant', variant);
   if (settings.content !== 'default') query.set('content', settings.content);
   if (!zh) query.set('lang', 'en');
   if (data.key) query.set('key', data.key);
@@ -61,6 +68,8 @@ function syncUrl() {
   else query.set('state', settings.state);
   query.set('w', settings.width);
   if (settings.content !== 'default') query.set('content', settings.content);
+  if (settings.variant) query.set('variant', settings.variant);
+  if (settings.variant && settings.shown === 'live') query.set('shown', 'live');
   for (const name of ['check', 'gray', 'blur']) if (settings[name]) query.set(name, '1');
   history.replaceState(null, '', `/design-lab?${query}`);
   for (const link of document.querySelectorAll('[data-lab-lang]')) {
@@ -70,27 +79,27 @@ function syncUrl() {
   }
 }
 
-function frameSize(width) {
+function frameSize(width, columns = 1) {
   // On a wide screen the results take a 320 px column beside the frame.
   const main = document.querySelector('.lab-main');
-  const wide = settings.view === 'one' && matchMedia('(min-width: 900px)').matches;
-  const available = main.clientWidth - 32 - (wide ? 320 + 24 : 0);
-  if (width === 'fit') {
+  const wide = settings.view === 'one' && sideBySide();
+  const available = (main.clientWidth - 32 - (wide ? 320 + 24 : 0) - (columns - 1) * 16) / columns;
+  if (width === 'fit' && columns === 1) {
     // Edge to edge (the frame bleeds over the page gutter), one screen tall below the bar.
     const bar = document.querySelector('.lab-bar').getBoundingClientRect().height;
     return { width: available + 32, height: Math.max(560, innerHeight - bar), scale: 1 };
   }
-  const w = Number(width);
+  const w = width === 'fit' ? 390 : Number(width);
   return { width: w, height: WIDTHS[width], scale: Math.min(1, available / w) };
 }
 
-function mountFrame(container, state, width) {
-  const size = frameSize(width);
-  container.dataset.width = width;
+function mountFrame(container, state, width, variant = '', columns = 1) {
+  const size = frameSize(width, columns);
+  container.dataset.width = columns > 1 && width === 'fit' ? '390' : width;
   container.style.width = `${size.width * size.scale}px`;
   container.style.height = `${size.height * size.scale}px`;
   let frame = container.querySelector('iframe');
-  const src = frameSrc(state);
+  const src = frameSrc(state, variant);
   if (!frame || frame.dataset.src !== src) {
     frame?.remove();
     frame = document.createElement('iframe');
@@ -194,12 +203,15 @@ function step(delta) {
   render();
 }
 
+const watched = new WeakSet();
 function watchFrame(target) {
   activeFinding = null;
   const started = Date.now();
   const wait = () => {
     if (frame !== target) return;
     const win = frameWindow();
+    if (win && watched.has(win)) { runCheck(); return; }
+    if (win) watched.add(win);
     if (!win) {
       if (Date.now() - started < 15_000) setTimeout(wait, 100);
       return;
@@ -240,7 +252,12 @@ function render() {
   document.body.dataset.labView = settings.view;
   stateSelect.disabled = settings.view === 'all';
   for (const id of ['#lab-prev', '#lab-next']) $(id).disabled = settings.view === 'all';
-  $('#lab-open').href = frameSrc(settings.state);
+  $('#lab-open').href = frameSrc(settings.state, settings.variant && settings.shown !== 'live' ? settings.variant : '');
+  if (variantSelect) variantSelect.value = settings.variant;
+  if (flipButton) {
+    flipButton.hidden = !settings.variant || settings.view === 'all' || sideBySide();
+    flipButton.textContent = `${settings.shown === 'live' ? T.live : settings.variant} ⇄`;
+  }
 
   if (settings.view === 'all') {
     frame = null;
@@ -262,15 +279,40 @@ function render() {
       }
       stage.replaceChildren(grid);
     }
-    for (const box of stage.querySelectorAll('.lab-frame')) mountFrame(box, box.dataset.state, settings.width === 'fit' ? '390' : settings.width);
+    for (const box of stage.querySelectorAll('.lab-frame')) mountFrame(box, box.dataset.state, settings.width === 'fit' ? '390' : settings.width, settings.variant);
   } else {
-    let box = stage.querySelector(':scope > .lab-frame');
-    if (!box) {
-      box = document.createElement('div');
-      box.className = 'lab-frame';
-      stage.replaceChildren(box);
+    const pair = Boolean(settings.variant);
+    const side = pair && sideBySide();
+    const wanted = pair ? ['', settings.variant] : [''];
+    let single = stage.querySelector(':scope > .lab-single');
+    if (!single || single.dataset.variants !== wanted.join('|')) {
+      single = document.createElement('div');
+      single.className = 'lab-single';
+      single.dataset.variants = wanted.join('|');
+      for (const variant of wanted) {
+        const pane = document.createElement('figure');
+        pane.className = 'lab-pane';
+        if (pair) pane.append(Object.assign(document.createElement('figcaption'), { textContent: variant || T.live }));
+        const box = document.createElement('div');
+        box.className = 'lab-frame';
+        pane.append(box);
+        single.append(pane);
+      }
+      stage.replaceChildren(single);
     }
-    const next = mountFrame(box, settings.state, settings.width);
+    single.dataset.side = String(side);
+    const panes = [...single.querySelectorAll('.lab-pane')];
+    const focus = !pair || (!side && settings.shown === 'live') ? 0 : 1;
+    const mounted = panes.map((pane, index) => {
+      pane.hidden = pair && !side && index !== focus;
+      return mountFrame(pane.querySelector('.lab-frame'), settings.state, settings.width, wanted[index], side ? 2 : 1);
+    });
+    // Only the pane in focus carries the check overlay.
+    for (const [index, other] of mounted.entries()) {
+      if (index === focus) continue;
+      try { if (other.contentWindow?.__relayVisualReady) clear(other.contentWindow); } catch {}
+    }
+    const next = mounted[focus];
     if (next !== frame) {
       frame = next;
       findings = [];
@@ -286,6 +328,8 @@ function render() {
 stateSelect.addEventListener('change', () => { settings.state = stateSelect.value; render(); });
 widthSelect.addEventListener('change', () => { settings.width = widthSelect.value; render(); });
 contentSelect.addEventListener('change', () => { settings.content = contentSelect.value; render(); });
+variantSelect?.addEventListener('change', () => { settings.variant = variantSelect.value; settings.shown = 'variant'; render(); });
+flipButton?.addEventListener('click', () => { settings.shown = settings.shown === 'live' ? 'variant' : 'live'; render(); });
 $('#lab-prev').addEventListener('click', () => step(-1));
 $('#lab-next').addEventListener('click', () => step(1));
 $('#lab-view').addEventListener('click', () => { settings.view = settings.view === 'all' ? 'one' : 'all'; render(); });

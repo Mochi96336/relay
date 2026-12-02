@@ -5,12 +5,12 @@
 .system-product {
   display: grid;
   gap: 0;
-  padding: 2px 0 4px;
+  padding: 2px 0 var(--space-tight);
 }
 .system-healthy {
   display: grid;
-  gap: 4px;
-  padding: 6px 0 14px;
+  gap: var(--space-tight);
+  padding: var(--space-tight) 0 var(--space-related);
   border-bottom: 1px solid var(--line);
 }
 .system-healthy[hidden] { display: none; }
@@ -29,8 +29,8 @@
 }
 .system-issue {
   display: grid;
-  gap: 7px;
-  padding: 16px 0;
+  gap: var(--space-item);
+  padding: var(--space-group) 0;
   border-bottom: 1px solid var(--line);
 }
 .system-issue > strong {
@@ -51,7 +51,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 7px 14px;
+  gap: var(--space-item) var(--space-related);
   color: #6f7279;
   font-size: var(--font-support);
   line-height: var(--leading-text);
@@ -71,7 +71,7 @@
   cursor: pointer;
 }
 
-.diagnostics-panel { margin-top: 4px; }
+.diagnostics-panel { margin-top: var(--space-tight); }
 /*
  * Type scale, so each row reads value first: the value is the largest and
  * brightest, its label one step down, the explanation smallest and dimmest.
@@ -93,14 +93,14 @@
   /* Fill the sheet, never size to content: an auto track grew with the text. */
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
-  padding: 4px 0 12px;
+  padding: var(--space-tight) 0 var(--space-related);
 }
 .diagnostics-toolbar {
   min-height: 38px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-group);
   border-bottom: 1px solid var(--line);
 }
 #diagnostics-state {
@@ -113,9 +113,9 @@
 }
 .diagnostics-tabs {
   display: flex;
-  gap: 18px;
+  gap: var(--space-group);
   overflow-x: auto;
-  padding: 12px 0 3px;
+  padding: var(--space-related) 0 3px;
   scrollbar-width: none;
 }
 .diagnostics-tabs::-webkit-scrollbar { display: none; }
@@ -124,7 +124,7 @@
   flex: 0 0 auto;
   border: 0;
   border-bottom: 1px solid transparent;
-  padding: 5px 0 7px;
+  padding: var(--space-tight) 0 var(--space-item);
   background: transparent;
   color: #6d7077;
   font: inherit;
@@ -138,11 +138,11 @@
 }
 .diagnostics-tab:focus-visible { outline-offset: -2px; }
 .diagnostics-view {
-  padding-top: 12px;
+  padding-top: var(--space-related);
 }
 .diagnostics-view:focus-visible { outline: 2px solid #8f9299; outline-offset: 3px; }
 .diagnostics-view[hidden] { display: none; }
-.diagnostics-advanced { margin-top: 12px; }
+.diagnostics-advanced { margin-top: var(--space-related); }
 .diagnostics-advanced > summary {
   min-height: 34px;
   list-style: none;
@@ -164,7 +164,7 @@
 .diagnostics-advanced[open] > summary::after { transform: rotate(90deg); }
 /* Names when a calibration runs, so its rows are not read as another one's. */
 .diagnostic-group {
-  margin: 22px 0 4px;
+  margin: var(--space-section) 0 var(--space-tight);
   color: #9a9ca2;
   font-size: var(--font-support);
   font-weight: var(--weight-strong);
@@ -182,7 +182,7 @@
      value never forces it to break mid-word. Values are right-aligned, so
      they still line up whatever each label's width. */
   grid-template-columns: fit-content(60%) minmax(0, 1fr);
-  gap: 16px;
+  gap: var(--space-group);
   align-items: center;
   border-bottom: 1px solid #1a1c20;
   font-size: var(--font-support);
@@ -198,7 +198,7 @@
   font-variant-numeric: tabular-nums;
 }
 .diagnostics-intro {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-item);
   color: #75787f;
   font-size: var(--font-support);
   line-height: var(--leading-text);
@@ -230,7 +230,7 @@
 .diagnostic-pair dt { grid-row: 1; }
 .diagnostic-pair:has(.diagnostic-note) {
   row-gap: 0;
-  padding: 10px 0;
+  padding: var(--space-item) 0;
 }
 .diagnostic-pair dd[data-tone="ok"] .diagnostic-value { color: #9fcfa6; }
 .diagnostic-pair dd[data-tone="warn"] .diagnostic-value { color: #e2b866; }
@@ -239,7 +239,7 @@
   max-height: 360px;
   margin: 0;
   overflow: auto;
-  padding: 12px;
+  padding: var(--space-related);
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: #0a0b0d;
@@ -254,6 +254,6 @@
     display: grid;
     justify-content: stretch;
   }
-  .diagnostic-pair { gap: 10px; }
-  .diagnostics-tabs { gap: 14px; }
+  .diagnostic-pair { gap: var(--space-item); }
+  .diagnostics-tabs { gap: var(--space-related); }
 }

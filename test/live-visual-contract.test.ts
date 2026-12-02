@@ -36,13 +36,13 @@ test('playback holder compresses song identity into the heading row above the re
 });
 
 test('holder Change song is visible as a real phone touch target instead of tiny utility text', () => {
-  assert.match(song, /#change-youtube \{[\s\S]*?min-height: 44px;[\s\S]*?padding: 0 12px;/);
+  assert.match(song, /#change-youtube \{[\s\S]*?min-height: 44px;[\s\S]*?padding: 0 var\(--space-related\);/);
   assert.match(song, /\.youtube-form\[hidden\] \{ display: none; \}/);
   assert.match(song, /data-playback-role="holder"\]\[data-song-editing="false"\] \.youtube-form[\s\S]*?display: none;/);
 });
 
 test('Room Mic is one centered full-bleed envelope backed by one 20-sample measured history', () => {
-  assert.match(composition, /\.voice-input-evidence \{[\s\S]*?width: 100vw;[\s\S]*?margin: 10px calc\(50% - 50vw\) 2px;/);
+  assert.match(composition, /\.voice-input-evidence \{[\s\S]*?width: 100vw;[\s\S]*?margin: var\(--space-related\) calc\(50% - 50vw\) 2px;/);
   assert.match(composition, /\.voice-input-meter \{[\s\S]*?width: 100%;[\s\S]*?max-width: none;[\s\S]*?height: 56px;/);
   assert.match(composition, /-webkit-mask-image: linear-gradient\(to right, transparent 0%, #000 6%, #000 94%, transparent 100%\);/);
   assert.match(composition, /mask-image: linear-gradient\(to right, transparent 0%, #000 6%, #000 94%, transparent 100%\);/);

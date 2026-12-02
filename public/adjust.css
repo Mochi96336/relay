@@ -6,7 +6,7 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-group);
 }
 
 .adjust-group-heading > span:last-child {
@@ -18,7 +18,7 @@
 
 .adjust-control {
   display: grid;
-  gap: 10px;
+  gap: var(--space-item);
   color: #d2d3d6;
 }
 .adjust-row-heading strong {
@@ -31,7 +31,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.gain-control { display: grid; gap: 9px; }
+.gain-control { display: grid; gap: var(--space-item); }
 .gain-rail { position: relative; }
 /* The input reaches 9px past its box on each side, into the gutter, and its
    drawn track is inset by the same 9px (below). The track keeps its full
@@ -41,6 +41,7 @@
   -webkit-appearance: none;
   width: calc(100% + 18px);
   height: 32px;
+  /* stylelint-disable-next-line declaration-property-value-allowed-list -- lines the native range track up with the text column; a nudge for the control, not a relation */
   margin: 0 -9px;
   background: transparent;
   cursor: pointer;
@@ -59,7 +60,7 @@
   box-sizing: border-box;
   width: 32px;
   height: 32px;
-  margin-top: -15px;
+  margin-top: calc(-1 * var(--space-group));
   border: 9px solid transparent;
   border-radius: var(--radius-round);
   background: #e5e2db;

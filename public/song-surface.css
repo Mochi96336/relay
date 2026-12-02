@@ -1,13 +1,13 @@
 .song-heading-row {
-  margin-bottom: 10px;
+  margin-bottom: var(--space-related);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-item);
 }
 .song-heading-row .section-label {
   flex: none;
-  margin: 0 4px 0 0;
+  margin: 0 var(--space-tight) 0 0;
 }
 .song-heading-title {
   flex: 1;
@@ -30,7 +30,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--space-item);
 }
 .song-device-note {
   min-width: 0;
@@ -48,7 +48,7 @@
    its touch target substantial; authority still comes from JS/server. */
 #change-youtube {
   min-height: 44px;
-  padding: 0 12px;
+  padding: 0 var(--space-related);
   border: 1px solid rgba(255, 255, 255, .10);
   border-radius: var(--radius-round);
   color: #d4d5d8;
@@ -87,13 +87,13 @@
   position: static;
   z-index: 1;
   min-width: 0;
-  padding: 11px 14px;
+  padding: var(--space-related) var(--space-related);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
   text-align: left;
-  gap: 4px;
+  gap: var(--space-tight);
   font-variant-numeric: tabular-nums;
 }
 .song-observer-meta strong {
@@ -135,7 +135,7 @@
   color: #b6b8bd;
 }
 .song-stage[data-song-editing="true"] .youtube-form {
-  margin-bottom: 10px;
+  margin-bottom: var(--space-related);
 }
 /* The normal holder state is player + direct Change song action. Keep the URL
    editor structurally absent until that action explicitly enters editing; this
@@ -177,7 +177,7 @@
     min-height: 92px;
   }
   .song-observer-meta {
-    padding: 10px 12px;
+    padding: var(--space-item) var(--space-related);
   }
 }
 
@@ -223,7 +223,7 @@
 #song-lyrics {
   box-sizing: border-box;
   block-size: 100%;
-  padding-block: 10px;
+  padding-block: var(--space-item);
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
@@ -240,4 +240,4 @@
 }
 
 #song-lyrics-text { white-space: pre-wrap; }
-#song-lyrics-source { margin-top: 10px; font-size: var(--font-support); }
+#song-lyrics-source { margin-top: var(--space-related); font-size: var(--font-support); }

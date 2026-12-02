@@ -59,7 +59,7 @@ test('Mic gain is the rail immediately above Room sound', async () => {
   assert.match(railShell, /display:\s*block !important/);
   assert.match(railShell, /height:\s*44px/);
   assert.doesNotMatch(railShell, /display:\s*(grid|flex)/, 'the Mic rail must not depend on <details> honouring grid or flex');
-  assert.match(css, /\.mic-live-control > \.mic-live-control-body \{[^}]*padding:\s*0 52px/);
+  assert.match(css, /\.mic-live-control > \.mic-live-control-body \{[^}]*padding:\s*0 calc\(44px \+ var\(--space-item\)\)/);
   assert.match(css, /\.mic-live-control #mic-gain[\s\S]*height:\s*44px/);
   assert.match(css, /\.live-actions \.local-sound-control[\s\S]*height:\s*44px/);
   assert.match(css, /\.live-actions[\s\S]*margin-top:\s*0 !important/);

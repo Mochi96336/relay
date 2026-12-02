@@ -53,6 +53,7 @@ export const DESIGN_LAB_STATES = [
   { state: 'duet-invite', zh: '開放副 Mic', en: 'Second Mic open' },
   { state: 'duet', zh: '雙人合唱中', en: 'Duet in progress' },
   { state: 'empty', zh: '空房間', en: 'Empty room' },
+  { state: 'mic-starting', zh: '剛按下拿 Mic（啟動中）', en: 'Just pressed Take Mic, starting' },
   { state: 'singer', zh: '自己在唱', en: 'Singing' },
   { state: 'recording', zh: '錄音中', en: 'Recording' },
   { state: 'recording-blocked', zh: '無法開始錄音', en: 'Recording blocked' },

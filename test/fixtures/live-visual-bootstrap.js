@@ -2,7 +2,10 @@ const params = new URLSearchParams(location.search);
 const state = params.get('state') || 'listener';
 // States that are a listener's room with one more thing on top.
 const LISTENER_VARIANTS = new Set(['lyrics', 'sound-held', 'duet-invite', 'duet']);
-const roomState = LISTENER_VARIANTS.has(state) ? 'listener' : state;
+// The moment after pressing Take Mic in an empty room: the server has given
+// this page the Mic and waits for its first audio.
+const micStarting = state === 'mic-starting';
+const roomState = LISTENER_VARIANTS.has(state) ? 'listener' : micStarting ? 'empty' : state;
 const duetState = state === 'duet-invite' || state === 'duet';
 const selfId = 'visual-self';
 const ownerId = state === 'singer' || state === 'recording' ? selfId : 'visual-owner';
@@ -95,6 +98,7 @@ function productStatusFor(nextState) {
 }
 
 const productStatus = productStatusFor(roomState);
+if (micStarting) productStatus.room.mic = { state: 'starting', ownerId: selfId, ownerNickname: SELF_SINGER_NAME };
 
 class FixtureWebSocket extends EventTarget {
   static CONNECTING = 0;
@@ -287,8 +291,14 @@ function roomSoundStateFor(nextState) {
 
 window.relayPresenceState = presenceStateFor(roomState);
 window.relayMicActionState = micActionStateFor(roomState);
+if (micStarting) {
+  window.relayPresenceState.session.micOwnerId = selfId;
+  Object.assign(window.relayMicActionState, {
+    owner: { id: selfId, nickname: SELF_SINGER_NAME }, mine: true, primaryActionable: false,
+  });
+}
 window.relayRecordingState = recordingStateFor(roomState);
-window.relayListenState = roomSoundStateFor(state);
+window.relayListenState = roomSoundStateFor(micStarting ? 'empty' : state);
 
 // Lyrics come through the production lookup; only the lyrics state has any.
 // The lines are placeholders, not a real song's words.
@@ -380,6 +390,9 @@ if (state === 'lyrics') {
   panel.scrollTop = Math.round((panel.scrollHeight - panel.clientHeight) / 2);
   panel.dispatchEvent(new Event('scroll'));
 }
+
+// Pressing Take Mic disables it until the Mic is live (app.js startPublisher).
+if (micStarting) document.querySelector('#start-publisher').disabled = true;
 
 document.body.dataset.fixtureState = state;
 window.__relayVisualReady = true;

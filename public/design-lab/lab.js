@@ -6,7 +6,7 @@ const T = zh
   ? {
       prev: '上一個', next: '下一個', width: '寬度', content: '內容', fit: '裝置', desktop: '桌面',
       default: '一般', long: '長名稱', crowd: '很多人', check: '檢查', gray: '灰階', blur: '模糊',
-      all: '全部', one: '單一', live: '正式版', findings: '檢查結果', none: '沒有發現', loading: '載入中…', open: '單獨開啟',
+      all: '全部', one: '單一', live: '正式版', take: '錄音', takeMic: '拿起', release: '放下', interrupt: '中斷', findings: '檢查結果', none: '沒有發現', loading: '載入中…', open: '單獨開啟',
       rules: {
         touch: '觸控小於 44 px', capsule: '膠囊形按鍵', box: '卡片以外的盒子', accent: '強調色',
         overflow: '超出畫面', contrast: '對比不足', truncated: '文字被截斷',
@@ -15,7 +15,7 @@ const T = zh
   : {
       prev: 'Previous', next: 'Next', width: 'Width', content: 'Content', fit: 'Device', desktop: 'Desktop',
       default: 'Default', long: 'Long names', crowd: 'Crowd', check: 'Check', gray: 'Grayscale', blur: 'Blur',
-      all: 'All', one: 'One', live: 'Live', findings: 'Findings', none: 'Nothing found', loading: 'Loading…', open: 'Open',
+      all: 'All', one: 'One', live: 'Live', take: 'Take', takeMic: 'Pick up', release: 'Put down', interrupt: 'Interrupt', findings: 'Findings', none: 'Nothing found', loading: 'Loading…', open: 'Open',
       rules: {
         touch: 'Touch under 44 px', capsule: 'Capsule control', box: 'Box besides the card', accent: 'Accent',
         overflow: 'Off screen', contrast: 'Low contrast', truncated: 'Text cut off',
@@ -322,6 +322,7 @@ function render() {
       runCheck();
     }
   }
+  renderReplayBar();
   renderResults();
 }
 
@@ -350,4 +351,92 @@ addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setT
 // Recheck while open: states settle (lyrics load, waveform rows) after ready.
 checkTimer = setInterval(() => { if (settings.check && settings.view === 'one') runCheck(); }, 2000);
 
+// Replay -----------------------------------------------------------------------
+// Real takes' room telemetry, measured offline by Relay's own analysis worker,
+// fed to every frame on the stage at the page's own 80 ms cadence, so the live
+// page and a draft are driven by the same samples at the same moment.
+
+const replay = { take: (data.telemetry ?? [])[0] ?? null, samples: null, loading: null, index: 0, phase: 'live', timer: null };
+let replayBar = null;
+
+async function loadTake(name) {
+  replay.take = name;
+  replay.samples = null;
+  if (!name) return;
+  const query = data.key ? `?key=${encodeURIComponent(data.key)}` : '';
+  const loading = fetch(`/design-lab/telemetry/${name}${query}`).then((response) => response.json());
+  replay.loading = loading;
+  const samples = await loading;
+  if (replay.loading !== loading) return;
+  replay.samples = samples;
+  // Start past the intro, where the singing is.
+  replay.index = Math.min(250, samples.length - 1);
+  renderReplayBar();
+}
+
+function replayWindows() {
+  return [...stage.querySelectorAll('iframe')].map((frame) => {
+    try { return frame.contentWindow?.__labReplay ? frame.contentWindow : null; } catch { return null; }
+  }).filter(Boolean);
+}
+
+function setPhase(name) {
+  clearTimeout(replay.timer);
+  replay.phase = name;
+  for (const win of replayWindows()) win.__labReplay.phase(name);
+  renderReplayBar();
+}
+
+setInterval(() => {
+  const windows = replayWindows();
+  if (!windows.length) return;
+  // A frame that loaded after the last phase change catches up.
+  for (const win of windows) if (win.document.body.dataset.replayPhase !== replay.phase) win.__labReplay.phase(replay.phase);
+  if (replay.phase !== 'live' || !replay.samples) return;
+  const sample = replay.samples[replay.index];
+  replay.index = (replay.index + 1) % replay.samples.length;
+  for (const win of windows) win.__labReplay.sample(sample);
+  if (replay.index % 12 === 0) renderReplayBar();
+}, 80);
+
+function renderReplayBar() {
+  const show = settings.view === 'all' || settings.state === 'replay';
+  if (!show || !(data.telemetry ?? []).length) { replayBar?.remove(); replayBar = null; return; }
+  if (!replayBar) {
+    replayBar = document.createElement('div');
+    replayBar.className = 'lab-bar-tools lab-replay';
+    const label = document.createElement('label');
+    label.append(T.take, ' ');
+    const select = document.createElement('select');
+    select.id = 'lab-take';
+    for (const name of data.telemetry) select.append(new Option(name, name));
+    select.addEventListener('change', () => loadTake(select.value));
+    label.append(select);
+    const button = (id, text, run) => {
+      const element = document.createElement('button');
+      element.type = 'button';
+      element.dataset.replay = id;
+      element.textContent = text;
+      element.addEventListener('click', run);
+      return element;
+    };
+    const clock = document.createElement('span');
+    clock.className = 'lab-replay-clock';
+    replayBar.append(label,
+      button('take', T.takeMic, () => { setPhase('starting'); replay.timer = setTimeout(() => setPhase('live'), 1200); }),
+      button('release', T.release, () => setPhase('free')),
+      button('interrupt', T.interrupt, () => setPhase('interrupted')),
+      clock);
+    document.querySelector('.lab-bar').append(replayBar);
+  }
+  replayBar.querySelector('#lab-take').value = replay.take ?? '';
+  const pressed = { starting: 'take', live: 'take', free: 'release', interrupted: 'interrupt' }[replay.phase];
+  for (const element of replayBar.querySelectorAll('[data-replay]')) element.setAttribute('aria-pressed', String(element.dataset.replay === pressed));
+  const seconds = replay.samples ? Math.round(replay.samples[replay.index].t) : 0;
+  replayBar.querySelector('.lab-replay-clock').textContent = replay.samples
+    ? `${replay.phase} · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+    : replay.phase;
+}
+
+if (replay.take) loadTake(replay.take);
 render();

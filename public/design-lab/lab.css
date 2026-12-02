@@ -227,3 +227,8 @@ body {
 .lab-single[data-side="false"] .lab-pane figcaption {
   display: none;
 }
+
+.lab-replay-clock {
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}

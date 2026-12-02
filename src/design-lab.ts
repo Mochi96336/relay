@@ -27,17 +27,32 @@ export type DesignLabOptions = {
   relayKey: string | null;
   /**
    * Drafts to compare against the page: each subdirectory is one variant
-   * holding only the stylesheets it replaces, at their public paths. It lives
-   * outside the repository and is removed once the draft is decided.
+   * holding only the stylesheets and modules it replaces, at their public
+   * paths. It lives outside the repository and is removed once the draft is
+   * decided. `_telemetry/<name>.json` holds room telemetry for the replay
+   * state: numbers measured from real takes, never their audio.
    */
   variantsDir?: string | null;
 };
 
 const VARIANT_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const VARIANT_FILE = /^[a-z0-9][a-z0-9-]*\.(css|js)$/;
 
 /** Point the page's stylesheets at a variant; a file the variant lacks falls back to the page's own. */
 export function withVariantStyles(html: string, variant: string) {
   return html.replace(/(<link\b[^>]*\bhref=")\/([^"]+\.css)"/g, `$1/design-lab/v/${variant}/$2"`);
+}
+
+/**
+ * Load a variant's own modules in place of the page's, by an import map at the
+ * top of <head>, before anything fetches a module. A module the variant
+ * imports relatively and does not hold falls back to the page's own.
+ */
+export function withVariantModules(html: string, variant: string, modules: string[]) {
+  if (modules.length === 0) return html;
+  const imports = Object.fromEntries(modules.map((file) => [`/${file}`, `/design-lab/v/${variant}/${file}`]));
+  const map = `\n    <script type="importmap">${JSON.stringify({ imports })}</script>`;
+  return html.replace(/<head\b[^>]*>/, (head) => `${head}${map}`);
 }
 
 /** Keep a stylesheet's @imports inside the same variant. */
@@ -55,6 +70,7 @@ export const DESIGN_LAB_STATES = [
   { state: 'empty', zh: '空房間', en: 'Empty room' },
   { state: 'mic-starting', zh: '剛按下拿 Mic（啟動中）', en: 'Just pressed Take Mic, starting' },
   { state: 'singer', zh: '自己在唱', en: 'Singing' },
+  { state: 'replay', zh: '重播真實唱歌（聽眾）', en: 'Replay of real singing, listener' },
   { state: 'recording', zh: '錄音中', en: 'Recording' },
   { state: 'recording-blocked', zh: '無法開始錄音', en: 'Recording blocked' },
   { state: 'takeover', zh: '接手 Mic', en: 'Taking over the Mic' },
@@ -137,9 +153,36 @@ export function installDesignLab(app: express.Express, options: DesignLabOptions
     }
   };
 
+  const telemetryNames = async () => {
+    if (!options.variantsDir) return [];
+    try {
+      return (await readdir(path.join(options.variantsDir, '_telemetry')))
+        .filter((file) => /^[a-z0-9][a-z0-9-]{0,39}\.json$/.test(file)).map((file) => file.slice(0, -5)).sort();
+    } catch {
+      return [];
+    }
+  };
+
   app.get('/design-lab', async (req, res) => {
     if (!keyed(req, res)) return;
-    res.type('html').send(galleryHtml(localeOf(req), typeof req.query.key === 'string' ? req.query.key : null, await variants()));
+    res.type('html').send(galleryHtml(
+      localeOf(req), typeof req.query.key === 'string' ? req.query.key : null, await variants(), await telemetryNames(),
+    ));
+  });
+
+  app.get('/design-lab/telemetry/:name', async (req, res, next) => {
+    if (!keyed(req, res)) return;
+    const name = req.params.name;
+    if (!options.variantsDir || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(name)) {
+      res.sendStatus(404);
+      return;
+    }
+    try {
+      res.type('application/json').send(await readFile(path.join(options.variantsDir, '_telemetry', `${name}.json`), 'utf8'));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') res.sendStatus(404);
+      else next(error);
+    }
   });
 
   app.get('/design-lab/frame', async (req, res, next) => {
@@ -156,34 +199,43 @@ export function installDesignLab(app: express.Express, options: DesignLabOptions
     }
     try {
       let index = await readFile(path.join(options.publicDir, 'index.html'), 'utf8');
-      if (typeof variant === 'string') index = withVariantStyles(index, variant);
-      res.type('html').send(buildLiveVisualFixture(index, {
+      let modules: string[] = [];
+      if (typeof variant === 'string') {
+        const dir = await variantDir(variant);
+        modules = dir ? (await readdir(dir)).filter((file) => file.endsWith('.js') && VARIANT_FILE.test(file)).sort() : [];
+        index = withVariantStyles(index, variant);
+      }
+      const frame = buildLiveVisualFixture(index, {
         bootstrapSrc: '/design-lab/bootstrap.js',
         locale: localeOf(req),
         preamble: DESIGN_LAB_PREAMBLE,
-      }));
+      });
+      // After the builder, which drops every script the page carried.
+      res.type('html').send(typeof variant === 'string' ? withVariantModules(frame, variant, modules) : frame);
     } catch (error) {
       next(error);
     }
   });
 
-  // A variant's stylesheets. Only CSS, and only fixture-free: no key needed.
+  // A variant's stylesheets and modules, or the page's own where the variant
+  // has none. Only top-level CSS and JS, and fixture-free: no key needed.
   app.get('/design-lab/v/:variant/*file', async (req, res, next) => {
     const dir = await variantDir(req.params.variant);
     const file = Array.isArray(req.params.file) ? req.params.file.join('/') : String(req.params.file);
-    if (!dir || !file.endsWith('.css') || file.split('/').some((part) => part === '..' || part === '')) {
+    if (!dir || !VARIANT_FILE.test(file)) {
       res.sendStatus(404);
       return;
     }
     try {
-      let css: string;
+      let body: string;
       try {
-        css = await readFile(path.join(dir, file), 'utf8');
+        body = await readFile(path.join(dir, file), 'utf8');
       } catch {
-        css = await readFile(path.join(options.publicDir, file), 'utf8');
+        body = await readFile(path.join(options.publicDir, file), 'utf8');
       }
       res.setHeader('Cache-Control', 'no-store');
-      res.type('text/css').send(withVariantImports(css, req.params.variant as string));
+      if (file.endsWith('.js')) res.type('application/javascript').send(body);
+      else res.type('text/css').send(withVariantImports(body, req.params.variant as string));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') res.sendStatus(404);
       else next(error);
@@ -197,7 +249,7 @@ export function installDesignLab(app: express.Express, options: DesignLabOptions
   });
 }
 
-function galleryHtml(locale: 'zh-Hant' | 'en', key: string | null, variantNames: string[] = []) {
+function galleryHtml(locale: 'zh-Hant' | 'en', key: string | null, variantNames: string[] = [], telemetry: string[] = []) {
   const zh = locale === 'zh-Hant';
   const query = (extra: Record<string, string>) => {
     const params = new URLSearchParams(extra);
@@ -226,7 +278,7 @@ function galleryHtml(locale: 'zh-Hant' | 'en', key: string | null, variantNames:
         default: 'Default', long: 'Long names', crowd: 'Crowd', check: 'Check', gray: 'Grayscale', blur: 'Blur', all: 'All', open: 'Open',
         intro: 'The production Live page, its DOM and CSS, each frame driven into one fixed state (the same driver CI screenshots). Frames never reach the room. Principles: DESIGN.md.' };
   // `<` cannot close the script element from inside JSON.
-  const labData = JSON.stringify({ locale, key, states, variants: variantNames }).replace(/</g, '\\u003c');
+  const labData = JSON.stringify({ locale, key, states, variants: variantNames, telemetry }).replace(/</g, '\\u003c');
   return `<!doctype html>
 <html lang="${zh ? 'zh-Hant' : 'en'}">
   <head>

@@ -1,7 +1,10 @@
 const params = new URLSearchParams(location.search);
 const state = params.get('state') || 'listener';
 // States that are a listener's room with one more thing on top.
-const LISTENER_VARIANTS = new Set(['lyrics', 'sound-held', 'duet-invite', 'duet']);
+const LISTENER_VARIANTS = new Set(['lyrics', 'sound-held', 'duet-invite', 'duet', 'replay']);
+// Design Lab only: a listener's room that the Lab drives through a Mic's life
+// (free, starting, live, interrupted) and feeds real takes' room telemetry.
+const replay = state === 'replay';
 // The moment after pressing Take Mic in an empty room: the server has given
 // this page the Mic and waits for its first audio.
 const micStarting = state === 'mic-starting';
@@ -97,8 +100,10 @@ function productStatusFor(nextState) {
   };
 }
 
-const productStatus = productStatusFor(roomState);
+let productStatus = productStatusFor(roomState);
 if (micStarting) productStatus.room.mic = { state: 'starting', ownerId: selfId, ownerNickname: SELF_SINGER_NAME };
+
+const fixtureSockets = [];
 
 class FixtureWebSocket extends EventTarget {
   static CONNECTING = 0;
@@ -110,6 +115,7 @@ class FixtureWebSocket extends EventTarget {
     super();
     this.url = url;
     this.readyState = FixtureWebSocket.CONNECTING;
+    fixtureSockets.push(this);
     queueMicrotask(() => {
       this.readyState = FixtureWebSocket.OPEN;
       this.dispatchEvent(new Event('open'));
@@ -374,8 +380,53 @@ function publishPresenceEvidence() {
     }));
   }
 }
-setTimeout(publishPresenceEvidence, 20);
-setInterval(publishPresenceEvidence, 120);
+if (!replay) {
+  setTimeout(publishPresenceEvidence, 20);
+  setInterval(publishPresenceEvidence, 120);
+}
+
+if (replay) {
+  let generation = 1;
+  const phases = {
+    free: () => ({ status: productStatusFor('change-song'), presence: presenceStateFor('change-song'), mic: micActionStateFor('change-song'), micFree: true }),
+    starting: () => {
+      const status = productStatusFor('listener');
+      status.room.mic = { state: 'starting', ownerId: 'visual-owner', ownerNickname: OWNER_NAME };
+      const presence = presenceStateFor('listener');
+      presence.session.micConnected = false;
+      return { status, presence, mic: micActionStateFor('listener'), micFree: false };
+    },
+    live: () => ({ status: productStatusFor('listener'), presence: presenceStateFor('listener'), mic: micActionStateFor('listener'), micFree: false }),
+    interrupted: () => {
+      const status = productStatusFor('system-issue');
+      return { status, presence: presenceStateFor('listener'), mic: micActionStateFor('listener'), micFree: false };
+    },
+  };
+  window.__labReplay = {
+    phase(name) {
+      const next = phases[name]?.();
+      if (!next) return;
+      if (name === 'live') generation += 1;
+      productStatus = next.status;
+      for (const socket of fixtureSockets) {
+        socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(productStatus) }));
+      }
+      window.dispatchEvent(new CustomEvent('relay-presence-state', { detail: next.presence }));
+      window.dispatchEvent(new CustomEvent('relay-mic-action-state', { detail: next.mic }));
+      window.dispatchEvent(new CustomEvent('relay:playback-view', {
+        detail: { role: 'observer', timeline: songSnapshot, room: songSnapshot, isMicOwner: false, isMicFree: next.micFree },
+      }));
+      document.body.dataset.replayPhase = name;
+    },
+    sample(sample) {
+      if (document.body.dataset.replayPhase !== 'live') return;
+      window.dispatchEvent(new CustomEvent('relay-room-mic-presence', {
+        detail: { active: true, ownerId: 'visual-owner', captureGeneration: generation, ...sample },
+      }));
+    },
+  };
+  document.body.dataset.replayPhase = 'live';
+}
 
 await new Promise((resolve) => setTimeout(resolve, 20));
 if (state === 'people') document.querySelector('.people-menu').open = true;

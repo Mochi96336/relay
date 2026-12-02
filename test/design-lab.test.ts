@@ -17,7 +17,7 @@ const INDEX = `<!doctype html><html><head><title>Relay</title>
 </body></html>`;
 
 async function withLab(
-  options: { designLab?: boolean; relayKey?: string | null; variants?: Record<string, Record<string, string>> },
+  options: { designLab?: boolean; relayKey?: string | null; variants?: Record<string, Record<string, string>>; telemetry?: Record<string, string> },
   run: (baseUrl: string) => Promise<void>,
 ) {
   const root = await mkdtemp(path.join(tmpdir(), 'relay-lab-'));
@@ -27,10 +27,14 @@ async function withLab(
   await writeFile(path.join(publicDir, 'style.css'), ':root { --live: 1; }');
   await writeFile(path.join(publicDir, 'live-ia.css'), "@import url('/people-ui.css');\n.live {}");
   await writeFile(path.join(publicDir, 'people-ui.css'), '.people { color: live; }');
+  await writeFile(path.join(publicDir, 'mic-presence.js'), 'export const live = true;');
+  await writeFile(path.join(publicDir, 'mic-presence-model.js'), 'export const model = "live";');
   let variantsDir: string | null = null;
-  if (options.variants) {
+  if (options.variants || options.telemetry) {
     variantsDir = path.join(root, 'variants');
-    for (const [name, files] of Object.entries(options.variants)) {
+    await mkdir(path.join(variantsDir, '_telemetry'), { recursive: true });
+    for (const [name, json] of Object.entries(options.telemetry ?? {})) await writeFile(path.join(variantsDir, '_telemetry', `${name}.json`), json);
+    for (const [name, files] of Object.entries(options.variants ?? {})) {
       await mkdir(path.join(variantsDir, name), { recursive: true });
       for (const [file, css] of Object.entries(files)) await writeFile(path.join(variantsDir, name, file), css);
     }
@@ -181,5 +185,34 @@ test('without a variants directory the Lab offers no versions', async () => {
     const gallery = await (await fetch(`${base}/design-lab`)).text();
     assert.doesNotMatch(gallery, /id="lab-variant"/);
     assert.equal((await fetch(`${base}/design-lab/frame?state=listener&variant=type-scale`)).status, 404);
+  });
+});
+
+test('a variant may replace modules; the import map comes first in <head>', async () => {
+  await withLab({ variants: { 'mic-line': { 'mic-presence.js': 'export const draft = true;' } } }, async (base) => {
+    const frame = await (await fetch(`${base}/design-lab/frame?state=listener&variant=mic-line`)).text();
+    const map = frame.indexOf('<script type="importmap">{"imports":{"/mic-presence.js":"/design-lab/v/mic-line/mic-presence.js"}}</script>');
+    assert.ok(map > 0 && map < frame.indexOf('<title>'), 'mapped before anything in <head> can fetch a module');
+    const own = await fetch(`${base}/design-lab/v/mic-line/mic-presence.js`);
+    assert.match(own.headers.get('content-type') ?? '', /javascript/);
+    assert.match(await own.text(), /draft/);
+    assert.match(await (await fetch(`${base}/design-lab/v/mic-line/mic-presence-model.js`)).text(), /live/, 'a relative import the variant lacks falls back');
+    const plain = await (await fetch(`${base}/design-lab/frame?state=listener`)).text();
+    assert.doesNotMatch(plain, /importmap/);
+  });
+});
+
+test('replay telemetry is served by name from outside the repository, and only by name', async () => {
+  await withLab({ telemetry: { '37cc': '[{"t":0.08,"rmsDbfs":-30}]' } }, async (base) => {
+    const gallery = await (await fetch(`${base}/design-lab`)).text();
+    assert.match(gallery, /"telemetry":\["37cc"\]/);
+    assert.match(gallery, /<option value="replay">/);
+    const response = await fetch(`${base}/design-lab/telemetry/37cc`);
+    assert.match(response.headers.get('content-type') ?? '', /json/);
+    assert.deepEqual(await response.json(), [{ t: 0.08, rmsDbfs: -30 }]);
+    for (const route of ['/design-lab/telemetry/nope', '/design-lab/telemetry/..%2Fsecret', '/design-lab/telemetry/_x']) {
+      assert.equal((await fetch(`${base}${route}`)).status, 404, route);
+    }
+    assert.equal((await fetch(`${base}/design-lab/frame?state=replay`)).status, 200);
   });
 });

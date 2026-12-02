@@ -38,13 +38,13 @@ body[data-room-mic="live"][data-self-mic="off"] .voice-copy {
   row-gap: 3px;
 }
 body[data-room-mic="live"][data-self-mic="off"] .voice-copy strong {
-  font-size: clamp(20px, 5.3vw, 25px);
-  line-height: 1.12;
-  font-weight: 630;
+  font-size: var(--font-title);
+  line-height: var(--leading-tight);
+  font-weight: var(--weight-strong);
 }
 body[data-room-mic="live"][data-self-mic="off"] .voice-copy span {
   margin-top: 0;
-  font-size: 12px;
+  font-size: var(--font-support);
 }
 
 /* Once this phone is the live Mic, tighten the handoff from media into the
@@ -58,8 +58,8 @@ body[data-self-mic="live"] #youtube-note {
   display: none;
 }
 body[data-self-mic="live"] .voice-copy strong {
-  font-size: clamp(27px, 7vw, 34px);
-  font-weight: 630;
+  font-size: var(--font-display);
+  font-weight: var(--weight-strong);
 }
 
 body[data-health="degraded"] .attention-link {
@@ -77,6 +77,6 @@ body[data-health="blocked"] .attention-link {
     padding-top: 18px;
   }
   body[data-self-mic="live"] .voice-copy strong {
-    font-size: clamp(25px, 6.6vw, 32px);
+    font-size: var(--font-display);
   }
 }

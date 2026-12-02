@@ -28,7 +28,7 @@ test('observer Song is a compact room snapshot because it does not host YouTube 
 });
 
 test('playback holder compresses song identity into the heading row above the real YouTube controls', () => {
-  assert.match(song, /\.song-heading-title \{[\s\S]*?flex: 1;[\s\S]*?text-overflow: ellipsis;[\s\S]*?white-space: nowrap;[\s\S]*?font-size: 12px;/);
+  assert.match(song, /\.song-heading-title \{[\s\S]*?flex: 1;[\s\S]*?text-overflow: ellipsis;[\s\S]*?white-space: nowrap;[\s\S]*?font-size: var\(--font-support\);/);
   assert.match(songSurface, /const metadataMode = observerMode \|\| holderWithSong;/);
   assert.match(songSurface, /headingTitle\.hidden = !\(holderWithSong \|\| choirLocalFollower\);/);
   assert.match(songSurface, /observer\.hidden = !observerMode \|\| choirLocalFollower;/);
@@ -116,7 +116,7 @@ test('recording morphs in place and hides the previous Take until the current Ta
 
 test('Room Mic presence is visible to listeners and self owners through the same room projection', () => {
   assert.match(state, /body\[data-self-mic="live"\] \.voice-copy strong/);
-  assert.match(state, /font-size: clamp\(27px, 7vw, 34px\)/);
+  assert.match(state, /body\[data-self-mic="live"\] \.voice-copy strong \{[\s\S]*?font-size: var\(--font-display\)/);
   assert.match(state, /\.voice-input-evidence \{[\s\S]*?display: none;/);
   assert.match(state, /body\[data-self-mic="live"\] \.voice-presence-wave[\s\S]*?stroke: rgba\(247, 244, 237, \.82\);/);
   assert.match(presence, /`room:\$\{ownerId\}:\$\{generation\}`/);

@@ -35,8 +35,9 @@
   color: #8d9097;
   cursor: pointer;
   user-select: none;
+  /* stylelint-disable-next-line declaration-property-value-allowed-list -- sizes the ••• glyph, an icon, not text */
   font-size: 18px;
-  line-height: 1;
+  line-height: var(--leading-tight);
   letter-spacing: .08em;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
@@ -89,8 +90,8 @@
   justify-content: space-between;
   gap: 16px;
   cursor: pointer;
-  font-size: 13px;
-  font-weight: 620;
+  font-size: var(--font-body);
+  font-weight: var(--weight-strong);
   text-align: left;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
@@ -112,8 +113,8 @@
 .more-action-note {
   margin: -2px 0 6px;
   color: #74777e;
-  font-size: 10px;
-  line-height: 1.35;
+  font-size: var(--font-support);
+  line-height: var(--leading-tight);
 }
 
 /* Voice is not navigation. The state headline already answers who has the Mic
@@ -178,13 +179,13 @@ body[data-choir-guest="joined"] .mic-live-control {
 }
 
 .mic-live-control > summary span {
-  font-size: 13px;
-  font-weight: 620;
+  font-size: var(--font-body);
+  font-weight: var(--weight-strong);
 }
 
 .mic-live-control > summary output {
   color: #b6b8bd;
-  font-size: 12px;
+  font-size: var(--font-support);
   font-variant-numeric: tabular-nums;
 }
 
@@ -281,8 +282,8 @@ body:has(.system-panel[open]) {
 }
 
 .system-panel-heading strong {
-  font-size: 15px;
-  font-weight: 660;
+  font-size: var(--font-title);
+  font-weight: var(--weight-strong);
 }
 
 @media (max-width: 420px) {
@@ -320,7 +321,7 @@ body:has(.system-panel[open]) {
 /* P0 correctness: Presence/i18n owns the Mic action label. Legacy generated
    English must never become a second presenter beside the real localized text. */
 #start-publisher {
-  font-size: 13px;
+  font-size: var(--font-body);
 }
 
 #start-publisher::after {
@@ -360,8 +361,8 @@ body[data-listen="review-muted"] #listen-note {
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
-  font-size: 14px;
-  line-height: 1.4;
+  font-size: var(--font-body);
+  line-height: var(--leading-text);
 }
 
 .update-notice[hidden] {
@@ -381,6 +382,6 @@ body[data-listen="review-muted"] #listen-note {
   background: var(--accent);
   color: var(--bg);
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   touch-action: manipulation;
 }

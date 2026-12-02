@@ -12,7 +12,7 @@
 .recent-take #last-take-toggle {
   margin-top: 0;
   color: #aeb0b5;
-  font-size: 11px;
+  font-size: var(--font-body);
   text-decoration: none;
   border-bottom: 0;
 }
@@ -85,9 +85,9 @@ body:has(.take-history-panel[open]) {
 
 .take-history-heading-copy strong {
   color: var(--text);
-  font-size: 18px;
-  line-height: 1.05;
-  font-weight: 650;
+  font-size: var(--font-title);
+  line-height: var(--leading-tight);
+  font-weight: var(--weight-strong);
   letter-spacing: -.025em;
 }
 
@@ -96,7 +96,7 @@ body:has(.take-history-panel[open]) {
 .take-history-selected span,
 .take-history-notice {
   color: var(--dim);
-  font-size: 11px;
+  font-size: var(--font-support);
 }
 
 .take-history-groups {
@@ -131,8 +131,8 @@ body:has(.take-history-panel[open]) {
 .take-history-group-copy strong,
 .take-history-selected strong {
   color: var(--text);
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--font-body);
+  font-weight: var(--weight-strong);
 }
 
 .take-history-list {
@@ -165,13 +165,13 @@ body:has(.take-history-panel[open]) {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: #bfc0c4;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-body);
+  font-weight: var(--weight-strong);
 }
 
 .take-history-item span {
   color: var(--dim);
-  font-size: 11px;
+  font-size: var(--font-support);
   text-align: right;
 }
 
@@ -213,7 +213,7 @@ body:has(.take-history-panel[open]) {
 .take-history-selected strong::after {
   content: " ·";
   color: var(--dim);
-  font-weight: 400;
+  font-weight: var(--weight-regular);
 }
 
 .take-history-review audio {
@@ -229,7 +229,7 @@ body:has(.take-history-panel[open]) {
 
 .take-history-notice {
   min-width: 0;
-  line-height: 1.35;
+  line-height: var(--leading-tight);
 }
 
 .take-history-review-footer .take-download {
@@ -247,7 +247,7 @@ body:has(.take-history-panel[open]) {
   }
   .take-history-artwork { width: 48px; }
   .take-history-item { gap: 10px; }
-  .take-history-item span { font-size: 10px; }
+  .take-history-item span { font-size: var(--font-support); }
   .take-history-review-footer { align-items: flex-start; }
 }
 

@@ -122,7 +122,8 @@ Choosing which step each place belongs to is the design decision. The lint only 
 ## 12. Checking a change
 
 - Look at every state the change touches, at phone width, before calling it done. The states include an empty room, a listener during a song, changing the song, lyrics open and scrolled, singing, and sound held back.
-- `/design-lab` shows the Live page in every state the CI fixture driver knows, side by side. Open it on a phone. A state the Lab lacks belongs in `test/fixtures/live-visual-bootstrap.js`, which adds it to CI's screenshots as well.
+- `/design-lab` shows the Live page in every state the CI fixture driver knows, one at a time or side by side, with long names or a crowded room. Open it on a phone. A state the Lab lacks belongs in `test/fixtures/live-visual-bootstrap.js`, which adds it to CI's screenshots as well.
+- The Lab's check mode marks controls under 44 px, capsules, boxes besides the song card, every use of the accent, and content past the screen edge. A mark is a place to look, not a verdict.
 - Check on a real phone whenever typography matters. The Pi's headless fonts are not the phone's: letter spacing and CJK glyph widths differ.
 - A sound-changing change still needs its offline A/B. This document covers only what people see.
 
@@ -132,4 +133,9 @@ The page does not meet these rules everywhere yet. Fix one, then remove it from 
 
 - **Change song is a capsule** (`song-surface.css`), against §3. It should be a text action like Lyrics.
 - **+ Second Mic and Take over second Mic are capsules** (`.choir-invite-open`), against §3. Joining or taking the second Mic changes who sings, so it is a commit action. The Lab's `duet` state shows it next to Take Mic.
-- **The name button in People is 29 px tall**, against §10.
+- **The name button in People** (`#identity-name`) measures 16 × 14 px, against §10.
+- **Release Mic is 29 px tall** while singing, against §10. Text actions keep their visible shape but still get a 44 px touch area.
+- **Record is 40 px wide**, against §10.
+- **The link field is 42 px tall** while changing the song, against §10.
+- **Done is a capsule**, both when changing the song and in System, against §3. In System it is also 34 px wide, against §10.
+- **The People popover starts 2 px past the left edge of the screen.**

@@ -41,7 +41,7 @@
 .participant-avatar.mic-owner {
   border-color: #a3a5aa;
   background: #282a2f;
-  color: #f0ede5;
+  color: var(--text);
 }
 
 .participant-avatar.overflow {
@@ -105,7 +105,7 @@
 
 .participant-row.mic-owner .participant-row-avatar {
   border-color: #9a9da3;
-  color: #f0ede5;
+  color: var(--text);
   background: #27292e;
 }
 

@@ -1,0 +1,210 @@
+/* Design Lab. A neutral bench: it should not compete with the page under review. */
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.lab-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+  font-size: 13px;
+}
+
+.lab-bar-states {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lab-bar select {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+
+.lab-bar-states select {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 620;
+}
+
+.lab-bar button,
+.lab-bar a,
+.lab-bar strong {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lab-bar [aria-pressed="true"],
+.lab-bar strong {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.lab-bar button:disabled {
+  color: var(--dim);
+}
+
+.lab-bar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+}
+
+/* One row; on a phone it scrolls sideways instead of stacking. */
+.lab-bar-tools {
+  display: flex;
+  align-items: center;
+  gap: 0 8px;
+  margin: 0 -16px;
+  padding: 0 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+
+.lab-bar-lang {
+  display: inline-flex;
+  margin-left: auto;
+}
+
+.lab-main {
+  display: grid;
+  gap: 24px;
+  padding: 12px 16px 48px;
+}
+
+@media (min-width: 900px) {
+  body[data-lab-view="one"] .lab-main {
+    grid-template-columns: auto 320px;
+    justify-content: start;
+    align-items: start;
+  }
+}
+
+.lab-frame {
+  position: relative;
+  overflow: hidden;
+  outline: 1px solid var(--line);
+}
+
+/* At the device's own width the frame is the screen: edge to edge, no rule. */
+.lab-frame[data-width="fit"] {
+  margin: 0 -16px;
+  outline: 0;
+}
+
+.lab-frame iframe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 0;
+  transform-origin: 0 0;
+  background: var(--bg);
+}
+
+.lab-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px;
+}
+
+.lab-tile-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 620;
+  line-height: 1.3;
+  text-align: left;
+}
+
+.lab-tile-title code,
+.lab-results small {
+  color: var(--dim);
+  font-size: 11px;
+}
+
+.lab-results {
+  font-size: 13px;
+}
+
+.lab-results h2 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 620;
+}
+
+.lab-results ul {
+  margin: 0 0 8px;
+  padding: 0 0 0 18px;
+  list-style: none;
+}
+
+.lab-rule,
+.lab-finding {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+
+.lab-rule[aria-pressed="false"] {
+  color: var(--dim);
+}
+
+.lab-rule i {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  background: var(--rule);
+}
+
+.lab-rule[aria-pressed="false"] i {
+  background: transparent;
+  outline: 1px solid var(--rule);
+}
+
+.lab-finding {
+  color: var(--muted);
+}
+
+.lab-finding[aria-current="true"] {
+  color: var(--text);
+  text-decoration: underline;
+}

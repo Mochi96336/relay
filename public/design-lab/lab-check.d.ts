@@ -1,0 +1,11 @@
+export type Rgba = { r: number; g: number; b: number; a: number };
+export type Finding = { rule: string; el: Element; label: string; detail: string; active?: boolean };
+export const RULES: ReadonlyArray<{ id: string; ref: string; color: string }>;
+export function parseColor(value: string): Rgba | null;
+export function contrastRatio(a: Rgba, b: Rgba): number;
+export function composite(top: Rgba, bottom: Rgba, opacity?: number): Rgba;
+export function isCapsule(box: { width: number; height: number; radius: number; shaped: boolean; text?: boolean }): boolean;
+export function contrastMinimum(fontSizePx: number, fontWeight: number): number;
+export function inspect(win: Window): Finding[];
+export function draw(win: Window, findings: Finding[], shown: Set<string>): void;
+export function clear(win: Window): void;

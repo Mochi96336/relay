@@ -145,16 +145,23 @@ function galleryHtml(locale: 'zh-Hant' | 'en', key: string | null) {
     if (lang === 'en') params.set('lang', 'en');
     if (key) params.set('key', key);
     const href = `/design-lab${params.size ? `?${params}` : ''}`;
-    return lang === locale ? `<strong>${label}</strong>` : `<a href="${escapeHtml(href)}">${label}</a>`;
+    return lang === locale
+      ? `<strong>${label}</strong>`
+      : `<a href="${escapeHtml(href)}" data-lab-lang="${lang}">${label}</a>`;
   };
-  const frames = DESIGN_LAB_STATES.map(({ state, zh: zhLabel, en }) => {
-    const src = `/design-lab/frame?${query({ state })}`;
-    return `
-      <section class="state" id="${state}">
-        <h2>${zh ? zhLabel : en} <code>${state}</code> <a href="${escapeHtml(src)}">${zh ? '單獨開啟' : 'Open'}</a></h2>
-        <iframe src="${escapeHtml(src)}" title="${zh ? zhLabel : en}" loading="lazy"></iframe>
-      </section>`;
-  }).join('');
+  const states = DESIGN_LAB_STATES.map(({ state, zh: zhLabel, en }) => ({ state, label: zh ? zhLabel : en }));
+  const options = states.map(({ state, label }) => `<option value="${state}">${escapeHtml(label)}</option>`).join('');
+  const links = states.map(({ state, label }) =>
+    `<li><a href="${escapeHtml(`/design-lab/frame?${query({ state })}`)}">${escapeHtml(label)}</a> <code>${state}</code></li>`).join('');
+  const L = zh
+    ? { state: '狀態', prev: '上一個', next: '下一個', width: '寬度', content: '內容', fit: '裝置', desktop: '桌面',
+        default: '一般', long: '長名稱', crowd: '很多人', check: '檢查', gray: '灰階', blur: '模糊', all: '全部', open: '單獨開啟',
+        intro: '正式 Live 頁面的 DOM 與 CSS，各自注入一個固定狀態（與 CI 截圖同一份）。不連線到房間。原則見 DESIGN.md。' }
+    : { state: 'State', prev: 'Previous', next: 'Next', width: 'Width', content: 'Content', fit: 'Device', desktop: 'Desktop',
+        default: 'Default', long: 'Long names', crowd: 'Crowd', check: 'Check', gray: 'Grayscale', blur: 'Blur', all: 'All', open: 'Open',
+        intro: 'The production Live page, its DOM and CSS, each frame driven into one fixed state (the same driver CI screenshots). Frames never reach the room. Principles: DESIGN.md.' };
+  // `<` cannot close the script element from inside JSON.
+  const labData = JSON.stringify({ locale, key, states }).replace(/</g, '\\u003c');
   return `<!doctype html>
 <html lang="${zh ? 'zh-Hant' : 'en'}">
   <head>
@@ -164,34 +171,43 @@ function galleryHtml(locale: 'zh-Hant' | 'en', key: string | null) {
     <meta name="robots" content="noindex" />
     <title>Relay Design Lab</title>
     <link rel="stylesheet" href="/style.css" />
-    <style>
-      body { margin: 0; background: var(--bg); color: var(--text); }
-      .lab { padding: 24px 16px 48px; }
-      .lab > header { max-width: 820px; margin-bottom: 28px; }
-      .lab h1 { margin: 0 0 6px; font-size: 20px; }
-      .lab header p { margin: 0 0 10px; color: var(--muted); font-size: 13px; line-height: 1.55; }
-      .lab header nav { display: flex; gap: 14px; font-size: 13px; }
-      .lab a { color: var(--muted); }
-      .states { display: flex; flex-wrap: wrap; gap: 40px 32px; }
-      .state { width: 390px; max-width: 100%; }
-      .state h2 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px; font-size: 13px; font-weight: 620; }
-      .state code { color: var(--dim); font-size: 11px; }
-      .state h2 a { margin-left: auto; font-weight: 400; font-size: 12px; }
-      .state iframe { display: block; width: 100%; height: 844px; border: 0; border-top: 1px solid var(--line); }
-    </style>
+    <link rel="stylesheet" href="/design-lab/lab.css" />
   </head>
-  <body>
-    <main class="lab">
-      <header>
-        <h1>Design Lab</h1>
-        <p>${zh
-          ? '正式 Live 頁面的 DOM 與 CSS，各自注入一個固定狀態（與 CI 截圖同一份）。不連線到房間，狀態查詢一律 404。原則見 DESIGN.md。'
-          : 'The production Live page, its DOM and CSS, each frame driven into one fixed state (the same driver CI screenshots). Frames never reach the room; status reads return 404. Principles: DESIGN.md.'}</p>
-        <nav>${languageLink('zh-Hant', '中文')}${languageLink('en', 'EN')}</nav>
-      </header>
-      <div class="states">${frames}
+  <body data-lab-view="one">
+    <header class="lab-bar" aria-label="Design Lab">
+      <div class="lab-bar-states">
+        <button id="lab-prev" type="button" aria-label="${L.prev}">‹</button>
+        <select id="lab-state" aria-label="${L.state}">${options}</select>
+        <button id="lab-next" type="button" aria-label="${L.next}">›</button>
       </div>
+      <div class="lab-bar-tools">
+        <label>${L.width}
+          <select id="lab-width">
+            <option value="fit">${L.fit}</option><option value="360">360</option><option value="390">390</option>
+            <option value="430">430</option><option value="1280">${L.desktop} 1280</option>
+          </select>
+        </label>
+        <label>${L.content}
+          <select id="lab-content">
+            <option value="default">${L.default}</option><option value="long">${L.long}</option><option value="crowd">${L.crowd}</option>
+          </select>
+        </label>
+        <button type="button" data-lab-toggle="check" aria-pressed="false">${L.check}</button>
+        <button type="button" data-lab-toggle="gray" aria-pressed="false">${L.gray}</button>
+        <button type="button" data-lab-toggle="blur" aria-pressed="false">${L.blur}</button>
+        <button id="lab-view" type="button">${L.all}</button>
+        <a id="lab-open" href="${escapeHtml(`/design-lab/frame?${query({ state: states[0].state })}`)}">${L.open}</a>
+        <nav class="lab-bar-lang">${languageLink('zh-Hant', '中')}${languageLink('en', 'EN')}</nav>
+      </div>
+    </header>
+    <main class="lab-main">
+      <div id="lab-stage" class="lab-stage">
+        <noscript><p>${L.intro}</p><ul>${links}</ul></noscript>
+      </div>
+      <aside id="lab-results" class="lab-results" aria-live="polite" hidden></aside>
     </main>
+    <script id="lab-data" type="application/json">${labData}</script>
+    <script type="module" src="/design-lab/lab.js"></script>
   </body>
 </html>
 `;

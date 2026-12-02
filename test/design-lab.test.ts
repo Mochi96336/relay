@@ -51,7 +51,7 @@ test('the Lab is off unless the server is given a state driver', async () => {
   });
 });
 
-test('the gallery frames every driver state, in either language, and is not indexed', async () => {
+test('the gallery offers every driver state, in either language, and is not indexed', async () => {
   await withLab({}, async (base) => {
     const response = await fetch(`${base}/design-lab`);
     assert.equal(response.status, 200);
@@ -59,12 +59,13 @@ test('the gallery frames every driver state, in either language, and is not inde
     assert.equal(response.headers.get('x-robots-tag'), 'noindex');
     const html = await response.text();
     for (const { state, zh } of DESIGN_LAB_STATES) {
-      assert.match(html, new RegExp(`<iframe src="/design-lab/frame\\?state=${state}"`), state);
-      assert.ok(html.includes(zh), state);
+      assert.ok(html.includes(`<option value="${state}">${zh}</option>`), state);
+      assert.match(html, new RegExp(`<a href="/design-lab/frame\\?state=${state}">`), state);
     }
+    assert.ok(html.includes('<script type="module" src="/design-lab/lab.js"></script>'));
     const english = await (await fetch(`${base}/design-lab?lang=en`)).text();
-    assert.match(english, /<iframe src="\/design-lab\/frame\?state=listener&amp;lang=en"/);
-    assert.ok(english.includes('Listener, song playing'));
+    assert.match(english, /<a href="\/design-lab\/frame\?state=listener&amp;lang=en">/);
+    assert.ok(english.includes('<option value="listener">Listener, song playing</option>'));
   });
 });
 
@@ -90,7 +91,8 @@ test('with a Relay key the Lab asks for it and carries it to its frames', async 
       assert.equal((await fetch(`${base}${route}`)).status, 401, route);
     }
     const html = await (await fetch(`${base}/design-lab?key=k1`)).text();
-    assert.match(html, /<iframe src="\/design-lab\/frame\?state=listener&amp;key=k1"/);
+    assert.match(html, /<a href="\/design-lab\/frame\?state=listener&amp;key=k1">/);
+    assert.match(html, /"key":"k1"/, 'the client carries the key to the frames it opens');
     assert.equal((await fetch(`${base}/design-lab/frame?state=listener&key=k1`)).status, 200);
   });
 });

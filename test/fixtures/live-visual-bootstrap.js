@@ -7,14 +7,27 @@ const duetState = state === 'duet-invite' || state === 'duet';
 const selfId = 'visual-self';
 const ownerId = state === 'singer' || state === 'recording' ? selfId : 'visual-owner';
 const now = Date.now();
+// Content stress, for the Design Lab: `long` stretches every name and the
+// title, `crowd` fills the room. CI screenshots the default.
+const content = params.get('content') || 'default';
+const longContent = content === 'long';
+const OWNER_NAME = longContent ? 'Mellow Rabbit 57 · 一個很長很長的暱稱' : 'Mellow Rabbit 57';
+const SELF_SINGER_NAME = longContent ? 'Amber Owl 24 · 今晚第一首，請大家多多包涵' : 'Amber Owl 24';
+const SELF_NAME = longContent ? 'Jade Fox 18 · Listening from far away' : 'Jade Fox 18';
+const SECOND_NAME = longContent ? 'Quiet Heron 3 · 第二支 Mic 的長名字' : 'Quiet Heron 3';
+const CROWD = content === 'crowd'
+  ? Array.from({ length: 22 }, (_, i) => ({ id: `visual-guest-${i}`, nickname: `Guest ${i + 1}`, connected: i % 7 !== 6 }))
+  : [];
 
 window.relayParticipantId = selfId;
 window.relayIdentityReady = Promise.resolve();
 
 const songSnapshot = {
   videoId: 'PZGwZwGQTlk',
-  videoTitle: '林俊傑 JJ Lin－偉大的渺小',
-  videoAuthor: 'JJ Lin 林俊傑',
+  videoTitle: longContent
+    ? '林俊傑 JJ Lin－偉大的渺小 Little Big Us（華納 Official HD 官方完整版 MV）Live at Taipei Arena Extended'
+    : '林俊傑 JJ Lin－偉大的渺小',
+  videoAuthor: longContent ? 'JJ Lin 林俊傑 · Warner Music Taiwan Official Channel' : 'JJ Lin 林俊傑',
   state: 1,
   serverTime: 102,
   duration: 311,
@@ -61,14 +74,14 @@ function productStatusFor(nextState) {
     lifecycle: empty ? 'ready' : 'live',
     health: recordingBlocked ? 'blocked' : issueState ? 'degraded' : 'healthy',
     room: {
-      participantCount: 2,
+      participantCount: 2 + CROWD.length,
       mic: micFree
         ? { state: 'free', ownerId: null, ownerNickname: null }
         : issueState
-          ? { state: 'interrupted', ownerId: 'visual-owner', ownerNickname: 'Mellow Rabbit 57' }
-          : { state: 'live', ownerId: selfOwner ? selfId : 'visual-owner', ownerNickname: selfOwner ? '浚翔' : 'Mellow Rabbit 57' },
+          ? { state: 'interrupted', ownerId: 'visual-owner', ownerNickname: OWNER_NAME }
+          : { state: 'live', ownerId: selfOwner ? selfId : 'visual-owner', ownerNickname: selfOwner ? SELF_SINGER_NAME : OWNER_NAME },
       song: empty ? { state: 'empty', videoId: null } : { state: 'playing', ...songSnapshot },
-      duet: state === 'duet' ? { secondaryId: 'visual-second', secondaryNickname: 'Quiet Heron 3', state: 'singing' } : null,
+      duet: state === 'duet' ? { secondaryId: 'visual-second', secondaryNickname: SECOND_NAME, state: 'singing' } : null,
     },
     timing: { state: empty ? 'idle' : 'aligned' },
     take: { lifecycle: recording ? 'recording' : 'idle' },
@@ -125,8 +138,8 @@ function presenceStateFor(nextState) {
       authorityFresh: false,
       session: {
         participants: [
-          { id: 'visual-owner', nickname: 'Mellow Rabbit 57', connected: true },
-          { id: selfId, nickname: 'Jade Fox 18', connected: true },
+          { id: 'visual-owner', nickname: OWNER_NAME, connected: true },
+          { id: selfId, nickname: SELF_NAME, connected: true },
         ],
         micOwnerId: 'visual-owner',
         micConnected: true,
@@ -139,9 +152,10 @@ function presenceStateFor(nextState) {
     authorityFresh: true,
     session: {
       participants: [
-        { id: selfOwner ? selfId : 'visual-owner', nickname: selfOwner ? '浚翔' : 'Mellow Rabbit 57', connected: true },
-        { id: selfOwner ? 'visual-owner' : selfId, nickname: selfOwner ? 'Mellow Rabbit 57' : 'Jade Fox 18', connected: true },
-        ...(duetState ? [{ id: 'visual-second', nickname: 'Quiet Heron 3', connected: true }] : []),
+        { id: selfOwner ? selfId : 'visual-owner', nickname: selfOwner ? SELF_SINGER_NAME : OWNER_NAME, connected: true },
+        { id: selfOwner ? 'visual-owner' : selfId, nickname: selfOwner ? OWNER_NAME : SELF_NAME, connected: true },
+        ...(duetState ? [{ id: 'visual-second', nickname: SECOND_NAME, connected: true }] : []),
+        ...CROWD,
       ],
       micOwnerId: micFree ? null : selfOwner ? selfId : 'visual-owner',
       micConnected: !micFree,
@@ -156,7 +170,7 @@ function micActionStateFor(nextState) {
   const takeoverOpen = nextState === 'takeover';
   const owner = empty ? null : {
     id: selfOwner ? selfId : 'visual-owner',
-    nickname: selfOwner ? '浚翔' : 'Mellow Rabbit 57',
+    nickname: selfOwner ? SELF_SINGER_NAME : OWNER_NAME,
   };
   return {
     owner,

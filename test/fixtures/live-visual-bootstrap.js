@@ -2,16 +2,22 @@ const params = new URLSearchParams(location.search);
 const state = params.get('state') || 'listener';
 // States that are a listener's room with one more thing on top.
 const LISTENER_VARIANTS = new Set(['lyrics', 'sound-held', 'duet-invite', 'duet', 'replay']);
-// Design Lab only: a listener's room that the Lab drives through a Mic's life
-// (free, starting, live, interrupted) and feeds real takes' room telemetry.
-const replay = state === 'replay';
+// Design Lab only: a room that the Lab drives through a Mic's life (free,
+// starting, live, interrupted, handed to someone else) and feeds real takes'
+// telemetry. `replay` watches someone else sing; `replay-singer` is the singer's
+// own phone, which gets its capture analysis at once and the room's copy of it
+// one control round trip later (the Lab can cut that copy off).
+const replaySinger = state === 'replay-singer';
+const replay = state === 'replay' || replaySinger;
+// A Taiwan phone's control round trip through Cloudflare (measured ~310 ms).
+const ROOM_ROUND_TRIP_MS = 310;
 // The moment after pressing Take Mic in an empty room: the server has given
 // this page the Mic and waits for its first audio.
 const micStarting = state === 'mic-starting';
-const roomState = LISTENER_VARIANTS.has(state) ? 'listener' : micStarting ? 'empty' : state;
+const roomState = LISTENER_VARIANTS.has(state) ? 'listener' : micStarting ? 'empty' : replaySinger ? 'singer' : state;
 const duetState = state === 'duet-invite' || state === 'duet';
 const selfId = 'visual-self';
-const ownerId = state === 'singer' || state === 'recording' ? selfId : 'visual-owner';
+const ownerId = state === 'singer' || state === 'recording' || replaySinger ? selfId : 'visual-owner';
 const now = Date.now();
 // Content stress, for the Design Lab: `long` stretches every name and the
 // title, `crowd` fills the room. CI screenshots the default.
@@ -387,42 +393,79 @@ if (!replay) {
 
 if (replay) {
   let generation = 1;
+  let roomCut = false;
+  // Who holds the Mic in the live phase; `handoff` gives it to someone else.
+  let liveOwner = replaySinger ? { id: selfId, name: SELF_SINGER_NAME } : { id: 'visual-owner', name: OWNER_NAME };
+  const withOwner = (status, micState) => {
+    status.room.mic = { state: micState, ownerId: liveOwner.id, ownerNickname: liveOwner.name };
+    return status;
+  };
+  const mine = () => liveOwner.id === selfId;
+  const roleState = () => (mine() ? 'singer' : 'listener');
   const phases = {
     free: () => ({ status: productStatusFor('change-song'), presence: presenceStateFor('change-song'), mic: micActionStateFor('change-song'), micFree: true }),
     starting: () => {
-      const status = productStatusFor('listener');
-      status.room.mic = { state: 'starting', ownerId: 'visual-owner', ownerNickname: OWNER_NAME };
-      const presence = presenceStateFor('listener');
+      const status = withOwner(productStatusFor(roleState()), 'starting');
+      const presence = presenceStateFor(roleState());
       presence.session.micConnected = false;
-      return { status, presence, mic: micActionStateFor('listener'), micFree: false };
+      return { status, presence, mic: micActionStateFor(roleState()), micFree: false };
     },
-    live: () => ({ status: productStatusFor('listener'), presence: presenceStateFor('listener'), mic: micActionStateFor('listener'), micFree: false }),
+    live: () => ({ status: withOwner(productStatusFor(roleState()), 'live'), presence: presenceStateFor(roleState()), mic: micActionStateFor(roleState()), micFree: false }),
     interrupted: () => {
-      const status = productStatusFor('system-issue');
-      return { status, presence: presenceStateFor('listener'), mic: micActionStateFor('listener'), micFree: false };
+      const status = withOwner(productStatusFor('system-issue'), 'interrupted');
+      return { status, presence: presenceStateFor(roleState()), mic: micActionStateFor(roleState()), micFree: false };
     },
   };
+  const localOff = () => window.dispatchEvent(new CustomEvent('relay-local-mic-level', {
+    detail: { active: false, captureGeneration: generation, peakDbfs: null, rmsDbfs: null, spectrumBands: null, f0Hz: null, pitchConfidence: 0 },
+  }));
   window.__labReplay = {
     phase(name) {
+      if (name === 'handoff') {
+        // Someone else takes the Mic while it is live.
+        liveOwner = liveOwner.id === 'visual-second'
+          ? (replaySinger ? { id: selfId, name: SELF_SINGER_NAME } : { id: 'visual-owner', name: OWNER_NAME })
+          : { id: 'visual-second', name: SECOND_NAME };
+        name = 'live';
+      } else if (name === 'starting' || name === 'free') {
+        liveOwner = replaySinger ? { id: selfId, name: SELF_SINGER_NAME } : { id: 'visual-owner', name: OWNER_NAME };
+      }
       const next = phases[name]?.();
       if (!next) return;
+      const wasMine = productStatus?.room?.mic?.ownerId === selfId && productStatus.room.mic.state === 'live';
       if (name === 'live') generation += 1;
       productStatus = next.status;
+      if (wasMine && !(name === 'live' && mine())) localOff();
       for (const socket of fixtureSockets) {
         socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(productStatus) }));
       }
       window.dispatchEvent(new CustomEvent('relay-presence-state', { detail: next.presence }));
       window.dispatchEvent(new CustomEvent('relay-mic-action-state', { detail: next.mic }));
       window.dispatchEvent(new CustomEvent('relay:playback-view', {
-        detail: { role: 'observer', timeline: songSnapshot, room: songSnapshot, isMicOwner: false, isMicFree: next.micFree },
+        detail: { role: mine() && !next.micFree ? 'holder' : 'observer', timeline: songSnapshot, room: songSnapshot, isMicOwner: mine() && !next.micFree, isMicFree: next.micFree },
       }));
       document.body.dataset.replayPhase = name;
     },
+    roomCut(cut) {
+      roomCut = cut === true;
+    },
     sample(sample) {
       if (document.body.dataset.replayPhase !== 'live') return;
-      window.dispatchEvent(new CustomEvent('relay-room-mic-presence', {
-        detail: { active: true, ownerId: 'visual-owner', captureGeneration: generation, ...sample },
-      }));
+      const owner = liveOwner.id;
+      const at = generation;
+      if (owner === selfId) {
+        window.dispatchEvent(new CustomEvent('relay-local-mic-level', {
+          detail: { active: true, captureGeneration: at, peakDbfs: sample.rmsDbfs + 6, ...sample },
+        }));
+      }
+      const room = () => {
+        if (roomCut || document.body.dataset.replayPhase !== 'live' || liveOwner.id !== owner || generation !== at) return;
+        window.dispatchEvent(new CustomEvent('relay-room-mic-presence', {
+          detail: { active: true, ownerId: owner, captureGeneration: at, ...sample },
+        }));
+      };
+      if (owner === selfId) setTimeout(room, ROOM_ROUND_TRIP_MS);
+      else room();
     },
   };
   document.body.dataset.replayPhase = 'live';

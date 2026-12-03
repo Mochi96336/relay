@@ -207,6 +207,7 @@ test('replay telemetry is served by name from outside the repository, and only b
     const gallery = await (await fetch(`${base}/design-lab`)).text();
     assert.match(gallery, /"telemetry":\["37cc"\]/);
     assert.match(gallery, /<option value="replay">/);
+    assert.match(gallery, /<option value="replay-singer">/);
     const response = await fetch(`${base}/design-lab/telemetry/37cc`);
     assert.match(response.headers.get('content-type') ?? '', /json/);
     assert.deepEqual(await response.json(), [{ t: 0.08, rmsDbfs: -30 }]);
@@ -214,5 +215,6 @@ test('replay telemetry is served by name from outside the repository, and only b
       assert.equal((await fetch(`${base}${route}`)).status, 404, route);
     }
     assert.equal((await fetch(`${base}/design-lab/frame?state=replay`)).status, 200);
+    assert.equal((await fetch(`${base}/design-lab/frame?state=replay-singer`)).status, 200);
   });
 });

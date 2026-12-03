@@ -71,6 +71,7 @@ export const DESIGN_LAB_STATES = [
   { state: 'mic-starting', zh: '剛按下拿 Mic（啟動中）', en: 'Just pressed Take Mic, starting' },
   { state: 'singer', zh: '自己在唱', en: 'Singing' },
   { state: 'replay', zh: '重播真實唱歌（聽眾）', en: 'Replay of real singing, listener' },
+  { state: 'replay-singer', zh: '重播真實唱歌（自己唱）', en: 'Replay of real singing, singer' },
   { state: 'recording', zh: '錄音中', en: 'Recording' },
   { state: 'recording-blocked', zh: '無法開始錄音', en: 'Recording blocked' },
   { state: 'takeover', zh: '接手 Mic', en: 'Taking over the Mic' },

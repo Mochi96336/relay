@@ -17,10 +17,12 @@ test('Listen gesture gate stays retryable until browser audio is actually runnin
   assert.doesNotMatch(gestureSection, /micForcedMuted\s*=\s*true/);
   assert.doesNotMatch(gestureSection, /closest\('#start-publisher'\)|closest\('#confirm-takeover'\)/);
 
-  assert.match(source, /function armAudioUnlock\(\)[\s\S]*addEventListener\('pointerdown', activateFromGesture, \{ capture: true \}\)/);
-  assert.match(source, /function disarmAudioUnlock\(\)[\s\S]*removeEventListener\('pointerdown', activateFromGesture, true\)/);
-  assert.doesNotMatch(source, /addEventListener\('pointerdown', activateFromGesture, \{ capture: true, once: true \}\)/,
+  assert.match(source, /function armAudioUnlock\(\)[\s\S]*for \(const type of AUDIO_ACTIVATION_EVENTS\) window\.addEventListener\(type, activateFromGesture, \{ capture: true \}\)/);
+  assert.match(source, /function disarmAudioUnlock\(\)[\s\S]*for \(const type of AUDIO_ACTIVATION_EVENTS\) window\.removeEventListener\(type, activateFromGesture, true\)/);
+  assert.doesNotMatch(source, /activateFromGesture, \{ capture: true, once: true \}\)/,
     'the first rejected resume must not consume the only unlock gesture');
+  assert.match(gestureSection, /if \(!grantsAudioActivation\(event\)\) return;/,
+    'a press is acted on only at the moment it grants activation');
   assert.match(source, /if \(!context \|\| !shouldRequestAudioResume\(context\.state\)\) return;/,
     'suspended and WebKit interrupted contexts share the same best-effort resume path');
 

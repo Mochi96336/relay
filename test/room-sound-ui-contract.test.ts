@@ -80,7 +80,9 @@ test('interrupted Room sound describes recovery instead of the generic enable hi
     roomSoundStableNote,
   } = await import(new URL('../public/room-sound-presentation.js', import.meta.url).href);
   const detail = { state: 'ready', phase: 'interrupted', muted: false, forcedReason: null };
-  assert.equal(roomSoundControlPresentation(detail).iconState, 'audible');
+  assert.equal(roomSoundControlPresentation(detail).iconState, 'muted',
+    'nothing plays until it resumes: the button shows off and starts sound');
+  assert.equal(roomSoundControlPresentation(detail).toggleAriaLabelKey, 'roomSound.turnOnAria');
   assert.equal(roomSoundStableNote(detail), 'roomSound.enableHint');
   assert.equal(roomSoundPresentation(detail).noteKey, 'roomSound.recovering');
   assert.equal(roomSoundActionNote(detail), 'roomSound.recovering');

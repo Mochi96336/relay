@@ -2,6 +2,7 @@ import './live-i18n.js';
 import {
   roomSoundActionNote,
   roomSoundControlPresentation,
+  roomSoundGateKey,
   roomSoundPresentation,
   roomSoundStableNote,
 } from './room-sound-presentation.js';
@@ -16,8 +17,28 @@ const gain = document.querySelector('#listen-gain');
 const gainValue = document.querySelector('#listen-gain-value');
 const stateNote = document.querySelector('#listen-adjust-state');
 const actionNote = document.querySelector('#listen-note');
+const songCard = document.querySelector('#song-observer');
+const hints = [document.querySelector('#room-sound-hint'), document.querySelector('#room-sound-mic-hint')];
 
 let latestState = window.relayListenState ?? null;
+/** What the room is playing, for the song stage's call to start sound. */
+const room = { songState: null, roomMicLive: document.body.dataset.roomMic === 'live', stageKnown: false };
+
+/**
+ * While the browser holds sound back and the room is audible, the song card
+ * (or, with no song, the live Mic line) says it is silent. Pressing the hint
+ * is the press that starts Listen, as a press anywhere would; it only gives
+ * that press a place.
+ */
+function renderGate(detail = latestState) {
+  const key = roomSoundGateKey(detail ?? {}, room);
+  if (songCard) songCard.dataset.soundHeld = key === null ? 'false' : 'true';
+  for (const hint of hints) {
+    if (!hint) continue;
+    hint.hidden = key === null;
+    hint.textContent = localized(key);
+  }
+}
 
 function localized(key) {
   return key ? t(key) : '';
@@ -61,11 +82,13 @@ function renderState(detail = latestState) {
   gainValue.value = `${volumePercent}%`;
   stateNote.textContent = localized(stableKey);
   if (actionNote) actionNote.textContent = localized(transientKey);
+  renderGate(detail);
 }
 
 function render() {
   renderLabels(latestState);
   renderState(latestState);
+  renderGate(latestState);
 }
 
 for (const node of [title, scope, volumeLabel, stateNote, actionNote]) {
@@ -74,6 +97,21 @@ for (const node of [title, scope, volumeLabel, stateNote, actionNote]) {
 
 window.addEventListener('relay-listen-state', (event) => renderState(event.detail));
 window.addEventListener('relay-locale-changed', render);
+window.addEventListener('relay:playback-view', (event) => {
+  const detail = event.detail ?? {};
+  const snapshot = { ...(detail.timeline ?? {}), ...(detail.room ?? {}) };
+  const songState = Number.isFinite(Number(snapshot.state)) ? Number(snapshot.state) : null;
+  if (songState === room.songState && room.stageKnown) return;
+  room.songState = songState;
+  room.stageKnown = true;
+  renderGate();
+});
+window.addEventListener('relay-room-mic-presence', (event) => {
+  const live = event.detail?.active === true;
+  if (live === room.roomMicLive) return;
+  room.roomMicLive = live;
+  renderGate();
+});
 
 render();
 window.dispatchEvent(new Event('relay-request-listen-state'));

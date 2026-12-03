@@ -151,7 +151,7 @@
       'voice.checkAccess': 'Check microphone access on this device, then try again.',
 
       'take.aria': 'Take recording',
-      'take.record': 'Record take',
+      'take.record': 'Record',
       'take.stop': 'Stop',
       'take.finishing': 'Finishing take…',
       'take.last': 'Last take · {duration}',
@@ -393,7 +393,7 @@
       'voice.checkAccess': '請檢查這台裝置的麥克風權限後再試一次。',
 
       'take.aria': '錄音',
-      'take.record': '開始錄音',
+      'take.record': '錄音',
       'take.stop': '停止',
       'take.finishing': '正在完成錄音…',
       'take.last': '上一段錄音 · {duration}',

@@ -72,7 +72,7 @@ test('late autoplay probe cannot overwrite a newer preparation', async t => {
   assert.equal(queued.length, 1);
   await f.prepare('h2');
   for (const callback of queued) callback();
-  assert.equal(f.elements.get('#youtube-note')?.textContent, 'song.preparingHandoff');
+  assert.equal(f.elements.get('#youtube-note')?.textContent, '', 'preparation is progress, not a problem: the note stays silent');
 });
 
 test('prewarm duplicates retain audibility, remain bounded and are consumed by formal preparation', async t => {

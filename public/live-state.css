@@ -54,7 +54,9 @@ body[data-room-mic="live"][data-self-mic="off"] .voice-copy span {
 body[data-self-mic="live"] .performance-stage {
   padding-top: var(--space-section);
 }
-body[data-self-mic="live"] #youtube-note {
+/* The note under the player speaks only about a problem, even during the live
+   Mic; silent, it takes no room. */
+#youtube-note:empty {
   display: none;
 }
 body[data-self-mic="live"] .voice-copy strong {

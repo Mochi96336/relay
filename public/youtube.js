@@ -29,12 +29,12 @@ const STATE_NAMES = new Map([
 ]);
 
 const ERROR_NAMES = new Map([
-  [2, 'invalid video ID'],
-  [5, 'HTML5 playback error'],
-  [100, 'video unavailable'],
-  [101, 'embedding disabled by owner'],
-  [150, 'embedding disabled by owner'],
-  [153, 'missing Referer / client identity'],
+  [2, 'song.error.invalidId'],
+  [5, 'song.error.playback'],
+  [100, 'song.error.unavailable'],
+  [101, 'song.error.embedding'],
+  [150, 'song.error.embedding'],
+  [153, 'song.error.referer'],
 ]);
 
 // Confirmation-time media work is speculative. It must eventually retire even
@@ -64,6 +64,12 @@ let latestPlaybackRoom = null;
 let speculativePrewarm = null;
 let outgoingHandoffId = null;
 let autoplayRecoveryRequired = false;
+// The note under the player speaks only when playback needs this person: the
+// browser held the sound, the player failed, or the link is not a video.
+// Progress and routine facts stay silent, so the note does not reflow the
+// page while a song plays. A problem lasts until the player is seen playing
+// or another song is loaded.
+let playerProblem = null;
 let localPlaybackTarget = null;
 
 function applyLocalPlayback(desired, { mode = 'reuse', seek = false, isCurrent = () => true } = {}) {
@@ -86,7 +92,7 @@ const playbackHandoff = new PlaybackHandoff({
     if (videoId !== null) loadedVideoId = videoId;
     previousSnapshot = null;
   },
-  onNote: (key) => { noteNode.textContent = t(key); },
+  onNote: () => quietNote(),
   onReady: (handoffId) => window.dispatchEvent(new CustomEvent('relay:song-handoff-ready', {
     detail: { handoffId },
   })),
@@ -267,7 +273,7 @@ function requestRoomSongCommand(detail) {
     commandId: null,
     requestedAt: performance.now(),
   };
-  noteNode.textContent = t('song.requestingAction', { action: detail.action });
+  quietNote();
   window.dispatchEvent(new CustomEvent('relay:room-song-command-intent', { detail }));
   return true;
 }
@@ -461,19 +467,11 @@ function renderSnapshot(snapshot) {
 
   timelineNode.textContent = `${formatTime(snapshot.currentTime)} / ${formatTime(snapshot.duration)} · ${snapshot.playbackRate || 1}× · ${buffered}`;
 
-  // A post-handoff WebKit recovery CTA is product state, not a transient note.
-  // Normal telemetry may update the timeline readout but cannot erase the CTA;
-  // only observed PLAYING (or a stronger explicit lifecycle transition) clears it.
-  if (!autoplayRecoveryRequired) {
-    if (Math.abs(snapshot.timelineDeltaSeconds) > 0.4) {
-      const sign = snapshot.timelineDeltaSeconds > 0 ? '+' : '';
-      noteNode.textContent = t('song.timelineJump', { delta: `${sign}${snapshot.timelineDeltaSeconds.toFixed(2)}` });
-    } else if (snapshot.state === 3) {
-      noteNode.textContent = t('song.bufferingIndependent');
-    } else if (!playbackHandoff.pending && !localCommandPending && !activeServerMutation()) {
-      noteNode.textContent = t('song.timelineAuthorized');
-    }
-  }
+  // Telemetry repaints the note through quietNote(), which keeps a post-handoff
+  // recovery CTA or a player problem; only observed PLAYING (or a stronger
+  // explicit lifecycle transition) clears them.
+  if (snapshot.state === 1) playerProblem = null;
+  quietNote();
 
   const mutationContext = activeServerMutation();
 
@@ -568,6 +566,17 @@ function clearOutgoingReleaseTimer() {
   outgoingReleaseTimer = null;
 }
 
+function showPlayerProblem(render) {
+  playerProblem = render;
+  noteNode.textContent = render();
+}
+
+function quietNote() {
+  noteNode.textContent = autoplayRecoveryRequired
+    ? t('song.handoffAutoplayRecovery')
+    : playerProblem?.() ?? '';
+}
+
 function clearAutoplayRecovery() {
   if (autoplayRecoveryTimer !== null) clearTimeout(autoplayRecoveryTimer);
   autoplayRecoveryTimer = null;
@@ -601,7 +610,7 @@ function armOutgoingReleaseFallback(handoffId) {
       expiresAt: performance.now() + 1_200,
     };
     try { player.pauseVideo(); } catch {}
-    noteNode.textContent = t('song.movedWithMic');
+    quietNote();
   }, OUTGOING_RELEASE_FALLBACK_MS);
 }
 
@@ -754,7 +763,7 @@ function applyAuthoritativeRestore() {
     seek: true, isCurrent: () => serverMutation === mutation,
   });
 
-  noteNode.textContent = 'Restoring this playback after reload…';
+  quietNote();
   setTimeout(sampleNow, 100);
   setTimeout(sampleNow, 260);
   return true;
@@ -822,9 +831,10 @@ function handlePlaybackRateChange(event) {
 
 function handleError(event) {
   clearAutoplayRecovery();
-  const label = ERROR_NAMES.get(event.data) ?? `YouTube error ${event.data}`;
-  setPlayerState(-1, label);
-  noteNode.textContent = `Player error ${event.data}: ${label}.`;
+  const key = ERROR_NAMES.get(event.data);
+  const label = () => key ? t(key) : t('song.error.other', { code: event.data });
+  setPlayerState(-1, label());
+  showPlayerProblem(() => t('song.playerError', { code: event.data, label: label() }));
   if (speculativePrewarm && !playbackHandoff.pending) {
     const prewarm = speculativePrewarm;
     clearSpeculativePrewarmTimer();
@@ -858,9 +868,7 @@ function rollbackCommittedHandoff(reason) {
 function handleAutoplayBlocked() {
   if (speculativePrewarm && !playbackHandoff.pending) return;
 
-  noteNode.textContent = playbackHandoff.pending?.phase === 'committing'
-    ? 'Browser blocked the playback handoff. Tap Play once in the visible YouTube player; Relay will retry without dropping the old playback first.'
-    : 'Browser blocked scripted playback. Tap Play directly inside the visible YouTube player.';
+  showPlayerProblem(() => t('song.autoplayBlocked'));
 
   if (playbackHandoff.pending?.phase === 'committing') {
     rollbackCommittedHandoff('autoplay-blocked');
@@ -983,7 +991,7 @@ async function applyRoomSongCommand(message) {
     // Never let the older async continuation mutate playback afterward.
     if (serverMutation?.source !== 'room-command' || serverMutation.commandId !== commandId) return;
     if (!playerReady || !player) {
-      noteNode.textContent = `Preparing room ${action}…`;
+      quietNote();
       return;
     }
 
@@ -998,7 +1006,7 @@ async function applyRoomSongCommand(message) {
       seek: desired.mustApplyPosition === true,
       isCurrent: () => serverMutation === mutation,
     });
-    noteNode.textContent = `Applying latest room ${action}…`;
+    quietNote();
     setTimeout(() => {
       if (serverMutation?.commandId === commandId) sampleNow();
     }, 80);
@@ -1054,7 +1062,7 @@ async function restoreAuthoritativeRoom(room) {
     await ensurePlayer(videoId, () => serverMutation === mutation, { cue: desired.state === 5 });
     if (serverMutation !== mutation) return;
     if (!playerReady || !player) {
-      noteNode.textContent = 'Restoring this playback after reload…';
+      quietNote();
       return;
     }
     applyAuthoritativeRestore();
@@ -1137,7 +1145,7 @@ function releaseRoomSong(message) {
   try {
     player.pauseVideo();
   } catch {}
-  noteNode.textContent = t('song.movedWithMic');
+  quietNote();
 }
 
 /**
@@ -1177,10 +1185,12 @@ function loadVideo() {
   const videoId = parseVideoId(input.value);
   if (!videoId) {
     stateNode.textContent = t('song.invalidVideo');
-    noteNode.textContent = t('song.invalidVideoHelp');
+    showPlayerProblem(() => t('song.invalidVideoHelp'));
     return;
   }
 
+  playerProblem = null;
+  quietNote();
   requestRoomSongCommand({ action: 'load', videoId, positionSeconds: 0 });
 }
 
@@ -1305,7 +1315,7 @@ window.addEventListener('relay:playback-view', (event) => {
     // active outgoing handoff lets the same-socket direct release do the pause.
     if (outgoingHandoffId) {
       armOutgoingReleaseFallback(outgoingHandoffId);
-      noteNode.textContent = t('song.switchingHere');
+      quietNote();
       return;
     }
 
@@ -1342,7 +1352,7 @@ window.addEventListener('relay:room-song-command-sent', (event) => {
 });
 window.addEventListener('relay:room-song-command-accepted', (event) => {
   if (localCommandPending?.commandId === event.detail?.commandId) {
-    noteNode.textContent = `Latest room ${localCommandPending.action} accepted. Applying on this playback device…`;
+    quietNote();
   }
 });
 window.addEventListener('relay:room-song-command-apply', (event) => {
@@ -1356,7 +1366,7 @@ window.addEventListener('relay:room-song-command-rejected', (event) => {
   if (trackedCommandId && detail.commandId && trackedCommandId !== detail.commandId) return;
   localCommandPending = null;
   if (serverMutation?.source === 'room-command') serverMutation = null;
-  noteNode.textContent = `Room song command rejected: ${detail.reason ?? 'not allowed'}.`;
+  quietNote();
   restoreRoomAfterCommandTerminal(detail.room, trackedCommandId);
 });
 window.addEventListener('relay:room-song-command-complete', (event) => {
@@ -1365,7 +1375,7 @@ window.addEventListener('relay:room-song-command-complete', (event) => {
   if (!trackedCommandId || !commandId || trackedCommandId !== commandId) return;
   if (serverMutation?.commandId === commandId) serverMutation = null;
   if (localCommandPending?.commandId === commandId) localCommandPending = null;
-  noteNode.textContent = 'Latest room song intent applied.';
+  quietNote();
 });
 window.addEventListener('relay:room-song-command-failed-ack', (event) => {
   const detail = event.detail ?? {};
@@ -1377,7 +1387,7 @@ window.addEventListener('relay:room-song-command-failed-ack', (event) => {
     : null;
   localCommandPending = null;
   if (serverMutation?.source === 'room-command') serverMutation = null;
-  noteNode.textContent = 'Playback could not apply the latest room intent. Restoring the authoritative room song.';
+  quietNote();
   restoreRoomAfterCommandTerminal(detail.room, trackedCommandId, appliedCommandId);
 });
 window.addEventListener('relay:room-song-command-status', (event) => {
@@ -1395,7 +1405,7 @@ window.addEventListener('relay:room-song-command-status', (event) => {
   // or another terminal cleanup for the latest command this page still tracks.
   localCommandPending = null;
   if (serverMutation?.source === 'room-command') serverMutation = null;
-  noteNode.textContent = 'Latest room song intent ended without playback confirmation. Restoring the authoritative room song.';
+  quietNote();
   restoreRoomAfterCommandTerminal(detail.room, trackedCommandId, appliedCommandId);
 });
 
@@ -1431,17 +1441,10 @@ function rerenderLocale() {
       ? t('song.buffered', { percent: Math.round(previousSnapshot.bufferedFraction * 100) })
       : t('song.bufferUnknown');
     timelineNode.textContent = `${formatTime(previousSnapshot.currentTime)} / ${formatTime(previousSnapshot.duration)} · ${previousSnapshot.playbackRate || 1}× · ${buffered}`;
-    if (autoplayRecoveryRequired) {
-      noteNode.textContent = t('song.handoffAutoplayRecovery');
-    } else {
-      noteNode.textContent = previousSnapshot.state === 3
-        ? t('song.bufferingIndependent')
-        : t('song.timelineAuthorized');
-    }
   } else {
     timelineNode.textContent = '--:-- / --:--';
-    noteNode.textContent = autoplayRecoveryRequired ? t('song.handoffAutoplayRecovery') : t('song.initialHelp');
   }
+  quietNote();
 }
 
 window.addEventListener('relay-locale-changed', rerenderLocale);

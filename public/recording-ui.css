@@ -15,7 +15,7 @@
   grid-template-rows: minmax(44px, auto);
   justify-content: stretch;
   align-items: center;
-  column-gap: 14px;
+  column-gap: var(--space-related);
 }
 
 .take-strip .take-actions {

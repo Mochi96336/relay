@@ -11,7 +11,7 @@ const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf
 
 test('P0 layout repair is render-blocking and owns one shared Live inline track', () => {
   assert.match(stateCss, /@import url\('\/live-p0-layout\.css'\);/);
-  assert.match(layoutCss, /--live-inline:\s*20px/);
+  assert.match(layoutCss, /--live-inline:\s*var\(--space-gutter\)/);
   assert.match(layoutCss, /grid-template-columns:\s*\[live-left\]\s*minmax\(0, 1fr\)\s*\[live-right\]/);
   assert.match(layoutCss, /grid-auto-rows:\s*max-content/);
   assert.match(layoutCss, /align-content:\s*start/);

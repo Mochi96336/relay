@@ -16,10 +16,19 @@
         ],
         "line-height": [
           "/^var\\(--leading-(tight|text)\\)$/"
+        ],
+        "/^(row-|column-)?gap$/": [
+          "/^(0|auto|-?[1-3]px|var\\(--space-[a-z]+\\)|var\\(--live-inline\\)|calc\\(-1 \\* var\\(--space-[a-z]+\\)\\)|max\\(var\\(--space-[a-z]+\\), env\\(safe-area-inset-[a-z]+\\)\\)|clamp\\(var\\(--space-[a-z]+\\), \\d+vh, var\\(--space-[a-z]+\\)\\)|calc\\(50% - 50vw\\)|calc\\(44px \\+ var\\(--space-[a-z]+\\)\\))( (0|auto|-?[1-3]px|var\\(--space-[a-z]+\\)|var\\(--live-inline\\)|calc\\(-1 \\* var\\(--space-[a-z]+\\)\\)|max\\(var\\(--space-[a-z]+\\), env\\(safe-area-inset-[a-z]+\\)\\)|clamp\\(var\\(--space-[a-z]+\\), \\d+vh, var\\(--space-[a-z]+\\)\\)|calc\\(50% - 50vw\\)|calc\\(44px \\+ var\\(--space-[a-z]+\\)\\))){0,3}$/"
+        ],
+        "/^padding/": [
+          "/^(0|auto|-?[1-3]px|var\\(--space-[a-z]+\\)|var\\(--live-inline\\)|calc\\(-1 \\* var\\(--space-[a-z]+\\)\\)|max\\(var\\(--space-[a-z]+\\), env\\(safe-area-inset-[a-z]+\\)\\)|clamp\\(var\\(--space-[a-z]+\\), \\d+vh, var\\(--space-[a-z]+\\)\\)|calc\\(50% - 50vw\\)|calc\\(44px \\+ var\\(--space-[a-z]+\\)\\))( (0|auto|-?[1-3]px|var\\(--space-[a-z]+\\)|var\\(--live-inline\\)|calc\\(-1 \\* var\\(--space-[a-z]+\\)\\)|max\\(var\\(--space-[a-z]+\\), env\\(safe-area-inset-[a-z]+\\)\\)|clamp\\(var\\(--space-[a-z]+\\), \\d+vh, var\\(--space-[a-z]+\\)\\)|calc\\(50% - 50vw\\)|calc\\(44px \\+ var\\(--space-[a-z]+\\)\\))){0,3}$/"
+        ],
+        "/^margin/": [
+          "/^(0|auto|-?[1-3]px|var\\(--space-[a-z]+\\)|var\\(--live-inline\\)|calc\\(-1 \\* var\\(--space-[a-z]+\\)\\)|max\\(var\\(--space-[a-z]+\\), env\\(safe-area-inset-[a-z]+\\)\\)|clamp\\(var\\(--space-[a-z]+\\), \\d+vh, var\\(--space-[a-z]+\\)\\)|calc\\(50% - 50vw\\)|calc\\(44px \\+ var\\(--space-[a-z]+\\)\\))( (0|auto|-?[1-3]px|var\\(--space-[a-z]+\\)|var\\(--live-inline\\)|calc\\(-1 \\* var\\(--space-[a-z]+\\)\\)|max\\(var\\(--space-[a-z]+\\), env\\(safe-area-inset-[a-z]+\\)\\)|clamp\\(var\\(--space-[a-z]+\\), \\d+vh, var\\(--space-[a-z]+\\)\\)|calc\\(50% - 50vw\\)|calc\\(44px \\+ var\\(--space-[a-z]+\\)\\))){0,3}$/"
         ]
       },
       {
-        "message": "Use the tokens in style.css: --radius-* (or 0) for corners, --font-* for size, --weight-* for weight, --leading-* for line height"
+        "message": "Use the tokens in style.css: --radius-* (or 0) for corners, --font-* for size, --weight-* for weight, --leading-* for line height, --space-* for gap, padding and margin (1-3 px optical nudges allowed)"
       }
     ]
   }

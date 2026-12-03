@@ -93,6 +93,49 @@ function frameSize(width, columns = 1) {
   return { width: w, height: WIDTHS[width], scale: Math.min(1, available / w) };
 }
 
+// The gallery loads its frames one after another. Each frame fetches about a
+// hundred uncached files; a dozen frames at once through the tunnel dropped
+// some of them, leaving frames half styled with their state never applied.
+const FRAME_READY_LIMIT_MS = 10_000;
+const frameQueue = [];
+let frameLoading = null;
+
+function queueFrame(frame, src) {
+  frameQueue.push({ frame, src });
+  pumpFrames();
+}
+
+function forgetFrame(frame) {
+  const queued = frameQueue.findIndex((entry) => entry.frame === frame);
+  if (queued >= 0) frameQueue.splice(queued, 1);
+  if (frameLoading === frame) {
+    frameLoading = null;
+    queueMicrotask(pumpFrames);
+  }
+}
+
+function pumpFrames() {
+  if (frameLoading) return;
+  const next = frameQueue.shift();
+  if (!next) return;
+  if (!next.frame.isConnected) { pumpFrames(); return; }
+  const { frame: loading, src } = next;
+  frameLoading = loading;
+  const started = performance.now();
+  const ready = () => { try { return Boolean(loading.contentWindow?.__relayVisualReady); } catch { return false; } };
+  const settle = () => {
+    if (frameLoading !== loading) return;
+    if (ready() || !loading.isConnected || performance.now() - started > FRAME_READY_LIMIT_MS) {
+      frameLoading = null;
+      pumpFrames();
+      return;
+    }
+    setTimeout(settle, 100);
+  };
+  loading.src = src;
+  setTimeout(settle, 100);
+}
+
 function mountFrame(container, state, width, variant = '', columns = 1) {
   const size = frameSize(width, columns);
   container.dataset.width = columns > 1 && width === 'fit' ? '390' : width;
@@ -101,13 +144,14 @@ function mountFrame(container, state, width, variant = '', columns = 1) {
   let frame = container.querySelector('iframe');
   const src = frameSrc(state, variant);
   if (!frame || frame.dataset.src !== src) {
+    if (frame) forgetFrame(frame);
     frame?.remove();
     frame = document.createElement('iframe');
     frame.dataset.src = src;
-    frame.src = src;
     frame.title = data.states.find((entry) => entry.state === state)?.label ?? state;
-    if (settings.view === 'all') frame.loading = 'lazy';
     container.append(frame);
+    if (settings.view === 'all') queueFrame(frame, src);
+    else frame.src = src;
   }
   frame.style.width = `${size.width}px`;
   frame.style.height = `${size.height}px`;

@@ -88,8 +88,8 @@
   background: none;
   color: var(--text);
   font: inherit;
-  font-size: 12px;
-  font-weight: 650;
+  font-size: var(--font-support);
+  font-weight: var(--weight-strong);
   text-align: left;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -178,7 +178,7 @@
 }
 /* A listener changing the song edits below the card, not against it. */
 .song-observer:not([hidden]) ~ .youtube-form {
-  margin-top: 12px;
+  margin-top: var(--space-related);
 }
 /* The normal holder state is player + direct Change song action. Keep the URL
    editor structurally absent until that action explicitly enters editing; this

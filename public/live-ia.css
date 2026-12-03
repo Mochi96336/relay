@@ -850,9 +850,10 @@ html :is(body[data-self-mic="live"], body[data-choir-guest="joined"]) .performan
 
 /* With the Mic gain rail on screen the two sound rails are one group: the
    second rule moves from over Room sound to under the Record row. Listeners
-   have no Mic rail and keep the rule over Room sound. */
+   have no Mic rail and keep the rule over Room sound. The rule is drawn
+   inside the Record row, so taking the Mic never changes the row's height. */
 html :is(body[data-self-mic="live"], body[data-choir-guest="joined"]) .performance-stage > .take-strip {
-  border-bottom: 1px solid #202227;
+  box-shadow: inset 0 -1px 0 #202227;
 }
 html :is(body[data-self-mic="live"], body[data-choir-guest="joined"]) .performance-stage > .mic-live-control {
   border-top: 0;

@@ -60,6 +60,45 @@
 
 /* Observer phones do not host the YouTube transport. They get one compact room
    song snapshot instead of a fake player or duplicate transport controls. */
+/* The browser holds this device's sound back while the room plays. The thing
+   that is silent says so, as a muted video does: a speaker over the artwork and
+   a line under the time. Nothing is added around the card, so nothing moves;
+   a press anywhere starts sound, the card is just where people look. */
+.song-observer-sound-badge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 92px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: rgba(0, 0, 0, .42);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .25s ease;
+}
+.song-observer[data-sound-held="true"] { cursor: pointer; }
+.song-observer[data-sound-held="true"] .song-observer-sound-badge { opacity: 1; }
+.room-sound-hint {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.room-sound-hint[hidden] { display: none; }
+/* With no song card on screen the live Mic is what is silent: the hint sits
+   under who is singing instead. */
+.live-shell:has(#song-observer:not([hidden])) #room-sound-mic-hint { display: none; }
+
 .song-observer {
   position: relative;
   width: 100%;

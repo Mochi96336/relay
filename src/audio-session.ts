@@ -27,6 +27,7 @@ import { declickSourceGap } from './pcm-source-edge-taper.js';
 import { LoudnessMeter } from '../shared/loudness-meter.js';
 import { MixOutputLoudness, type MixOutputLoudnessOptions } from './mix-output-loudness.js';
 import { VoiceReverb } from './voice-reverb.js';
+import { DuetBalanceGain } from './duet-balance.js';
 
 /**
  * Owns the live mix: both PCM timelines, the session clock, the alignment the
@@ -235,6 +236,12 @@ export type AudioSessionOptions = {
    * omitted or null, the mix is emitted as summed. Adds 3 ms of output delay.
    */
   mixOutputLoudness?: MixOutputLoudnessOptions | null;
+  /**
+   * Take part of a duet's imbalance away in the mix by turning the louder
+   * voice down (`duet-balance.ts`); the live room passes
+   * `RELAY_DUET_AUTO_BALANCE`. Stems and a singer alone are untouched.
+   */
+  duetAutoBalance?: boolean;
 };
 
 export class AudioSession {
@@ -263,6 +270,8 @@ export class AudioSession {
    * every B line in `mixFrame` is then skipped and the N=1 mix is unchanged.
    */
   private secondary: SecondaryVoice | null = null;
+  /** Null unless `duetAutoBalance`: each voice's gain in the duet's sum. */
+  private readonly duetBalance: DuetBalanceGain | null;
   private readonly micTrackOptions: ConstructorParameters<typeof MicTrack>[0];
   private readonly micWalkLimitMs: number;
   private readonly mic: PcmTimeline;
@@ -341,6 +350,7 @@ export class AudioSession {
       voiceCompressor: options.voiceCompressor ?? false,
     };
     this.micTrack = new MicTrack(this.micTrackOptions);
+    this.duetBalance = options.duetAutoBalance ? new DuetBalanceGain(this.sampleRate) : null;
     // Keep the existing single-Mic methods literally unchanged: their fields
     // point to exactly the same component instances owned by micTrack.
     this.mic = this.micTrack.timeline;
@@ -632,6 +642,24 @@ export class AudioSession {
     }
     if (secondary.pendingLagMs === null) track.readHead.walkCalibrationTo(lagMs, this.running);
     if (!secondary.detaching) secondary.audible = true;
+  }
+
+  /** Whether the duet's balance is corrected in the mix (`duetAutoBalance`). */
+  get duetAutoBalance() {
+    return this.duetBalance !== null;
+  }
+
+  /**
+   * The duet correction to ease toward, dB: positive turns A down, negative
+   * turns B down (`duetBalanceCorrectionDb`). Ignored without `duetAutoBalance`.
+   */
+  setDuetBalanceCorrectionDb(correctionDb: number) {
+    this.duetBalance?.setCorrectionDb(correctionDb);
+  }
+
+  /** The duet correction now applied; null without `duetAutoBalance`. */
+  get duetBalanceStatus() {
+    return this.duetBalance?.status() ?? null;
   }
 
   setSecondaryMicGainDb(value: number) {
@@ -1341,7 +1369,11 @@ export class AudioSession {
         evidenceMissing: micEvidenceMissing,
         audibleMissing: micAudibleMissing,
       });
-      const voice = duet ? this.withSecondaryVoice(duet, i, processedVoice.voice) : processedVoice.voice;
+      // Eases back to unity whenever B is not in the mix: A alone is untouched.
+      const balance = this.duetBalance?.next(duet !== null && duet.secondary.audible) ?? null;
+      const voice = duet
+        ? this.withSecondaryVoice(duet, i, processedVoice.voice, balance)
+        : balance ? processedVoice.voice * balance.primary : processedVoice.voice;
       if (processedVoice.limited) this.limitedSamples += 1;
       if (processedVoice.heavilyLimited) this.heavyLimitedSamples += 1;
       // Release only once the departing source has run out: silent at the
@@ -1482,8 +1514,14 @@ export class AudioSession {
    * back up over SECONDARY_SUM_RELEASE_MS. The output never exceeds the
    * ceiling, and a singer alone is untouched. B fades in and out over
    * SECONDARY_BLEND_MS, so joining is not a click.
+   *
+   * `balance` turns the louder voice down in the sum (`duet-balance.ts`). The
+   * balance counters take the voices before it, so the correction is judged
+   * on what the singers sent, not on its own effect.
    */
-  private withSecondaryVoice(duet: SecondaryFrame, i: number, primaryVoice: number) {
+  private withSecondaryVoice(
+    duet: SecondaryFrame, i: number, primaryVoice: number, balance: DuetBalanceGain | null,
+  ) {
     const { secondary, plan, read } = duet;
     const sourceSample = read.slew ? read.slew.firstPosition + i * read.slew.rate : plan.micReadStart + i;
     const evidenceMissing = read.slew
@@ -1499,8 +1537,11 @@ export class AudioSession {
       evidenceMissing,
       audibleMissing: sourceSample < 0 || evidenceMissing,
     });
-    if (secondary.audible && !evidenceMissing) {
-      if (processed.heavilyLimited) secondary.heavyLimitedSamples += 1;
+    if (secondary.audible) {
+      if (!evidenceMissing && processed.heavilyLimited) secondary.heavyLimitedSamples += 1;
+      // The balance takes what the sum takes, missing B included: B's PCM
+      // that stopped arriving is silence in the room, so A singing on reads
+      // as A alone and a duet correction is let go, not held for good.
       secondary.primaryEnergy += primaryVoice * primaryVoice;
       secondary.secondaryEnergy += processed.voice * processed.voice;
       secondary.balanceSamples += 1;
@@ -1509,10 +1550,11 @@ export class AudioSession {
     secondary.blend = secondary.blend < target
       ? Math.min(target, secondary.blend + duet.blendStep)
       : Math.max(target, secondary.blend - duet.blendStep);
-    if (secondary.blend === 0 && secondary.sumGain === 1) return primaryVoice;
+    const primaryGain = balance?.primary ?? 1;
+    if (secondary.blend === 0 && secondary.sumGain === 1) return primaryVoice * primaryGain;
     const ceiling = this.micLimiter.ceiling;
-    const a = Math.max(-ceiling, Math.min(ceiling, primaryVoice));
-    const b = Math.max(-ceiling, Math.min(ceiling, processed.voice));
+    const a = Math.max(-ceiling, Math.min(ceiling, primaryVoice)) * primaryGain;
+    const b = Math.max(-ceiling, Math.min(ceiling, processed.voice)) * (balance?.secondary ?? 1);
     const sum = a + b * secondary.blend;
     const allowed = Math.abs(sum) > ceiling ? ceiling / Math.abs(sum) : 1;
     secondary.sumGain = allowed < secondary.sumGain

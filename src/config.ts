@@ -118,6 +118,8 @@ export function loadRelayConfig(env: Env = process.env) {
     micRetentionMs: envNumber(env, 'RELAY_MIC_RETENTION_MS', 3_000, { min: 1 }),
     // High-pass corner on every Mic (mic-low-cut.ts); 0 turns it off.
     micLowCutHz: envNumber(env, 'RELAY_MIC_LOW_CUT_HZ', MIC_LOW_CUT_HZ, { min: 0, max: 1_000 }),
+    // Turn the louder duet voice down a little in the mix (duet-balance.ts).
+    duetAutoBalance: envBoolean(env, 'RELAY_DUET_AUTO_BALANCE', false),
     calibrationTimeoutMs: envNumber(env, 'RELAY_CALIBRATION_TIMEOUT_MS', 20_000, { min: 1 }),
     heartbeatMs: envNumber(env, 'RELAY_HEARTBEAT_MS', 8_000, { min: 100 }),
     participantGraceMs: envNumber(env, 'RELAY_PARTICIPANT_GRACE_MS', 5_000, { min: 1 }),

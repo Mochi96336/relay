@@ -76,6 +76,19 @@ describe('second Mic diagnostics', () => {
     assert.equal(rows.duetInput.tone, 'warn');
   });
 
+  it('shows what auto balance takes away, only when the room runs it', () => {
+    const balance = { verdict: null, differenceDb: 12, correctionDb: 5, windows: 10, windowsNeeded: 10 };
+    const withBalance = (applied: unknown) => byKey(describeDuetMic(duetFacts((f) => {
+      f.statusz.audio.duetBalance = { ...balance, applied };
+    }), zh)!.rows);
+    const off = withBalance(null);
+    assert.equal(off.duetBalance.value, '小 12 dB');
+    assert.equal(off.duetAutoBalance, undefined);
+    assert.equal(withBalance({ targetDb: 5, primaryCutDb: 4.6, secondaryCutDb: 0 }).duetAutoBalance.value, '主 Mic 降 5 dB');
+    assert.equal(withBalance({ targetDb: -3, primaryCutDb: 0, secondaryCutDb: 3 }).duetAutoBalance.value, '副 Mic 降 3 dB');
+    assert.equal(withBalance({ targetDb: 0, primaryCutDb: 0, secondaryCutDb: 0 }).duetAutoBalance.value, '不調整');
+  });
+
   it('does not call a joined B normal before it is mixed', () => {
     const joined = byKey(describeDuetMic(duetFacts((f) => {
       f.product.room.duet.state = 'joined';

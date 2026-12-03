@@ -359,18 +359,18 @@ if (micStarting) {
 window.relayRecordingState = recordingStateFor(roomState);
 window.relayListenState = roomSoundStateFor(roomState === 'singer' ? 'singer' : state);
 
-// Lyrics come through the production lookup; only the lyrics state has any.
+// Lyrics come through the production lookup, and only in the lyrics states.
+// Every other state leaves fetch and song-lyrics.js alone, so a browser test
+// can answer the lookup itself and load the module when it is ready.
 // The lines are placeholders, not a real song's words.
 const realFetch = window.fetch.bind(window);
-window.fetch = (input, init) => {
+if (lyricsOpen) window.fetch = (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input), location.href);
   if (url.pathname === '/api/song-lyrics') {
-    const lyrics = lyricsOpen
-      ? {
-          text: Array.from({ length: 36 }, (_, i) => (i % 6 === 5 ? '' : `（第 ${i + 1} 行歌詞：示意文字）`)).join('\n'),
-          source: 'Fixture',
-        }
-      : null;
+    const lyrics = {
+      text: Array.from({ length: 36 }, (_, i) => (i % 6 === 5 ? '' : `（第 ${i + 1} 行歌詞：示意文字）`)).join('\n'),
+      source: 'Fixture',
+    };
     return Promise.resolve(new Response(JSON.stringify({ videoId: url.searchParams.get('videoId'), lyrics }), {
       headers: { 'content-type': 'application/json' },
     }));
@@ -383,7 +383,7 @@ await import('/mic-actions.js');
 await import('/room-sound-ui.js');
 await import('/recording-ui.js');
 await import('/song-surface.js');
-await import('/song-lyrics.js');
+if (lyricsOpen) await import('/song-lyrics.js');
 await import('/live-status.js');
 // A listener can take the second Mic whenever someone else's Mic is live
 // (choir-ui.js canJoin), so the replay listener gets the offer too.

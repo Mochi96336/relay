@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { mock } from 'node:test';
 
 type Listener = (event: { type: string; detail?: any; currentTarget?: any }) => void;
 
@@ -260,4 +260,43 @@ test('the band is drawn at its own size: a wider band shows more of the past, at
   const narrow = spacing(bands[350].xs);
   const wide = spacing(bands[480].xs);
   assert.ok(Math.abs(wide - narrow) <= 1.5, `one note, one spacing in pixels (${narrow} vs ${wide})`);
+});
+
+test('putting the Mic down takes a phone\'s band of time on any screen, and none once the band is quiet', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  try {
+    for (const width of [350, 2560]) {
+      const fakeWindow = new FakeWindow();
+      const { meter } = fakeMeter({ width, height: 68 });
+      fakeWindow.relayProductAuthority = authority('live', 'owner-a');
+      const page = await loadPresence(fakeWindow, meter);
+      try {
+        sing(fakeWindow, 'owner-a', 1);
+        fakeWindow.emit('relay-product-authority', authority('free', null));
+        assert.equal(meter.dataset.phase, 'draining');
+        mock.timers.tick(19 * 80);
+        assert.equal(meter.dataset.phase, 'draining', `${width} px: the last phrase is still flowing out`);
+        mock.timers.tick(80);
+        assert.equal(meter.dataset.phase, 'free', `${width} px: free after 20 slots (1.6 s), not one per 9 px`);
+      } finally {
+        page.restore();
+      }
+    }
+    // A fresh page: node's mocked setInterval keeps firing an interval that
+    // cleared itself in its own callback, so the drains above are not reused.
+    const fakeWindow = new FakeWindow();
+    const { meter } = fakeMeter({ width: 2560, height: 68 });
+    fakeWindow.relayProductAuthority = authority('live', 'owner-a');
+    const page = await loadPresence(fakeWindow, meter);
+    try {
+      fakeWindow.emit('relay-product-authority', authority('free', null));
+      assert.equal(meter.dataset.phase, 'draining');
+      mock.timers.tick(80);
+      assert.equal(meter.dataset.phase, 'free', 'a quiet band frees the Mic at once');
+    } finally {
+      page.restore();
+    }
+  } finally {
+    mock.timers.reset();
+  }
 });

@@ -232,19 +232,26 @@ body #start-publisher:not([data-presence-label]):active:not(:disabled)::after {
 .performance-stage:has(.voice-input-meter:is([data-phase="starting"], [data-phase="draining"])) #start-publisher:not([data-presence-label]) {
   display: none !important;
 }
-/* When the Mic comes free, "Take Mic" opens out of the centre of the line. */
-@keyframes mic-line-open {
-  from {
-    gap: 0;
-    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the label grows out of nothing; not a type size */
-    font-size: 0;
-  }
-}
+/* When the Mic comes free, "Take Mic" opens out of the centre of the line:
+   the line's halves start joined under the label (mic-presence.js measures
+   how far each reaches) and part while the label fades in. Transform and
+   colour only: the label never changes size, so its letters do not shimmer
+   the way growing them from font-size 0 did. */
+@keyframes mic-line-open { from { color: transparent; } }
+@keyframes mic-line-part { from { transform: scaleX(var(--mic-line-reach, 1)); } }
 body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled) {
   animation: mic-line-open 280ms cubic-bezier(.2, .7, .2, 1) both;
 }
+body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)::before,
+body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)::after {
+  animation: mic-line-part 280ms cubic-bezier(.2, .7, .2, 1) both;
+}
+body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)::before { transform-origin: left center; }
+body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)::after { transform-origin: right center; }
 @media (prefers-reduced-motion: reduce) {
-  body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled) { animation: none; }
+  body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled),
+  body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)::before,
+  body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)::after { animation: none; }
 }
 
 /* Someone else's Mic starting reads as the same room sentence it becomes

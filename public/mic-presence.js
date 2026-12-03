@@ -61,6 +61,7 @@ if (meter && wave) {
   let maxAmplitude = height * AMPLITUDE_SHARE;
   let slotCount = 20;
   const SLOT_MS = 80;
+  const DRAIN_SLOTS = 20; // putting the Mic down takes at most 1.6 s
   const POINTS_PER_SLOT = 8;
   const EASE_MS = 70;
   // Floor: falls half way to a quieter level every sample, rises 1%.
@@ -274,15 +275,26 @@ if (meter && wave) {
     frame = animationFrame(draw);
   }
 
-  /** Put down: silence enters at the centre one slot at a time until the band is empty. */
+  /**
+   * Put down: silence enters at the centre one slot at a time, for at most a
+   * phone's band (DRAIN_SLOTS). A wider band holds more of the past than that
+   * can flow out, so what is on screen fades as it flows; a band already quiet
+   * ends at once. Taking the Mic waits for this, so it never takes longer on a
+   * computer (a whole screen used to flow out slot by slot: 11 s at 2560 px).
+   */
   function drain(thenFree = true) {
     clearTimeout(staleTimer);
     clearInterval(drainTimer);
-    let left = slotCount;
+    let tick = 0;
+    const left = (at) => 1 - (at / DRAIN_SLOTS) ** 2;
     drainTimer = setInterval(() => {
+      tick += 1;
+      const keep = left(tick) / left(tick - 1);
+      slots = slots.map((slot) => ({ ...slot, level: slot.level * keep }));
       push(empty());
-      left -= 1;
-      if (left > 0) return;
+      const quiet = slots.every((slot) => slot.level < 0.005)
+        && (drawn === null || drawn.every((point) => point.amplitude <= 0.05));
+      if (tick < DRAIN_SLOTS && !quiet) return;
       clearInterval(drainTimer);
       drainTimer = null;
       resetVoice();
@@ -449,6 +461,25 @@ if (meter && wave) {
     // A page that has only just learnt of the song is not hearing it start.
     if (started && before) relearnUntil = now() + RELEARN_MS;
   });
+
+  // "Take Mic" opens out of the centre of the line (action-language.css): its
+  // two halves start joined under the label and part. How far each reaches
+  // depends on the label's width, measured after layout and before paint.
+  const takeButton = document.querySelector('#start-publisher');
+  if (takeButton && typeof ResizeObserver === 'function') {
+    const reach = () => {
+      const box = takeButton.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(takeButton);
+      const label = range.getBoundingClientRect();
+      const half = label.left - parseFloat(getComputedStyle(takeButton).columnGap || '0') - box.left;
+      if (!(box.width > 0 && label.width > 0 && half > 0)) return;
+      const scale = (label.left + label.width / 2 - box.left) / half;
+      takeButton.style.setProperty('--mic-line-reach', scale.toFixed(3));
+    };
+    new ResizeObserver(reach).observe(takeButton);
+    window.addEventListener('relay-locale-changed', reach);
+  }
 
   // Pressing the free line starts the light at once, before the room answers;
   // if no Mic follows, the line goes back to free.

@@ -15,6 +15,50 @@ let lookupState = 'idle';
 let httpStatus = null;
 let open = false;
 
+// On a wide screen, lyrics that would be cramped in the room's column (fewer
+// than six lines, e.g. while the playback holder sings under the YouTube
+// player) move beside the room, from the song section's first
+// line down to the Mic's sentence; the Mic's band, 16 px below it, keeps the
+// full width under both. The slot stays in the column, so the column's space
+// is still what is measured and the choice never flips back and forth.
+// Without room beside it (a narrow window), the page's rule stands: two
+// lines in the column, or no Lyrics at all.
+const shell = slot.closest('.live-shell');
+const sentence = document.querySelector('.performance-stage > .voice-copy');
+const ROOMY_LINES = 6;
+const SIDE_GAP = 12; // past the shell's 20 px padding: 32 px from the room
+const SIDE_MARGIN = 24;
+const SIDE_MIN_WIDTH = 240;
+const SIDE_MAX_WIDTH = 440;
+
+function sideBox(minHeight) {
+  if (!shell || !sentence) return null;
+  const room = shell.getBoundingClientRect();
+  const width = Math.min(SIDE_MAX_WIDTH, document.documentElement.clientWidth - room.right - SIDE_GAP - SIDE_MARGIN);
+  if (width < SIDE_MIN_WIDTH) return null;
+  const said = sentence.getBoundingClientRect();
+  if (said.height === 0) return null;
+  const top = heading.getBoundingClientRect().top;
+  const height = said.bottom - top;
+  if (height < minHeight) return null;
+  return { left: room.width + SIDE_GAP, top: top - room.top, width, height };
+}
+
+function placeSide(box) {
+  const side = box !== null;
+  if (side) {
+    shell.style.position = 'relative';
+    Object.assign(panel.style, {
+      position: 'absolute', left: `${box.left}px`, top: `${box.top}px`,
+      width: `${Math.round(box.width)}px`, height: `${Math.round(box.height)}px`,
+    });
+  } else if (slot.dataset.side === 'true') {
+    shell.style.removeProperty('position');
+    for (const name of ['position', 'left', 'top', 'width', 'height']) panel.style.removeProperty(name);
+  }
+  slot.dataset.side = String(side);
+}
+
 function updateScrollHint() {
   panel.dataset.moreAbove = String(panel.scrollTop > 1);
   panel.dataset.moreBelow = String(panel.scrollTop + panel.clientHeight < panel.scrollHeight - 1);
@@ -25,7 +69,12 @@ function render() {
   const minHeight = 2 * parseFloat(style.lineHeight)
     + parseFloat(style.paddingBlockStart) + parseFloat(style.paddingBlockEnd);
   const triggerSpace = toggle.hidden ? Math.max(0, 44 - heading.offsetHeight) : 0;
-  const fits = slot.clientHeight - triggerSpace >= minHeight;
+  const column = slot.clientHeight - triggerSpace;
+  const roomy = ROOMY_LINES * parseFloat(style.lineHeight)
+    + parseFloat(style.paddingBlockStart) + parseFloat(style.paddingBlockEnd);
+  const side = lookupState === 'available' && column < roomy ? sideBox(minHeight) : null;
+  placeSide(side);
+  const fits = column >= minHeight || side !== null;
   toggle.hidden = lookupState !== 'available' || !fits;
   panel.hidden = toggle.hidden || !open;
   toggle.setAttribute('aria-expanded', String(!panel.hidden));
@@ -53,9 +102,7 @@ async function load(song, retriesLeft = 2) {
     httpStatus = response.status;
     if (response.status === 409 || response.status >= 500) {
       const retryAfter = response.headers.get('Retry-After');
-      if (controller !== request) return;
-    httpStatus = response.status;
-    if (response.status === 409) retryDelay = 1_000;
+      if (response.status === 409) retryDelay = 1_000;
       if (retryAfter && /^\d+$/.test(retryAfter)) {
         retryDelay = Math.max(1_000, Math.min(3_600_000, Number(retryAfter) * 1_000));
       }
@@ -112,6 +159,14 @@ window.addEventListener('relay:playback-view', ({ detail }) => {
 });
 new MutationObserver(selectSong).observe(songStage, { attributeFilter: ['data-local-file'] });
 new ResizeObserver(render).observe(slot);
+// The side box follows the room's size, the window, and the Mic's sentence,
+// which moves when the Mic's state changes the stage's padding.
+{
+  const follow = new ResizeObserver(render);
+  for (const node of [shell, sentence, heading]) if (node) follow.observe(node);
+  window.addEventListener('resize', render);
+  new MutationObserver(render).observe(document.body, { attributeFilter: ['data-self-mic', 'data-room-mic', 'data-choir-guest'] });
+}
 
 toggle.addEventListener('click', () => {
   open = !open;

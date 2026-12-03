@@ -106,6 +106,11 @@ export class MixBus {
     return 20 * Math.log10(this.balance);
   }
 
+  /** 0..1: how far the song is ducked under a voice. */
+  get duckAmount() {
+    return this.duck;
+  }
+
   get micExpected() {
     return this.sources.mic.expected;
   }

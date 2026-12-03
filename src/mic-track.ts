@@ -9,6 +9,8 @@ import { MicInputClipping } from './mic-input-clipping.js';
 import { MicLimiter } from './mic-limiter.js';
 import { MicLowCut } from './mic-low-cut.js';
 import { MicRawMeter } from './mic-raw-meter.js';
+import { VoiceBleedDetector } from './voice-bleed-detector.js';
+import { VoiceCompressor } from './voice-compressor.js';
 import {
   readMicSlewedRange, crossfadeMicReadHeadJump, type MicSlewRead,
 } from './mic-frame-reader.js';
@@ -61,6 +63,10 @@ export class MicTrack {
   /** Null when the room places Mic PCM exactly as it arrived. */
   readonly lowCut: MicLowCut | null;
   readonly limiter: MicLimiter;
+  /** Null when the voice reaches its limiter uncompressed (`voice-compressor.ts`). */
+  readonly compressor: VoiceCompressor | null;
+  /** Whether this voice carries the song; the compressor waits for it to read clean. The room feeds it. */
+  readonly bleed: VoiceBleedDetector | null;
   readonly meter: MicRawMeter;
   readonly captureRestarts = new CaptureRestartBoundaries();
   readonly clipping = new MicInputClipping();
@@ -109,6 +115,8 @@ export class MicTrack {
     frontierPromptReleaseMs: number;
     /** High-pass corner for this singer's PCM; omitted, null or 0 keeps it raw. */
     lowCutHz?: number | null;
+    /** Compress this singer's voice ahead of its limiter. */
+    voiceCompressor?: boolean;
   }) {
     const { sampleRate, frameMs, frameSamples, sourceEdgeFadeSamples, safetyMs, slewFraction } = options;
     this.prebufferMs = options.prebufferMs;
@@ -126,6 +134,8 @@ export class MicTrack {
     this.gain = new MicGainRamp(sampleRate);
     this.lowCut = options.lowCutHz ? new MicLowCut(sampleRate, options.lowCutHz) : null;
     this.limiter = new MicLimiter(sampleRate);
+    this.compressor = options.voiceCompressor ? new VoiceCompressor(sampleRate) : null;
+    this.bleed = options.voiceCompressor ? new VoiceBleedDetector(sampleRate) : null;
     this.meter = new MicRawMeter(sampleRate);
     this.edge = new SourceOutputEdge(sourceEdgeFadeSamples);
     this.frontier = new MicFrontierCorrection({
@@ -689,6 +699,8 @@ export class MicTrack {
   /** Capture-scoped detector state; cumulative limiter evidence stays intact. */
   resetLimiterState() {
     this.limiter.reset();
+    this.compressor?.reset();
+    this.bleed?.reset();
     this.micLimiterResetPending = false;
   }
 
@@ -733,6 +745,8 @@ export class MicTrack {
     currentMicGainDb: number,
   ) {
     this.seedMicLimiterFromWindow(samples, fromOffset, toOffset, currentMicGainDb);
+    this.compressor?.reset();
+    this.bleed?.reset();
     this.micLimiterResetPending = false;
   }
 
@@ -814,9 +828,13 @@ export class MicTrack {
       this.seedMicLimiterFromWindow(samples, i, detectOffset, micGainDb);
     }
     const detectMicGain = 10 ** (this.gain.projectDb(detectOffset - i) / 20);
+    const gained = (samples[i] / 32768) * micGain;
+    // The compressor's gain moves over milliseconds, so the look-ahead sample
+    // takes the current one.
+    const compressorGain = this.compressor ? this.compressor.gainFor(gained) : 1;
     let voice = this.limiter.apply(
-      (samples[i] / 32768) * micGain,
-      (samples[detectOffset] / 32768) * detectMicGain,
+      gained * compressorGain,
+      (samples[detectOffset] / 32768) * detectMicGain * compressorGain,
     );
     const limited = !audibleMissing && this.limiter.limiting;
     const heavilyLimited = !audibleMissing && this.limiter.heavilyLimiting;

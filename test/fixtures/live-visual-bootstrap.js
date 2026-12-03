@@ -52,6 +52,26 @@ const songSnapshot = {
   ageMs: 0,
 };
 
+// The room's two Take-stopping issues the Lab shows, as product-issues.ts
+// files them. Getting the backing ready is a step the room finishes on its
+// own, yet it is critical: until the backing arrives no Take can start.
+const ROBOT_BACKING_STALLED = {
+  code: 'robot-audio-unavailable',
+  scope: 'robot',
+  severity: 'critical',
+  cause: 'backing-stalled',
+  affects: ['song', 'recording'],
+  recovery: 'automatic',
+};
+const BACKING_PREPARING = {
+  code: 'audio-unavailable',
+  scope: 'audio',
+  severity: 'critical',
+  cause: 'backing-not-ready',
+  affects: ['song', 'recording'],
+  recovery: 'automatic',
+};
+
 function productStatusFor(nextState) {
   if (nextState === 'reconnecting') return null;
   const empty = nextState === 'empty';
@@ -71,14 +91,7 @@ function productStatusFor(nextState) {
         recovery: 'retry-mic',
       }]
     : recordingBlocked
-      ? [{
-          code: 'robot-audio-unavailable',
-          scope: 'robot',
-          severity: 'critical',
-          cause: 'backing-stalled',
-          affects: ['song', 'recording'],
-          recovery: 'automatic',
-        }]
+      ? [{ ...ROBOT_BACKING_STALLED }]
       : [];
   // Listener pages with one System line and nothing else wrong: a problem
   // (yellow) and a step the room goes through on its own.
@@ -88,16 +101,14 @@ function productStatusFor(nextState) {
       affects: ['voice', 'recording'], recovery: 'none',
     });
   } else if (state === 'system-progress') {
-    issues.push({
-      code: 'audio-unavailable', scope: 'song', severity: 'warning', cause: 'backing-not-ready',
-      affects: ['song'], recovery: 'automatic',
-    });
+    issues.push({ ...BACKING_PREPARING });
   }
-  const startTakeBlockingIssue = recordingBlocked ? issues[0] : null;
+  // As the server decides: any critical issue blocks the room and the Take.
+  const startTakeBlockingIssue = issues.find((issue) => issue.severity === 'critical') ?? null;
   return {
     type: 'product-status',
     lifecycle: empty ? 'ready' : 'live',
-    health: recordingBlocked ? 'blocked' : issues.length > 0 ? 'degraded' : 'healthy',
+    health: startTakeBlockingIssue ? 'blocked' : issues.length > 0 ? 'degraded' : 'healthy',
     room: {
       participantCount: 2 + CROWD.length,
       mic: micFree
@@ -117,8 +128,8 @@ function productStatusFor(nextState) {
       ? { code: issues[0].code, scope: issues[0].scope, severity: issues[0].severity }
       : null,
     actions: {
-      canStartTake: !micFree && !recording && !recordingBlocked,
-      startTakeBlockedReason: micFree ? 'mix-not-active' : recordingBlocked ? 'room-blocked' : null,
+      canStartTake: !micFree && !recording && !startTakeBlockingIssue,
+      startTakeBlockedReason: micFree ? 'mix-not-active' : startTakeBlockingIssue ? 'room-blocked' : null,
       startTakeBlockingIssue,
     },
   };
@@ -255,8 +266,10 @@ function recordingStateFor(nextState) {
     };
   }
   const empty = nextState === 'empty' || nextState === 'change-song';
-  const recordingBlocked = nextState === 'recording-blocked';
-  const canStart = !empty && !recordingBlocked;
+  const blockingIssue = nextState === 'recording-blocked'
+    ? ROBOT_BACKING_STALLED
+    : state === 'system-progress' ? BACKING_PREPARING : null;
+  const canStart = !empty && !blockingIssue;
   return {
     lifecycle: 'idle',
     take: null,
@@ -265,17 +278,8 @@ function recordingStateFor(nextState) {
     canStart,
     canStop: false,
     startPending: false,
-    startBlockedReason: empty ? 'mix-not-active' : recordingBlocked ? 'room-blocked' : null,
-    startBlockingIssue: recordingBlocked
-      ? {
-          code: 'robot-audio-unavailable',
-          scope: 'robot',
-          severity: 'critical',
-          cause: 'backing-stalled',
-          affects: ['song', 'recording'],
-          recovery: 'automatic',
-        }
-      : null,
+    startBlockedReason: empty ? 'mix-not-active' : blockingIssue ? 'room-blocked' : null,
+    startBlockingIssue: blockingIssue ? { ...blockingIssue } : null,
     snapshotObservedAt: now,
     commandError: null,
   };
@@ -361,10 +365,12 @@ if (duetState) {
   window.dispatchEvent(new CustomEvent('relay-choir-availability', { detail: { available: true } }));
   window.dispatchEvent(new CustomEvent('relay-presence-state', { detail: window.relayPresenceState }));
 }
-// On the holder's phone the live publisher (app.js) says its Mic is on; that
-// is what opens the Mic gain rail. No publisher runs here, so say it for it.
+// On the holder's phone the live publisher (app.js) says its Mic is on, which
+// opens the Mic gain rail, and mix-controls.js makes the slider usable. Neither
+// runs here, so the fixture does both.
 if (ownerId === selfId) {
   window.dispatchEvent(new CustomEvent('relay-microphone-local-state', { detail: { active: true } }));
+  document.querySelector('#mic-gain')?.removeAttribute('disabled');
 }
 
 const playbackRole = roomState === 'empty'

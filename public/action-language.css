@@ -91,7 +91,7 @@
 #start-publisher {
   min-width: 124px;
   padding: 10px 16px;
-  font-size: 13px;
+  font-size: var(--font-body);
 }
 #confirm-takeover {
   padding: 10px 13px;

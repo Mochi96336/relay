@@ -1,11 +1,25 @@
 {
+  "ignoreFiles": [
+    "public/design-lab/**"
+  ],
   "rules": {
     "declaration-property-value-allowed-list": [
       {
-        "/radius$/": ["/^(0|var\\(--radius-(card|control|sheet|round)\\))( (0|var\\(--radius-(card|control|sheet|round)\\))){0,3}$/"]
+        "/radius$/": [
+          "/^(0|var\\(--radius-(card|control|sheet|round)\\))( (0|var\\(--radius-(card|control|sheet|round)\\))){0,3}$/"
+        ],
+        "font-size": [
+          "/^var\\(--font-(display|title|body|support)\\)$/"
+        ],
+        "font-weight": [
+          "/^var\\(--weight-(regular|strong)\\)$/"
+        ],
+        "line-height": [
+          "/^var\\(--leading-(tight|text)\\)$/"
+        ]
       },
       {
-        "message": "A corner radius takes the radius tokens in style.css (--radius-card, --radius-control, --radius-sheet, --radius-round) or 0"
+        "message": "Use the tokens in style.css: --radius-* (or 0) for corners, --font-* for size, --weight-* for weight, --leading-* for line height"
       }
     ]
   }

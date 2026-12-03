@@ -141,8 +141,9 @@ html body .live-actions .local-sound-control #listen-toggle {
   border: 0;
   background: transparent;
   color: #e6e2db;
+  /* stylelint-disable-next-line declaration-property-value-allowed-list -- sizes the speaker glyph, an icon, not text */
   font-size: 17px;
-  line-height: 1;
+  line-height: var(--leading-tight);
 }
 
 html body .live-actions .local-sound-control #listen-gain {
@@ -175,8 +176,8 @@ html body .live-actions .local-sound-control #listen-gain-value {
   margin: 0;
   overflow: hidden;
   color: #9da0a7;
-  font-size: 11px;
-  line-height: 1;
+  font-size: var(--font-support);
+  line-height: var(--leading-tight);
   white-space: nowrap;
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -293,7 +294,7 @@ html body .performance-stage > .take-strip > .recent-take #last-take-toggle {
   justify-content: flex-end;
   border: 0;
   color: #c7c8cc;
-  line-height: 1;
+  line-height: var(--leading-tight);
   text-decoration: none;
 }
 
@@ -342,8 +343,8 @@ html body[data-self-mic="live"] .performance-stage > .mic-live-control > summary
 html body[data-choir-guest="joined"] .performance-stage > .mic-live-control > summary > span {
   left: 0;
   color: #cfd0d3;
-  font-size: 13px;
-  font-weight: 620;
+  font-size: var(--font-body);
+  font-weight: var(--weight-strong);
 }
 
 html body[data-self-mic="live"] .performance-stage > .mic-live-control > summary > output,
@@ -351,7 +352,7 @@ html body[data-choir-guest="joined"] .performance-stage > .mic-live-control > su
   right: 0;
   justify-content: flex-end;
   color: #b6b8bd;
-  font-size: 11px;
+  font-size: var(--font-support);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }

@@ -43,6 +43,7 @@ test('post-handoff autoplay recovery CTA persists, localizes, and clears only af
   const stateSection = topLevelFunctionSection(source, 'function handleStateChange');
   const completeSection = topLevelFunctionSection(source, 'function completeRoomSong');
   const localeSection = topLevelFunctionSection(source, 'function rerenderLocale');
+  const noteSection = topLevelFunctionSection(source, 'function quietNote');
 
   assert.match(source, /let autoplayRecoveryRequired = false/);
   assert.doesNotMatch(source, /const AUTOPLAY_RECOVERY_NOTE =/,
@@ -50,13 +51,15 @@ test('post-handoff autoplay recovery CTA persists, localizes, and clears only af
   assert.match(i18n, /'song\.handoffAutoplayRecovery': 'Playback moved here, but the browser paused audio\./);
   assert.match(i18n, /'song\.handoffAutoplayRecovery': '播放已移到這台裝置，但瀏覽器暫停了音訊。/,
     'the persistent recovery CTA needs a zh-Hant product translation');
-  assert.match(renderSection, /if \(!autoplayRecoveryRequired\)/,
+  assert.match(noteSection, /autoplayRecoveryRequired\s*\?\s*t\('song\.handoffAutoplayRecovery'\)/,
     'normal 250 ms telemetry must not overwrite the recovery CTA');
+  assert.match(renderSection, /quietNote\(\)/);
+  assert.doesNotMatch(renderSection, /noteNode\.textContent/);
   assert.match(completeSection, /autoplayRecoveryRequired = true/);
   assert.match(completeSection, /noteNode\.textContent = t\('song\.handoffAutoplayRecovery'\)/);
   assert.match(sampleSection, /snapshot\.state === 1 && autoplayRecoveryRequired/);
   assert.match(stateSection, /event\.data === 1 && autoplayRecoveryRequired/);
-  assert.match(localeSection, /autoplayRecoveryRequired[\s\S]*t\('song\.handoffAutoplayRecovery'\)/,
+  assert.match(localeSection, /quietNote\(\)/,
     'locale rerender must preserve recovery state while rendering it in the active language');
 });
 

@@ -704,7 +704,7 @@ function dispatchRelayEvent(type, detail = {}) {
 
 function finishMicrophoneSession(reason, { releaseMic = false } = {}) {
   return publisherSession.end({
-    stop: () => stop({ releaseMic }),
+    stop: () => stop({ releaseMic, reason }),
     onEnded: () => dispatchRelayEvent('relay-microphone-ended', { reason }),
   });
 }
@@ -1122,7 +1122,7 @@ function rebuildPublisherCaptureGraph(reason) {
   });
 }
 
-async function stop({ releaseMic = true } = {}) {
+async function stop({ releaseMic = true, reason = null } = {}) {
   // Revoke this session before any asynchronous close can yield. Everything
   // after the first await is allowed to touch only captured old resources.
   const retired = publisherSession.retire();
@@ -1134,7 +1134,7 @@ async function stop({ releaseMic = true } = {}) {
   micCaptureRecovery.stop();
   captureClockRecovery.reset();
 
-  const closing = retired.finish({ releaseMic });
+  const closing = retired.finish({ releaseMic, reason });
   resetPublisherHealthRequestCorrelation();
   resetPublisherCommandFreshness();
   audioTransport.fallback.setEncodedBitrate(null);

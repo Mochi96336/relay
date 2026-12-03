@@ -88,8 +88,69 @@ calibrateTiming?.addEventListener('click', () => {
 
 let primaryMicActive = false;
 let secondaryMicActive = false;
+// The Mic gain rail opens with the press (data-self-mic: this phone holds the
+// Mic), its slider dim until the capture is running.
+let primaryMicHeld = document.body.dataset.selfMic === 'live';
 function updateMicControlOpen() {
-  if (micLiveControl) micLiveControl.open = primaryMicActive || secondaryMicActive;
+  if (micLiveControl) micLiveControl.open = primaryMicHeld || primaryMicActive || secondaryMicActive;
+}
+if (typeof MutationObserver === 'function') {
+  new MutationObserver(() => {
+    const held = document.body.dataset.selfMic === 'live';
+    if (held === primaryMicHeld) return;
+    primaryMicHeld = held;
+    updateMicControlOpen();
+  }).observe(document.body, { attributes: true, attributeFilter: ['data-self-mic'] });
+}
+
+// The song stage changes height only for this phone's own actions (taking or
+// putting down its Mic, opening Change song); everything someone else causes
+// is held still by the layout itself (live-ia.css). Ease those changes
+// instead of snapping everything below them. The Mic sentence eases with the
+// player: taking the Mic grows its title to the singer's size in the same
+// moment the player slides in. Only the layout switch (data-self-mic) eases
+// it; new words in the same layout are not a move.
+function easeHeight(element, ownMove = () => true) {
+  const EASE_MS = 200;
+  const MIN_CHANGE_PX = 8;
+  let settled = null;
+  let easing = null;
+  new ResizeObserver(() => {
+    const own = ownMove();
+    if (easing) return;
+    const height = element.getBoundingClientRect().height;
+    const from = settled;
+    settled = height;
+    // The first layout, and small changes, are not moves worth showing.
+    if (from === null || Math.abs(height - from) < MIN_CHANGE_PX || !own) return;
+    element.style.overflow = 'clip';
+    easing = element.animate([{ height: `${from}px` }, { height: `${height}px` }], {
+      duration: EASE_MS,
+      easing: 'cubic-bezier(.2, .7, .2, 1)',
+    });
+    const done = () => {
+      easing = null;
+      element.style.overflow = '';
+      settled = element.getBoundingClientRect().height;
+    };
+    easing.onfinish = done;
+    easing.oncancel = done;
+  }).observe(element);
+}
+if (typeof ResizeObserver === 'function' && typeof Element === 'function'
+  && typeof Element.prototype.animate === 'function'
+  && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+  const songStage = document.querySelector('.song-stage');
+  const voiceCopy = document.querySelector('.performance-stage > .voice-copy');
+  if (songStage) easeHeight(songStage);
+  if (voiceCopy) {
+    let layout = document.body.dataset.selfMic;
+    easeHeight(voiceCopy, () => {
+      const was = layout;
+      layout = document.body.dataset.selfMic;
+      return was !== layout;
+    });
+  }
 }
 window.addEventListener('relay-microphone-local-state', (event) => {
   primaryMicActive = event.detail?.active === true;

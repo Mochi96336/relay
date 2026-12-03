@@ -69,6 +69,8 @@ if (
     return message || t('voice.checkAccess');
   }
 
+  const HELD_MIC_STATES = new Set(['starting', 'live', 'interrupted', 'reconnecting']);
+
   function isSelfOwner(status) {
     return Boolean(
       status?.room?.mic?.ownerId
@@ -117,7 +119,8 @@ if (
     document.body.dataset.health = 'unknown';
     document.body.dataset.timing = 'unknown';
     document.body.dataset.roomMic = 'off';
-    document.body.dataset.selfMic = 'off';
+    // data-self-mic keeps the last state heard: the singer's layout does not
+    // rearrange because the room's state is late.
     attentionRegion.hidden = true;
     attentionCopy.textContent = '';
     dispatchRoomMicPresence({ active: false, ownerId: null });
@@ -389,7 +392,11 @@ if (
     document.body.dataset.lifecycle = status.lifecycle || 'idle';
     document.body.dataset.health = status.health || 'healthy';
     document.body.dataset.timing = status.timing?.state || 'idle';
-    document.body.dataset.selfMic = selfOwner && status.room?.mic?.state === 'live' ? 'live' : 'off';
+    // The singer's layout (large title, Mic gain rail, the floor's rules)
+    // belongs to this phone holding the Mic, not to its Mic being live: it
+    // changes when Take Mic is pressed and when the Mic is put down, never
+    // when the first audio arrives, the Mic is interrupted or it reconnects.
+    document.body.dataset.selfMic = selfOwner && HELD_MIC_STATES.has(status.room?.mic?.state) ? 'live' : 'off';
     renderRoomMicState(status);
 
     renderAttention(status);

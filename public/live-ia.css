@@ -421,3 +421,148 @@ body .voice-presence-wave { vector-effect: non-scaling-stroke; }
     margin-top: var(--space-related);
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Nothing moves unless this phone acted. Changes someone else causes (the
+   Mic freed, taken, interrupted, handed over) keep every row where it was.
+   Only this phone's own actions (taking or putting down its Mic, opening
+   Change song) may change the layout, and those ease (live-ia.js).
+   --------------------------------------------------------------------------- */
+
+/* The song heading keeps the Change song button's height whether or not the
+   button is offered, so a Mic coming free does not push the page down 28 px. */
+body .song-heading-row {
+  min-height: 44px;
+}
+
+/* One title size for everyone who is not holding the Mic: the room sentence,
+   in every Mic state (free, starting, live, interrupted). Interrupting a
+   singer or freeing the Mic no longer swaps 16 px words for 26 px ones. The
+   display size stays with the protagonist: this phone's own live Mic. */
+/* One sentence in running text: a long name wraps like words do, and
+   "is singing" follows its last word instead of floating beside the first
+   line. */
+body[data-self-mic="off"] .performance-stage > .voice-copy {
+  display: block;
+}
+body[data-self-mic="off"] .performance-stage > .voice-copy > :not([hidden]) {
+  display: inline;
+}
+body[data-self-mic="off"] .performance-stage > .voice-copy > :not([hidden]) + :not([hidden]) {
+  margin-left: var(--space-tight);
+}
+body[data-self-mic="off"] .performance-stage > .voice-copy strong {
+  font-size: var(--font-title);
+  line-height: var(--leading-tight);
+  font-weight: var(--weight-strong);
+}
+body[data-self-mic="off"] .performance-stage > .voice-copy span {
+  margin-top: 0;
+  font-size: var(--font-support);
+}
+
+/* Song card: one height whatever the song. The artist, time and play state
+   share one line (artist gives way first), so a pause no longer adds a row
+   and a missing artist no longer removes one. The title keeps up to two
+   lines inside the card's fixed 92 px. While the browser holds sound back,
+   the hint takes that same line instead of adding its own. */
+body .song-observer {
+  height: 92px;
+}
+body .song-observer-meta {
+  flex-direction: row;
+  flex-wrap: wrap;
+  /* The second line (artist · time) sits centred under the title. */
+  justify-content: center;
+  align-content: center;
+  align-items: baseline;
+  column-gap: 0;
+  row-gap: var(--space-tight);
+}
+body .song-observer-meta > strong {
+  flex: 0 0 100%;
+}
+body .song-observer-meta > span {
+  flex: none;
+  white-space: nowrap;
+}
+body .song-observer-meta > .song-observer-author {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+body .song-observer-meta > .song-observer-author:not([hidden]) + #room-song-timeline::before,
+body .song-observer-meta > .song-observer-status:not([hidden])::before {
+  content: " · ";
+  white-space: pre;
+  color: #6f7279;
+}
+body .song-observer[data-sound-held="true"] .song-observer-meta > span {
+  display: none;
+}
+body .song-observer-meta > .room-sound-hint {
+  flex: 0 0 100%;
+}
+
+/* Grouping by distance. The sentence and the line (or band) under it are one
+   group, so they sit close (the band's margin, above); Song and Mic are two
+   groups, so the step between them is larger. */
+body .performance-stage {
+  padding-top: var(--space-region);
+}
+
+/* No song yet: the song card is still there, in its empty state, and the
+   link field is what it holds, since the song will appear right here. It has
+   the card's own height, so when a song arrives the card fills in place and
+   the Mic below does not move. Connecting, or an empty room where this phone
+   may not change the song, keeps the same 92 px as plain space: a box with
+   nothing in it would be decoration. That leaves the band two heights: under
+   a card (connecting, empty, listening) or under the player (this phone
+   plays the song). */
+body .song-stage[data-playback-role="empty"]:has(> .song-observer[hidden]):not([data-local-file="on"]) > .youtube-form:not([hidden]) {
+  display: grid;
+  height: 92px;
+  margin: 0;
+  padding: 0 var(--space-group);
+  align-content: center;
+  align-items: center;
+  border: 1px solid rgba(255, 255, 255, .07);
+  border-radius: var(--radius-card);
+  background: #0b0c0e;
+}
+body .song-stage[data-playback-role="empty"]:has(> .song-observer[hidden]):not([data-local-file="on"]) > .youtube-form:not([hidden]) input,
+body .song-stage[data-playback-role="empty"]:has(> .song-observer[hidden]):not([data-local-file="on"]) > .youtube-form:not([hidden]) #load-youtube {
+  min-height: 44px;
+}
+body .song-stage[data-playback-role="connecting"]:not([data-local-file="on"])::after,
+body .song-stage[data-playback-role="empty"]:has(> .song-observer[hidden]):not([data-local-file="on"]):not(:has(> .youtube-form:not([hidden])))::after {
+  content: "";
+  display: block;
+  height: 92px;
+}
+/* Until the room's state is known there is nothing to paste into and
+   nothing to say in the Song row: the Mic headline already reads
+   Connecting. The row keeps only its label; the card's space stays blank. */
+body .song-stage[data-playback-role="connecting"] > .youtube-form,
+body .song-stage[data-playback-role="connecting"] #song-device-note {
+  display: none !important;
+}
+
+/* The browser-held hint shares the card's second line, so it centres too. */
+body .song-observer-meta > .room-sound-hint { text-align: center; }
+
+/* The singer's title block keeps its height whatever it says. The line under
+   the title holds its line while empty (the room's state late, reconnecting:
+   it has nothing to add), so the band below does not rise ~16 px and fall
+   back when the room answers. */
+html body[data-self-mic="live"] .performance-stage > .voice-copy > #live-state-detail {
+  min-height: calc(var(--font-support) * var(--leading-text));
+}
+
+/* Taking or putting down this phone's Mic changes the gap above the Mic
+   section (the singer's is tighter): it moves with the player and the title
+   (live-ia.js), at their speed, instead of jumping. */
+@media (prefers-reduced-motion: no-preference) {
+  html body .performance-stage {
+    transition: padding-top 200ms cubic-bezier(.2, .7, .2, 1);
+  }
+}

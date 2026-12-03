@@ -258,7 +258,7 @@ test('status transport and ProductStatus authority become stale independently', 
     'stale room truth must not be presented as a transport failure',
   );
   assert.match(liveStatusSource, /for \(const node of \[systemPhones, systemRobot, systemAudio, systemTiming, systemRecording\]\)[\s\S]*t\('system\.unknown'\)/);
-  assert.match(liveStatusSource, /const next = new WebSocket\(wsUrl\(\)\);[\s\S]*markProductAuthorityStale\(\);/);
+  assert.match(liveStatusSource, /const next = openRelaySocket\(\);[\s\S]*markProductAuthorityStale\(\);/);
   assert.match(liveStatusSource, /An open status socket is not enough to revive last-known truth/);
   assert.match(liveStatusSource, /next\.addEventListener\('close'[\s\S]*socket = null;[\s\S]*markProductAuthorityStale\(\)/);
 });
@@ -334,7 +334,7 @@ test('publisher command authority waits for correlated ACKs plus registration an
 
 test('presence invalidates session authority through disconnect, open-without-replay, and server incarnation change', () => {
   assert.match(presenceSource, /let sessionAuthorityFresh = false/);
-  assert.match(presenceSource, /const next = new WebSocket\(wsUrl\(\)\);[\s\S]*sessionAuthorityFresh = false;[\s\S]*publishPresenceState\(\)/);
+  assert.match(presenceSource, /const next = openRelaySocket\(\);[\s\S]*sessionAuthorityFresh = false;[\s\S]*publishPresenceState\(\)/);
   assert.match(presenceSource, /message\.type !== 'session-status'[\s\S]*sessionAuthorityFresh = true/);
   assert.match(presenceSource, /next\.addEventListener\('close'[\s\S]*sessionAuthorityFresh = false[\s\S]*publishPresenceState\(\)/);
   assert.match(presenceSource, /previousIncarnation[\s\S]*nextIncarnation[\s\S]*hideTakeover\(\{ cancelPrewarm: true \}\)/);

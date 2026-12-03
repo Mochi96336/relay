@@ -1,7 +1,7 @@
 import { authorityState } from './authority-freshness.js';
 import { productIssueTitle, productIssueTitleKey } from './product-issue-copy.js';
 import { sendParticipantAuthentication } from './participant-auth.js';
-import { wsUrl } from './ws-url.js';
+import { openRelaySocket } from './relay-socket.js';
 import { waitForSocketOpen } from './socket-open.js';
 import { micPresenceDisplayValues } from '../shared/mic-presence-precision.js';
 await window.relayIdentityReady;
@@ -478,7 +478,7 @@ if (
     stopProductStatusRefresh();
     stopProductStatusFreshnessDeadline();
     markProductAuthorityStale();
-    const next = new WebSocket(wsUrl());
+    const next = openRelaySocket();
     socket = next;
 
     try {

@@ -60,7 +60,9 @@
   box-sizing: border-box;
   width: 32px;
   height: 32px;
-  margin-top: calc(-1 * var(--space-group));
+  /* Centres the 32px thumb on the 2px track: geometry, not spacing. */
+  /* stylelint-disable-next-line declaration-property-value-allowed-list -- (track − thumb) / 2 */
+  margin-top: calc((2px - 32px) / 2);
   border: 9px solid transparent;
   border-radius: var(--radius-round);
   background: #e5e2db;

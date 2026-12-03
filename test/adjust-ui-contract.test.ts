@@ -128,3 +128,15 @@ test('gain controls remain thin rails', () => {
   assert.equal(css.includes('.adjust-range::-webkit-slider-runnable-track'), true);
   assert.equal(css.includes('height: 2px;'), true);
 });
+
+test('the slider thumb is centred on its track', () => {
+  const px = (rule: string, prop: string) => {
+    const match = css.match(new RegExp(`${rule}\\s*\\{[^}]*?\\b${prop}:\\s*(\\d+)px`));
+    assert.ok(match, `${rule} ${prop}`);
+    return Number(match[1]);
+  };
+  const track = px('\\.adjust-range::-webkit-slider-runnable-track', 'height');
+  const thumb = px('\\.adjust-range::-webkit-slider-thumb', 'height');
+  // WebKit hangs the thumb from the track's top edge; only this offset centres it.
+  assert.match(css, new RegExp(`margin-top: calc\\(\\(${track}px - ${thumb}px\\) / 2\\);`));
+});

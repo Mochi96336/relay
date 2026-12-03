@@ -15,6 +15,23 @@ const F0_YIN_THRESHOLD = 0.18;
 const F0_MIN_CONFIDENCE = 0.6;
 const F0_ANALYSIS_CHUNKS = 2;
 const F0_SILENCE_RMS = 1e-4;
+/**
+ * A Mic that sends nothing above 8 kHz (or 4 kHz): a Bluetooth headset in its
+ * call mode is resampled from 16 or 8 kHz. Energy above the cut against 1-4
+ * kHz, over sung chunks: about -23 dB on the 2026-11-28 phone Takes, -75 to
+ * -85 dB once passed through a 16 kHz path. Int16 quantization keeps a quiet
+ * voice's highs near -60 dB, hence the singing gate and -50 dB.
+ */
+const NARROWBAND_SINGING_RMS = 10 ** (-45 / 20);
+const NARROWBAND_DB = -50;
+/** Cleared only well clear of the threshold, so the verdict does not flap. */
+const NARROWBAND_CLEAR_DB = -40;
+const NARROWBAND_MIN_SECONDS = 3;
+/** The comparison forgets over about this much singing. */
+const NARROWBAND_MEMORY_SECONDS = 20;
+const NARROWBAND_MID_HZ = [1_000, 4_000];
+const NARROWBAND_ABOVE_8K_HZ = [8_500, 15_000];
+const NARROWBAND_ABOVE_4K_HZ = [4_500, 7_500];
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
@@ -39,6 +56,11 @@ let f0Cmnd;
 let f0ChunksSinceEstimate;
 let f0Hz;
 let pitchConfidence;
+let narrowbandMid;
+let narrowbandAbove8k;
+let narrowbandAbove4k;
+let narrowbandSungSamples;
+let narrowbandHz;
 
 function reset(sampleRate) {
   configuredSampleRate = Number.isFinite(sampleRate) && sampleRate >= 8_000 && sampleRate <= 192_000
@@ -70,6 +92,11 @@ function reset(sampleRate) {
   f0ChunksSinceEstimate = 0;
   f0Hz = null;
   pitchConfidence = 0;
+  narrowbandMid = 0;
+  narrowbandAbove8k = 0;
+  narrowbandAbove4k = 0;
+  narrowbandSungSamples = 0;
+  narrowbandHz = null;
 }
 
 function pushSpectrumSample(sample) {
@@ -152,8 +179,39 @@ function runFft() {
   }
 }
 
+/** Mean power over [lowHz, highHz] of the last FFT. */
+function bandPower(lowHz, highHz) {
+  const binHz = configuredSampleRate / SPECTRUM_FFT_SIZE;
+  const startBin = Math.max(1, Math.ceil(lowHz / binHz));
+  const endBin = Math.min((SPECTRUM_FFT_SIZE >> 1) - 1, Math.floor(highHz / binHz));
+  let power = 0;
+  for (let bin = startBin; bin <= endBin; bin += 1) power += fftReal[bin] * fftReal[bin] + fftImag[bin] * fftImag[bin];
+  return endBin >= startBin ? power / (endBin - startBin + 1) : 0;
+}
+
+/** After `runFft`, over a sung chunk of `samples`: the Mic's narrowband verdict. */
+function noteNarrowband(rms, samples) {
+  // A context at 16 kHz or under cannot carry 8 kHz at all.
+  if (configuredSampleRate <= 17_000) {
+    narrowbandHz = Math.round(configuredSampleRate / 2);
+    return;
+  }
+  if (rms < NARROWBAND_SINGING_RMS) return;
+  const keep = Math.exp(-samples / (NARROWBAND_MEMORY_SECONDS * configuredSampleRate));
+  narrowbandMid = narrowbandMid * keep + bandPower(...NARROWBAND_MID_HZ);
+  narrowbandAbove8k = narrowbandAbove8k * keep + bandPower(...NARROWBAND_ABOVE_8K_HZ);
+  narrowbandAbove4k = narrowbandAbove4k * keep + bandPower(...NARROWBAND_ABOVE_4K_HZ);
+  narrowbandSungSamples += samples;
+  if (narrowbandSungSamples < NARROWBAND_MIN_SECONDS * configuredSampleRate || narrowbandMid <= 0) return;
+  const above8kDb = 10 * Math.log10(narrowbandAbove8k / narrowbandMid + 1e-30);
+  const above4kDb = 10 * Math.log10(narrowbandAbove4k / narrowbandMid + 1e-30);
+  if (above4kDb < NARROWBAND_DB) narrowbandHz = 4_000;
+  else if (above8kDb < NARROWBAND_DB) narrowbandHz = 8_000;
+  else if (above8kDb > NARROWBAND_CLEAR_DB) narrowbandHz = null;
+  else if (narrowbandHz === 4_000 && above4kDb > NARROWBAND_CLEAR_DB) narrowbandHz = 8_000;
+}
+
 function measureSpectrumBands() {
-  runFft();
   const bandDb = [];
   const binHz = configuredSampleRate / SPECTRUM_FFT_SIZE;
 
@@ -278,11 +336,14 @@ function analyzePcm(buffer) {
 
   const rms = Math.sqrt(squareSum / pcm.length);
   measureF0(rms);
+  runFft();
+  noteNarrowband(rms, pcm.length);
   self.postMessage({
     type: 'analysis',
     spectrumBands: measureSpectrumBands(),
     f0Hz,
     pitchConfidence,
+    narrowbandHz,
   });
 }
 

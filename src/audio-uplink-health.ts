@@ -142,6 +142,12 @@ export type AudioUplinkHealth = {
   captureClipping?: AudioCaptureClipping | null;
   /** Main-thread dispatch freshness for worklet PCM. Diagnostic only. */
   captureDispatch?: AudioCaptureDispatchHealth | null;
+  /**
+   * The highest frequency the Mic carries when it is narrowband (a headset
+   * in call mode), measured on the page before any encoder. Absent when full
+   * band, not yet known, or from an older page.
+   */
+  captureNarrowbandHz?: number;
   droppedSamples: {
     total: number;
     disconnected: number;
@@ -397,6 +403,12 @@ export function parseAudioUplinkHealth(value: unknown): AudioUplinkHealth | null
   const captureDispatch = payload.captureDispatch === undefined
     ? null
     : parseCaptureDispatch(payload.captureDispatch);
+  const captureNarrowbandHz = payload.captureNarrowbandHz === undefined || payload.captureNarrowbandHz === null
+    ? null
+    : typeof payload.captureNarrowbandHz === 'number' && Number.isInteger(payload.captureNarrowbandHz)
+      && payload.captureNarrowbandHz >= 1_000 && payload.captureNarrowbandHz <= 24_000
+      ? payload.captureNarrowbandHz
+      : undefined;
   const dropped = record(payload.droppedSamples);
   const transport = record(payload.transport);
   if (
@@ -411,6 +423,7 @@ export function parseAudioUplinkHealth(value: unknown): AudioUplinkHealth | null
     || captureLevel === undefined
     || captureClipping === undefined
     || captureDispatch === undefined
+    || captureNarrowbandHz === undefined
     || !dropped
     || !transport
   ) return null;
@@ -529,6 +542,7 @@ export function parseAudioUplinkHealth(value: unknown): AudioUplinkHealth | null
     captureLevel,
     captureClipping,
     captureDispatch,
+    ...(captureNarrowbandHz === null ? {} : { captureNarrowbandHz }),
     droppedSamples: { total, disconnected, congested, packetTooLarge, captureBacklog },
     controlReconnects,
     transport: {

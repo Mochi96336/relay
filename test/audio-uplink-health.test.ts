@@ -218,6 +218,23 @@ describe('audio uplink health', () => {
     }
   });
 
+  it('carries a narrowband Mic\'s cutoff, absent when full band or from older pages', () => {
+    const narrow: any = validHealth();
+    narrow.captureNarrowbandHz = 8_000;
+    assert.equal(parseAudioUplinkHealth(narrow)?.captureNarrowbandHz, 8_000);
+
+    const full: any = validHealth();
+    full.captureNarrowbandHz = null;
+    assert.ok(!('captureNarrowbandHz' in parseAudioUplinkHealth(full)!), 'full band adds nothing to the parsed shape');
+    assert.ok(!('captureNarrowbandHz' in parseAudioUplinkHealth(validHealth())!), 'nor does an older page');
+
+    for (const captureNarrowbandHz of ['8000', 8_000.5, 0, 500, 96_000, {}, true]) {
+      const malformed: any = validHealth();
+      malformed.captureNarrowbandHz = captureNarrowbandHz;
+      assert.equal(parseAudioUplinkHealth(malformed), null, JSON.stringify(captureNarrowbandHz));
+    }
+  });
+
   it('accepts recent clipping verdicts without requiring them from older v1 pages', () => {
     const current: any = validHealth();
     current.captureClipping.recentDetected = true;

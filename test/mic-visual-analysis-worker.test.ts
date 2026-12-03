@@ -9,6 +9,7 @@ type AnalysisMessage = {
   spectrumBands: number[];
   f0Hz: number | null;
   pitchConfidence: number;
+  narrowbandHz: number | null;
 };
 
 async function loadAnalysisWorker(sampleRate = 48_000) {
@@ -145,4 +146,48 @@ test('visual Worker prefers the fundamental in a harmonic-rich singing signal', 
     Math.abs(analysis.f0Hz - fundamentalHz) < 2,
     `expected ~110 Hz, got ${analysis.f0Hz}`,
   );
+});
+
+/** Deterministic noise at about -20 dBFS RMS, optionally through a steep windowed-sinc low-pass at `cutHz`. */
+function noise(seconds: number, cutHz: number | null) {
+  let state = 7;
+  const raw = Float32Array.from({ length: seconds * 48_000 }, () => {
+    state = (Math.imul(state, 1_103_515_245) + 12_345) >>> 0;
+    return (state / 2 ** 31 - 1) * 0.17;
+  });
+  if (cutHz === null) return raw;
+  const taps = 255;
+  const fc = cutHz / 48_000;
+  const h = Float32Array.from({ length: taps }, (_, i) => {
+    const n = i - (taps - 1) / 2;
+    const sinc = n === 0 ? 2 * fc : Math.sin(2 * Math.PI * fc * n) / (Math.PI * n);
+    return sinc * (0.42 - 0.5 * Math.cos((2 * Math.PI * i) / (taps - 1)) + 0.08 * Math.cos((4 * Math.PI * i) / (taps - 1)));
+  });
+  const out = new Float32Array(raw.length);
+  for (let i = taps; i < raw.length; i += 1) {
+    let sum = 0;
+    for (let j = 0; j < taps; j += 1) sum += h[j] * raw[i - j];
+    out[i] = sum;
+  }
+  return out;
+}
+
+async function narrowbandAfter(samples: Float32Array, sampleRate = 48_000) {
+  const worker = await loadAnalysisWorker(sampleRate);
+  let last: AnalysisMessage | undefined;
+  for (const chunk of chunks(samples)) last = worker.push(chunk);
+  return last!.narrowbandHz;
+}
+
+test('a Mic resampled from 16 kHz or 8 kHz reads as narrowband; a full-band Mic does not', async () => {
+  assert.equal(await narrowbandAfter(noise(5, null)), null, 'full band');
+  assert.equal(await narrowbandAfter(noise(5, 7_600)), 8_000, 'through a 16 kHz path');
+  assert.equal(await narrowbandAfter(noise(5, 3_800)), 4_000, 'through an 8 kHz path');
+});
+
+test('narrowband waits for 3 s of singing, ignores silence, and a 16 kHz context is narrowband outright', async () => {
+  assert.equal(await narrowbandAfter(noise(2, 7_600)), null, 'not yet 3 s');
+  assert.equal(await narrowbandAfter(new Float32Array(5 * 48_000)), null, 'silence says nothing');
+  const worker = await loadAnalysisWorker(16_000);
+  assert.equal(worker.push(pcmFromFloat(new Float32Array(320)))!.narrowbandHz, 8_000);
 });

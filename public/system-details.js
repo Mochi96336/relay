@@ -67,6 +67,7 @@ if (
     'mic-input-clipping': 'system.issue.cause.mic-input-clipping',
     'mic-too-loud': 'system.issue.cause.mic-too-loud',
     'mic-too-quiet': 'system.issue.cause.mic-too-quiet',
+    'mic-narrowband': 'system.issue.cause.mic-narrowband',
     'timing-calibrating': 'system.issue.cause.timing-calibrating',
     'timing-fallback': 'system.issue.cause.timing-fallback',
     'timing-probe-unheard': 'system.issue.cause.timing-probe-unheard',

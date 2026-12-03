@@ -13,6 +13,7 @@ export type ProductIssueCode =
   | 'mic-input-clipping'
   | 'mic-too-loud'
   | 'mic-too-quiet'
+  | 'mic-narrowband'
   | 'timing-recovering'
   | 'timing-clamped'
   | 'take-failed';
@@ -36,6 +37,8 @@ export type ProductIssueCause =
   | 'mic-input-clipping'
   | 'mic-too-loud'
   | 'mic-too-quiet'
+  /** The Mic carries nothing above 8 kHz (or 4 kHz), as a headset in call mode. */
+  | 'mic-narrowband'
   | 'timing-calibrating'
   | 'timing-fallback'
   /** Falling back because the Mic never heard the boot chime (headphones, low speaker volume). */
@@ -61,7 +64,9 @@ export type ProductRecovery =
   /** Realign helps only through speakers; with headphones the estimate stays. */
   | 'recalibrate-speaker'
   | 'host-service'
-  | 'change-song';
+  | 'change-song'
+  /** Reported for what it is; nothing in the room changes it. */
+  | 'none';
 
 export type ProductIssue = {
   code: ProductIssueCode;
@@ -102,6 +107,8 @@ export type ProductIssueFacts = {
     arriving?: boolean;
     /** A flat-topped raw-input run occurred in the latest accepted uplink-health interval. */
     inputClipping?: boolean;
+    /** The live Mic carries nothing above 8 kHz (or 4 kHz). */
+    narrowband?: boolean;
     /**
      * The live Mic has been failing to reach the mix for a sustained stretch:
      * too little PCM arriving, holes where the mix reads, or exact digital
@@ -314,6 +321,19 @@ export function buildProductIssues(facts: ProductIssueFacts): ProductIssue[] {
       cause: tooLoud ? 'mic-too-loud' : 'mic-too-quiet',
       affects: ['voice', 'recording'],
       recovery: tooLoud ? 'lower-mic-gain' : 'raise-mic-gain',
+    });
+  }
+
+  // Last among the Mic's issues: it is how this Mic sounds, not something
+  // going wrong now, and it must not hold back the gain advice above.
+  if (facts.mic.ownerId !== null && facts.mic.state === 'live' && facts.mic.narrowband === true) {
+    issues.push({
+      code: 'mic-narrowband',
+      scope: 'mic',
+      severity: 'warning',
+      cause: 'mic-narrowband',
+      affects: ['voice', 'recording'],
+      recovery: 'none',
     });
   }
 

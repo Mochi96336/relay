@@ -15,7 +15,9 @@ export function parseMicVisualAnalysis(payload) {
     || pitchConfidence < 0
     || pitchConfidence > 1
   ) return null;
-  return { spectrumBands, f0Hz, pitchConfidence };
+  const rawNarrowbandHz = Number(payload?.narrowbandHz);
+  const narrowbandHz = Number.isFinite(rawNarrowbandHz) && rawNarrowbandHz > 0 ? rawNarrowbandHz : null;
+  return { spectrumBands, f0Hz, pitchConfidence, narrowbandHz };
 }
 
 function trackDeviceId(track) {

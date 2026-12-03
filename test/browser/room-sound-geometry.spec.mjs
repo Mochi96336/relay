@@ -106,6 +106,12 @@ for (const viewport of viewports) {
     expect(baseline.toggle?.height).toBeGreaterThanOrEqual(43);
     expect(baseline.valueScrollWidth).toBeLessThanOrEqual(baseline.valueClientWidth);
     expect(baseline.scrollWidth).toBe(baseline.viewportWidth);
+    // The slider starts right after the speaker's press area (its native
+    // 9 px overhang under it), not a gap later; the speaker keeps all 44 px.
+    expect(Math.abs(baseline.gain.x - (baseline.toggle.right - 9))).toBeLessThan(1);
+    const topAtToggleEdge = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('#listen-toggle') !== null,
+      { x: baseline.toggle.right - 3, y: baseline.toggle.y + baseline.toggle.height / 2 });
+    expect(topAtToggleEdge).toBe(true);
 
     for (const locale of ['zh-Hant', 'en']) {
       await page.evaluate((nextLocale) => {

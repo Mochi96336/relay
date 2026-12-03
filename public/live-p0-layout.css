@@ -96,7 +96,10 @@ html body .live-actions .local-sound-control {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) auto;
   align-items: center;
-  column-gap: var(--space-item);
+  /* The slider starts where the speaker's press area ends: the glyph sits at
+     the press area's left, so a gap after it left the row's start empty.
+     The value keeps its gap (below), so the slider ends where it did. */
+  column-gap: 0;
   row-gap: 0;
 }
 
@@ -143,6 +146,9 @@ html body .live-actions .local-sound-control #listen-toggle {
      drawn from x = 5 of its 24 grid and its view box starts at x = 4
      (index.html), so the stroke, not the empty margin, meets the edge. */
   justify-items: start;
+  /* Over the slider's 9 px overhang, so the whole 44 px presses the speaker. */
+  position: relative;
+  z-index: 1;
   border: 0;
   background: transparent;
   color: #e6e2db;
@@ -181,7 +187,7 @@ html body .live-actions .local-sound-control #listen-gain-value {
   width: 44px;
   min-width: 44px;
   max-width: 44px;
-  margin: 0;
+  margin: 0 0 0 var(--space-item);
   overflow: hidden;
   color: #9da0a7;
   font-size: var(--font-support);
@@ -365,7 +371,8 @@ html body[data-choir-guest="joined"] .performance-stage > .mic-live-control > su
 html body[data-self-mic="live"] .performance-stage > .mic-live-control > .mic-live-control-body,
 html body[data-choir-guest="joined"] .performance-stage > .mic-live-control > .mic-live-control-body {
   display: block !important;
-  /* The Room sound row: a 44 px icon column, then the row gap. */
+  /* The Room sound row: a 44 px icon column and the value's 44 px column,
+     each with the row gap. (The slider takes back the gap on its left.) */
   padding: 0 calc(44px + var(--space-item));
 }
 
@@ -385,12 +392,14 @@ html body[data-choir-guest="joined"] .performance-stage > .mic-live-control .gai
 
 html body[data-self-mic="live"] .performance-stage > .mic-live-control #mic-gain,
 html body[data-choir-guest="joined"] .performance-stage > .mic-live-control #mic-gain {
-  /* Past its box by 9px per side, like every .adjust-range (adjust.css). */
-  width: calc(100% + 18px);
+  /* Past its box by 9px per side, like every .adjust-range (adjust.css),
+     and on the left over the row gap too: it starts where the Room sound
+     slider does, right after the icon's 44 px. */
+  width: calc(100% + 18px + var(--space-item));
   min-width: 0;
   height: 44px;
   /* stylelint-disable-next-line declaration-property-value-allowed-list -- lines the native range track up with the text column; a nudge for the control, not a relation */
-  margin: 0 -9px;
+  margin: 0 -9px 0 calc(-9px - var(--space-item));
 }
 
 html body[data-self-mic="live"] .performance-stage > .mic-live-control #mic-gain::-webkit-slider-runnable-track,

@@ -14,6 +14,8 @@ export type ProductIssueCode =
   | 'mic-too-loud'
   | 'mic-too-quiet'
   | 'mic-narrowband'
+  /** The two singers of a duet far apart in the mix. */
+  | 'duet-unbalanced'
   | 'timing-recovering'
   | 'timing-clamped'
   | 'take-failed';
@@ -39,6 +41,8 @@ export type ProductIssueCause =
   | 'mic-too-quiet'
   /** The Mic carries nothing above 8 kHz (or 4 kHz), as a headset in call mode. */
   | 'mic-narrowband'
+  | 'duet-secondary-quieter'
+  | 'duet-secondary-louder'
   | 'timing-calibrating'
   | 'timing-fallback'
   /** Falling back because the Mic never heard the boot chime (headphones, low speaker volume). */
@@ -66,7 +70,10 @@ export type ProductRecovery =
   | 'host-service'
   | 'change-song'
   /** Reported for what it is; nothing in the room changes it. */
-  | 'none';
+  | 'none'
+  /** The second Mic's singer moves their own gain, on their own page. */
+  | 'raise-secondary-gain'
+  | 'lower-secondary-gain';
 
 export type ProductIssue = {
   code: ProductIssueCode;
@@ -128,6 +135,10 @@ export type ProductIssueFacts = {
     connected: boolean;
     inputClipping?: boolean;
     narrowband?: boolean;
+    /** B's gain advice, judged as the main Mic's. */
+    levelWarning?: MicLevelWarning | null;
+    /** A and B far apart while both sing. */
+    balance?: 'secondary-quieter' | 'secondary-louder' | null;
   };
   takeLifecycle: TakeLifecycle;
   audibleProbeRequired?: boolean;
@@ -356,10 +367,32 @@ export function buildProductIssues(facts: ProductIssueFacts): ProductIssue[] {
         affects: ['voice', 'recording'], recovery: 'adjust-input', subject: 'secondary',
       });
     }
+    // Gain advice, as the main Mic's: only for a B whose input is otherwise
+    // fine, since a flattened input is not something gain can fix.
+    if (secondary.levelWarning && !secondary.inputClipping) {
+      const tooLoud = secondary.levelWarning === 'too-loud';
+      issues.push({
+        code: tooLoud ? 'mic-too-loud' : 'mic-too-quiet', scope: 'mic', severity: 'warning',
+        cause: tooLoud ? 'mic-too-loud' : 'mic-too-quiet', affects: ['voice', 'recording'],
+        // B moves B's own gain, on B's page.
+        recovery: tooLoud ? 'lower-secondary-gain' : 'raise-secondary-gain', subject: 'secondary',
+      });
+    }
     if (secondary.narrowband) {
       issues.push({
         code: 'mic-narrowband', scope: 'mic', severity: 'warning', cause: 'mic-narrowband',
         affects: ['voice', 'recording'], recovery: 'none', subject: 'secondary',
+      });
+    }
+    // The balance says the same as a level warning on either Mic when one is
+    // raised; only otherwise does it speak.
+    if (secondary.balance && !secondary.levelWarning && !facts.mic.levelWarning) {
+      const quieter = secondary.balance === 'secondary-quieter';
+      issues.push({
+        code: 'duet-unbalanced', scope: 'mic', severity: 'warning',
+        cause: quieter ? 'duet-secondary-quieter' : 'duet-secondary-louder',
+        affects: ['voice', 'recording'],
+        recovery: quieter ? 'raise-secondary-gain' : 'lower-secondary-gain',
       });
     }
   }

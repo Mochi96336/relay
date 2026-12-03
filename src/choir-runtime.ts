@@ -6,6 +6,8 @@ import { ChoirLead } from './choir-lead.js';
 import { ChoirMediaClaims } from './choir-media-claims.js';
 import { ChoirProbe, type ProbeLegConfig } from './choir-probe.js';
 import { ChoirSeat } from './choir-seat.js';
+import { DuetBalanceMonitor } from './duet-balance.js';
+import { MicLevelMonitor } from './mic-level-monitor.js';
 import { parseSecondaryMicHealth, SECONDARY_HEALTH_FRESH_MS, type SecondaryMicHealth } from './choir-secondary-health.js';
 import type { ProductDuet } from './product-view-model.js';
 import type { RelaySocket } from './relay-socket-server.js';
@@ -153,11 +155,23 @@ export class ChoirRuntime {
   private loggedLag: { lagMs: number; appliedMs: number | null; atMs: number } | null = null;
   private lagHeld = false;
   private lastPageReport = '';
+  /** B's gain advice, judged as the main Mic's is (mic-level-monitor.ts), on B's own track. */
+  private readonly level: MicLevelMonitor;
+  /** Whether A and B sit near each other in the mix. */
+  private readonly balance = new DuetBalanceMonitor();
+  /** B's track counters at the last mix frame, to take each frame's share by difference. */
+  private lastSecondaryCounters: {
+    mixedFrames: number; heavyLimitedSamples: number;
+    primaryEnergy: number; secondaryEnergy: number; balanceSamples: number;
+  } | null = null;
+  /** Energies since the current balance window began. */
+  private balanceWindow = { primaryEnergy: 0, secondaryEnergy: 0, samples: 0 };
   /** B's latest report of its own Mic, and whose and when. */
   private health: (SecondaryMicHealth & { secondaryId: string; receivedAtMs: number }) | null = null;
   private lastCaptureReport = '';
 
   constructor(private readonly deps: ChoirRuntimeDeps) {
+    this.level = new MicLevelMonitor({ sampleRate: deps.session.sampleRate });
     const { session } = deps;
     const open = (socket: object) => (socket as RelaySocket).readyState === WebSocket.OPEN;
     this.seat = new ChoirSeat({
@@ -202,7 +216,11 @@ export class ChoirRuntime {
       }
       const ingested = session.ingestSecondaryMic(frame, sampleRate, nowMs);
       if (!ingested) return;
-      if (ingested.captureRestarted) this.content.reset('b-capture-restarted', { hard: true });
+      this.level.observeReceived(ingested.samples);
+      if (ingested.captureRestarted) {
+        this.content.reset('b-capture-restarted', { hard: true });
+        this.resetLevels();
+      }
       this.content.observeSecondary(ingested.samples, ingested.start);
     };
     this.claims = new ChoirMediaClaims(this.ingress, open, (raw) => {
@@ -324,6 +342,62 @@ export class ChoirRuntime {
   afterMixFrame(nowMs: number) {
     this.askForMedia(nowMs);
     this.placeSecondary(nowMs);
+    this.judgeLevels(nowMs);
+  }
+
+  /**
+   * B's gain advice and the duet's balance, from B's track counters since the
+   * last frame. A new track (its counters start again) starts both afresh.
+   */
+  private judgeLevels(nowMs: number) {
+    const secondary = this.deps.session.secondaryMic;
+    const last = this.lastSecondaryCounters;
+    if (!secondary) {
+      if (last) this.resetLevels();
+      return;
+    }
+    const counters = {
+      mixedFrames: secondary.mixedFrames, heavyLimitedSamples: secondary.heavyLimitedSamples,
+      primaryEnergy: secondary.primaryEnergy, secondaryEnergy: secondary.secondaryEnergy,
+      balanceSamples: secondary.balanceSamples,
+    };
+    this.lastSecondaryCounters = counters;
+    if (!last || counters.mixedFrames < last.mixedFrames || counters.balanceSamples < last.balanceSamples) {
+      if (last) this.resetLevels();
+      this.lastSecondaryCounters = counters;
+      return;
+    }
+    const frames = counters.mixedFrames - last.mixedFrames;
+    if (frames > 0) {
+      const levelChanged = this.level.observeFrame({
+        micLive: true,
+        frameSamples: frames * this.deps.session.frameSamples,
+        heavyLimitedSamples: counters.heavyLimitedSamples - last.heavyLimitedSamples,
+      }, () => ({ songPlaying: this.deps.song.playing(nowMs), micGainDb: secondary.gainDb }));
+      if (levelChanged) {
+        logChoir('b-level', this.level.status());
+        this.deps.productStatusChanged();
+      }
+    }
+    const window = this.balanceWindow;
+    window.primaryEnergy += counters.primaryEnergy - last.primaryEnergy;
+    window.secondaryEnergy += counters.secondaryEnergy - last.secondaryEnergy;
+    window.samples += counters.balanceSamples - last.balanceSamples;
+    if (window.samples < secondary.sampleRate) return;
+    const dbfs = (energy: number) => energy > 0 ? 10 * Math.log10(energy / window.samples) : null;
+    const balanceChanged = this.balance.observeWindow(dbfs(window.primaryEnergy), dbfs(window.secondaryEnergy));
+    this.balanceWindow = { primaryEnergy: 0, secondaryEnergy: 0, samples: 0 };
+    if (balanceChanged) {
+      logChoir('b-balance', this.balance.status());
+      this.deps.productStatusChanged();
+    }
+  }
+
+  private resetLevels() {
+    this.level.reset();
+    this.balance.reset();
+    this.lastSecondaryCounters = null;
+    this.balanceWindow = { primaryEnergy: 0, secondaryEnergy: 0, samples: 0 };
   }
 
   /** The main Mic's captured PCM, as the mixer holds it. */
@@ -399,6 +473,8 @@ export class ChoirRuntime {
         ?? (hasCapture ? null : 'sources-not-streaming'),
       ...(health?.inputClipping ? { inputClipping: true } : {}),
       ...(health?.narrowbandHz ? { narrowbandHz: health.narrowbandHz } : {}),
+      ...(hasCapture && this.level.warning ? { levelWarning: this.level.warning } : {}),
+      ...(hasCapture && this.balance.verdict ? { balance: this.balance.verdict } : {}),
     };
   }
 
@@ -418,6 +494,8 @@ export class ChoirRuntime {
       duetProbe: this.probe.status(),
       duetYoutube: { lagSource: this.lastLagSource, ...this.sampleSong.diagnostics(nowMs) },
       duetLead: this.seat.active() ? { leadMs: this.lead.leadMs, appliedMs: this.lead.appliedMs } : null,
+      duetLevel: this.deps.session.secondaryMic ? this.level.status() : null,
+      duetBalance: this.deps.session.secondaryMic ? this.balance.status() : null,
       duetCapture: (() => {
         const joined = this.seat.active();
         const health = joined ? this.freshHealth(joined.secondaryId, nowMs) : null;
@@ -585,6 +663,9 @@ export class ChoirRuntime {
         const previousGainDb = this.secondaryGainDb;
         this.secondaryGainDb = gainDb;
         deps.session.setSecondaryMicGainDb(gainDb);
+        // As the main Mic's: a lower gain forgets the limiter history, and
+        // too quiet is judged again against the peaks already seen.
+        if (previousGainDb !== null && this.level.noteMicGainChanged(previousGainDb, gainDb)) deps.productStatusChanged();
         console.warn('[mic-gain]', JSON.stringify({ reason: 'second-mic',
           participant: deps.logLabel(joined.secondaryId), previousGainDb, gainDb }));
         return;

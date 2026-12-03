@@ -16,13 +16,15 @@ const ROOM_ROUND_TRIP_MS = 310;
 // The moment after pressing Take Mic in an empty room: the server has given
 // this page the Mic and waits for its first audio.
 const micStarting = state === 'mic-starting';
-// Lyrics open while the song plays with no one on the Mic.
+// Lyrics open while the song plays with no one on the Mic, or while this
+// phone sings.
 const lyricsFree = state === 'lyrics-free';
-const lyricsOpen = state === 'lyrics' || lyricsFree;
-const roomState = LISTENER_VARIANTS.has(state) ? 'listener' : micStarting ? 'empty' : replaySinger ? 'singer' : lyricsFree ? 'change-song' : state;
+const lyricsSinger = state === 'lyrics-singer';
+const lyricsOpen = state === 'lyrics' || lyricsFree || lyricsSinger;
+const roomState = LISTENER_VARIANTS.has(state) ? 'listener' : micStarting ? 'empty' : replaySinger || lyricsSinger ? 'singer' : lyricsFree ? 'change-song' : state;
 const duetState = state === 'duet-invite' || state === 'duet';
 const selfId = 'visual-self';
-const ownerId = state === 'singer' || state === 'recording' || replaySinger ? selfId : 'visual-owner';
+const ownerId = roomState === 'singer' || state === 'recording' ? selfId : 'visual-owner';
 const now = Date.now();
 // Content stress, for the Design Lab: `long` stretches every name and the
 // title, `crowd` fills the room. CI screenshots the default.
@@ -355,7 +357,7 @@ if (micStarting) {
   });
 }
 window.relayRecordingState = recordingStateFor(roomState);
-window.relayListenState = roomSoundStateFor(replaySinger ? 'singer' : state);
+window.relayListenState = roomSoundStateFor(roomState === 'singer' ? 'singer' : state);
 
 // Lyrics come through the production lookup; only the lyrics state has any.
 // The lines are placeholders, not a real song's words.

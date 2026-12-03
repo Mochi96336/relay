@@ -240,11 +240,11 @@ body #start-publisher:not([data-presence-label]):active:not(:disabled)::after {
 @keyframes mic-line-open { from { color: transparent; } }
 @keyframes mic-line-part { from { transform: scaleX(var(--mic-line-reach, 1)); } }
 body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled) {
-  animation: mic-line-open 280ms cubic-bezier(.2, .7, .2, 1) both;
+  animation: mic-line-open 380ms cubic-bezier(.2, .7, .2, 1) both;
 }
 body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)::before,
 body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)::after {
-  animation: mic-line-part 280ms cubic-bezier(.2, .7, .2, 1) both;
+  animation: mic-line-part 380ms cubic-bezier(.2, .7, .2, 1) both;
 }
 body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)::before { transform-origin: left center; }
 body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)::after { transform-origin: right center; }

@@ -3,16 +3,16 @@
    live-state.css and playback-role behavior stays in song-surface.css. */
 .live-shell { padding-top: 18px; padding-bottom: max(22px, env(safe-area-inset-bottom)); }
 .room-header { min-height: 38px; }
-.room-mark { font-size: 15px; letter-spacing: -.04em; }
+.room-mark { font-size: var(--font-title); letter-spacing: -.04em; }
 .song-stage { padding-top: clamp(18px, 3vh, 28px); }
 .youtube-player-shell { position: relative; width: 100%; margin-left: 0; min-height: 200px; aspect-ratio: 16 / 9; overflow: hidden; border-color: rgba(255,255,255,.07); border-radius: var(--radius-card); }
 .youtube-player-shell > div, .youtube-player-shell iframe { position: absolute; inset: 0; display: block; width: 100%; height: 100%; min-height: 200px; aspect-ratio: auto; border: 0; }
-.youtube-readout { margin: 7px 2px 0; color: #8c8f95; font-size: 11px; }
+.youtube-readout { margin: 7px 2px 0; color: #8c8f95; font-size: var(--font-support); }
 /* Holder already has the real YouTube controls plus song identity above them.
    Repeating Playing + time underneath only lengthens the singing surface. */
 .song-stage[data-playback-role="holder"] .youtube-readout { display: none; }
 .song-device-note { color: #85888f; }
-#youtube-note { max-width: 46ch; color: #7f8289; font-size: 11px; }
+#youtube-note { max-width: 46ch; color: #7f8289; font-size: var(--font-support); }
 .performance-stage { padding-top: clamp(24px, 4vh, 36px); }
 .performance-stage > .section-label { margin-bottom: 10px; }
 
@@ -28,7 +28,7 @@
 .voice-presence-wave { fill: rgba(238,234,226,.18); stroke: rgba(247,244,237,.68); stroke-width: 1.1; stroke-linejoin: round; filter: drop-shadow(0 0 6px rgba(240,237,229,.06)); opacity: .96; transition: opacity 100ms linear; }
 .voice-input-meter[data-active="false"] .voice-presence-wave { opacity: 0; }
 .voice-copy { min-height: 0; }
-.voice-copy strong { max-width: 22ch; font-size: clamp(24px, 6.3vw, 32px); line-height: 1.04; letter-spacing: -.035em; font-weight: 640; }
+.voice-copy strong { max-width: 22ch; font-size: var(--font-display); line-height: var(--leading-tight); letter-spacing: -.035em; font-weight: var(--weight-strong); }
 .voice-copy span { margin-top: 5px; }
 .mic-actions { min-height: 38px; margin-top: 10px; }
 

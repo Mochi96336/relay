@@ -328,7 +328,7 @@ test('localized Mic labels come only from the Mic action presenter', () => {
   const confirmStart = actionCss.indexOf('#confirm-takeover {', micStart);
   assert.ok(micStart >= 0 && confirmStart > micStart);
   const micRules = actionCss.slice(micStart, confirmStart);
-  assert.match(micRules, /font-size:\s*13px/);
+  assert.match(micRules, /font-size:\s*var\(--font-body\)/);
   assert.doesNotMatch(actionCss, /#start-publisher::after/);
   assert.doesNotMatch(styleCss, /#start-publisher::after|Take over mic|content:\s*"Take mic"/);
   assert.match(micActions, /publisherButton\.textContent = t\('mic\.takeover'\)/);

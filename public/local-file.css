@@ -26,8 +26,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 17px;
-  font-weight: 640;
+  font-size: var(--font-title);
+  font-weight: var(--weight-strong);
   letter-spacing: -.01em;
 }
 .local-file-source {
@@ -37,12 +37,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--dim);
-  font-size: 11px;
+  font-size: var(--font-support);
 }
 .local-file-now .text-action {
   flex: none;
   min-height: 44px;
-  font-size: 12px;
+  font-size: var(--font-body);
 }
 
 .local-file-transport {
@@ -55,13 +55,13 @@
 .local-file-play {
   min-width: 44px;
   min-height: 44px;
-  font-size: 13px;
-  font-weight: 620;
+  font-size: var(--font-body);
+  font-weight: var(--weight-strong);
   text-align: left;
 }
 .local-file-time {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-support);
   font-variant-numeric: tabular-nums;
 }
 .local-file-note:empty { display: none; }
@@ -86,10 +86,10 @@
   -webkit-tap-highlight-color: transparent;
 }
 .local-file-mix > summary::-webkit-details-marker { display: none; }
-.local-file-mix > summary span { font-size: 13px; font-weight: 620; }
+.local-file-mix > summary span { font-size: var(--font-body); font-weight: var(--weight-strong); }
 .local-file-mix > summary output {
   color: #b6b8bd;
-  font-size: 12px;
+  font-size: var(--font-support);
   font-variant-numeric: tabular-nums;
 }
 .local-file-mix-body {

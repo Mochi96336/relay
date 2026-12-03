@@ -241,7 +241,7 @@
   overflow: auto;
   padding: 12px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: #0a0b0d;
   color: #8d9097;
   font: 10px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;

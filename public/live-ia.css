@@ -645,11 +645,3 @@ body #load-youtube::before {
   margin: auto;
 }
 
-/* The speaker's glyph starts on the page's left edge, as Record's dot does;
-   its 44 px press area still reaches right from there. */
-html body .live-actions .local-sound-control #listen-toggle {
-  justify-items: start;
-}
-/* The speaker is drawn from x = 5 of its 24 grid; its view box starts at
-   x = 4 (index.html), so the stroke, not the empty margin, meets the edge,
-   and nothing is drawn outside the icon's own box. */

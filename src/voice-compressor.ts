@@ -15,8 +15,13 @@
  *   limiter after it has less to do.
  *
  * Singing is judged against the voice's own floor, as in backing-follow.ts.
- * It compresses only a voice shown not to carry the song (`setAllowed`, fed
- * by voice-bleed-detector.ts); until then, and while it does, it is unity.
+ *
+ * It compresses a voice that carries the song too. That copy moves with the
+ * compressor's gain against the song itself, but on 2026-11-28's Takes, with
+ * the copy 3-15 dB under the song in the mix, forced compression moved the
+ * song in the mix by about 1 dB (1.7 at most) and could not be heard, while
+ * the compressed voice was steadier. Holding such a voice uncompressed cost
+ * the singers it was there for.
  */
 
 export const VOICE_COMPRESSOR_RATIO = 3;
@@ -45,8 +50,6 @@ const SINGING_RELATIVE_GATE_DB = 20;
 const MAKEUP_FADE_END_DB = 30;
 const FLOOR_RISE_DB_PER_SECOND = 0.5;
 const SILENT_MEAN_SQUARE = 1e-15;
-/** How fast the compressor fades in or out when a Mic is shown clean or bleeding. */
-const AMOUNT_FADE_SECONDS = 2;
 
 function onePoleCoefficient(timeConstantMs: number, sampleRate: number) {
   return 1 - Math.exp(-1 / ((timeConstantMs / 1000) * sampleRate));
@@ -67,11 +70,7 @@ export class VoiceCompressor {
   private readonly release: number;
   private readonly tracking: number;
   private readonly floorRisePerSample: number;
-  private readonly amountStep: number;
   private enabled = true;
-  /** 0..1, how much of the compression is applied; it keeps learning the voice at 0. */
-  private amount = 0;
-  private amountTarget = 0;
   private meanSquare = 0;
   private floorDb: number | null = null;
   /** Singing energy before and after the reduction: the threshold and the loudness-keeping make-up. */
@@ -86,16 +85,6 @@ export class VoiceCompressor {
     this.release = onePoleCoefficient(RELEASE_MS, sampleRate);
     this.tracking = onePoleCoefficient(TRACKING_SECONDS * 1000, sampleRate);
     this.floorRisePerSample = FLOOR_RISE_DB_PER_SECOND / sampleRate;
-    this.amountStep = 1 / (AMOUNT_FADE_SECONDS * sampleRate);
-  }
-
-  /**
-   * Whether this voice may be compressed: only once it is shown not to carry
-   * the song (voice-bleed-detector.ts). A copy of the song in the voice would
-   * move with the compression against the song itself. Fades over 2 s.
-   */
-  setAllowed(allowed: boolean) {
-    this.amountTarget = allowed ? 1 : 0;
   }
 
   /** A premixed capture carries the song: compressing it would pump the music. */
@@ -114,8 +103,6 @@ export class VoiceCompressor {
     this.singingSamples = 0;
     this.makeupDb = 0;
     this.reductionDb = 0;
-    this.amount = 0;
-    this.amountTarget = 0;
   }
 
   /** This voice's singing level, dBFS mean square; null before it has sung. */
@@ -163,19 +150,12 @@ export class VoiceCompressor {
     // through a held phrase and would take the make-up off soft lines.
     const makeupShare = singingDb === null ? 0 : Math.min(1, Math.max(0,
       (levelDb - (singingDb - MAKEUP_FADE_END_DB)) / (MAKEUP_FADE_END_DB - SINGING_RELATIVE_GATE_DB)));
-    if (this.amount !== this.amountTarget) {
-      this.amount = this.amountTarget > this.amount
-        ? Math.min(this.amountTarget, this.amount + this.amountStep)
-        : Math.max(this.amountTarget, this.amount - this.amountStep);
-    }
-    if (this.amount === 0) return 1;
-    return 10 ** ((this.amount * (this.makeupDb * makeupShare - this.reductionDb)) / 20);
+    return 10 ** ((this.makeupDb * makeupShare - this.reductionDb) / 20);
   }
 
   status() {
     return {
       enabled: this.enabled,
-      amount: Math.round(this.amount * 100) / 100,
       singingDbfs: this.singingDbfs === null ? null : Math.round(this.singingDbfs * 10) / 10,
       reductionDb: Math.round(this.reductionDb * 10) / 10,
       makeupDb: Math.round(this.makeupDb * 10) / 10,

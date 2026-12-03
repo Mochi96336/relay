@@ -294,6 +294,8 @@ export class AudioSession {
 
   private backingUnplayableRunFrames = 0;
   private clippedSamples = 0;
+  /** Summed samples that were not a number, sent as silence instead. */
+  private nonFiniteSamples = 0;
   private limitedSamples = 0;
   private heavyLimitedSamples = 0;
 
@@ -1069,13 +1071,10 @@ export class AudioSession {
   /** The voice compressor and output level, for the room's balance log; null where off. */
   dynamicsStatus() {
     return {
-      compressor: this.micTrack.compressor
-        ? { ...this.micTrack.compressor.status(), ...this.micTrack.bleed!.status() }
-        : null,
-      secondaryCompressor: this.secondary?.track.compressor
-        ? { ...this.secondary.track.compressor.status(), ...this.secondary.track.bleed!.status() }
-        : null,
+      compressor: this.micTrack.compressor?.status() ?? null,
+      secondaryCompressor: this.secondary?.track.compressor?.status() ?? null,
       output: this.outputLoudness?.status() ?? null,
+      nonFiniteSamples: this.nonFiniteSamples,
     };
   }
 
@@ -1328,11 +1327,7 @@ export class AudioSession {
         evidenceMissing: micEvidenceMissing,
         audibleMissing: micAudibleMissing,
       });
-      const voice = duet ? this.withSecondaryVoice(duet, i, processedVoice.voice, song[i] / 32768, songGain) : processedVoice.voice;
-      const bleed = this.micTrack.bleed;
-      if (bleed && bleed.push(processedVoice.voice, song[i] / 32768, songGain)) {
-        this.micTrack.compressor?.setAllowed(!bleed.bleedingSong);
-      }
+      const voice = duet ? this.withSecondaryVoice(duet, i, processedVoice.voice) : processedVoice.voice;
       if (processedVoice.limited) this.limitedSamples += 1;
       if (processedVoice.heavilyLimited) this.heavyLimitedSamples += 1;
       // Release only once the departing source has run out: silent at the
@@ -1372,7 +1367,11 @@ export class AudioSession {
         micAudibleMissing,
         backingSourceMissing,
       );
-      const value = this.outputLoudness ? this.outputLoudness.process(summed, this.bus.duckAmount) : summed;
+      // Never pass on a sample that is not a number: it would hold the output
+      // stage's meter and limiter, and the room, silent.
+      const finiteSum = Number.isFinite(summed) ? summed : 0;
+      if (finiteSum !== summed) this.nonFiniteSamples += 1;
+      const value = this.outputLoudness ? this.outputLoudness.process(finiteSum, this.bus.duckAmount) : finiteSum;
 
       // Normal two-source peaks have already had deterministic summing headroom
       // reserved. Keep this clamp as an invariant/backstop for unexpected future
@@ -1467,7 +1466,7 @@ export class AudioSession {
    * ceiling, and a singer alone is untouched. B fades in and out over
    * SECONDARY_BLEND_MS, so joining is not a click.
    */
-  private withSecondaryVoice(duet: SecondaryFrame, i: number, primaryVoice: number, song: number, songGain: number) {
+  private withSecondaryVoice(duet: SecondaryFrame, i: number, primaryVoice: number) {
     const { secondary, plan, read } = duet;
     const sourceSample = read.slew ? read.slew.firstPosition + i * read.slew.rate : plan.micReadStart + i;
     const evidenceMissing = read.slew
@@ -1483,11 +1482,6 @@ export class AudioSession {
       evidenceMissing,
       audibleMissing: sourceSample < 0 || evidenceMissing,
     });
-    // B's own voice decides whether B may be compressed, as A's does for A.
-    const bleed = secondary.track.bleed;
-    if (bleed && bleed.push(processed.voice, song, songGain)) {
-      secondary.track.compressor?.setAllowed(!bleed.bleedingSong);
-    }
     const target = secondary.audible && secondary.pendingLagMs === null ? 1 : 0;
     secondary.blend = secondary.blend < target
       ? Math.min(target, secondary.blend + duet.blendStep)

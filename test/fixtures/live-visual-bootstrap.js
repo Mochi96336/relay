@@ -270,7 +270,9 @@ function recordingStateFor(nextState) {
       commandError: null,
     };
   }
-  const empty = nextState === 'empty' || nextState === 'change-song';
+  // Changing the song leaves the current one playing: the Robot keeps the mix
+  // running, so a Take can record the music with nobody on the Mic.
+  const empty = nextState === 'empty';
   const blockingIssue = nextState === 'recording-blocked'
     ? ROBOT_BACKING_STALLED
     : state === 'system-progress' ? BACKING_PREPARING : null;

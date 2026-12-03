@@ -16,6 +16,7 @@ let httpStatus = null;
 let open = false;
 
 function updateScrollHint() {
+  panel.dataset.moreAbove = String(panel.scrollTop > 1);
   panel.dataset.moreBelow = String(panel.scrollTop + panel.clientHeight < panel.scrollHeight - 1);
 }
 

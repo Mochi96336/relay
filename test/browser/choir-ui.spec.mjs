@@ -94,6 +94,8 @@ test('only someone other than the Mic owner sees + Second Mic, and one tap joins
   await consent(page, accepted);
   // Joined: the heading carries the duet's progress; the Mic row only offers leaving.
   await expect(page.locator('#choir-withdraw')).toBeVisible();
+  // The pointer still rests where it tapped; compare the two words at rest.
+  await page.mouse.move(0, 0);
   const buttonStyles = await page.evaluate(() => {
     const properties = ['borderRadius', 'borderWidth', 'backgroundColor', 'padding', 'fontSize', 'fontWeight', 'color'];
     const style = id => { const css = getComputedStyle(document.getElementById(id));

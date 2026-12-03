@@ -285,11 +285,13 @@ function recordingStateFor(nextState) {
   };
 }
 
+// Room sound on this phone is paused from the press of Take Mic until the Mic
+// is put down (listen.js forceMicMute), so nothing it plays reaches the Mic.
 function roomSoundStateFor(nextState) {
-  if (nextState === 'singer' || nextState === 'recording') {
+  if (nextState === 'singer' || nextState === 'recording' || nextState === 'mic-starting') {
     return {
       state: 'mic-muted',
-      phase: 'mic-owned',
+      phase: nextState === 'mic-starting' ? 'mic-starting' : 'mic-owned',
       muted: true,
       forcedReason: 'mic',
       volumePercent: 100,
@@ -332,7 +334,7 @@ if (micStarting) {
   });
 }
 window.relayRecordingState = recordingStateFor(roomState);
-window.relayListenState = roomSoundStateFor(micStarting ? 'empty' : state);
+window.relayListenState = roomSoundStateFor(replaySinger ? 'singer' : state);
 
 // Lyrics come through the production lookup; only the lyrics state has any.
 // The lines are placeholders, not a real song's words.
@@ -472,7 +474,24 @@ if (replay) {
       }
       window.dispatchEvent(new CustomEvent('relay-presence-state', { detail: next.presence }));
       window.dispatchEvent(new CustomEvent('relay-mic-action-state', { detail: next.mic }));
-      view = { role: mine() && !next.micFree ? 'holder' : 'observer', isMicOwner: mine() && !next.micFree, isMicFree: next.micFree };
+      // This phone's own Mic, as listen.js, app.js and mix-controls.js report
+      // it: Room sound paused while it holds the Mic; the slider usable once
+      // the Mic is up; the rail closed when the Mic is put down or taken.
+      const holding = mine() && !next.micFree;
+      window.dispatchEvent(new CustomEvent('relay-listen-state', {
+        detail: roomSoundStateFor(holding ? (name === 'starting' ? 'mic-starting' : 'singer') : 'listener'),
+      }));
+      const micGain = document.querySelector('#mic-gain');
+      if (!holding) {
+        window.dispatchEvent(new CustomEvent('relay-microphone-local-state', { detail: { active: false } }));
+        micGain?.setAttribute('disabled', '');
+      } else if (name === 'starting') {
+        micGain?.setAttribute('disabled', '');
+      } else if (name === 'live') {
+        window.dispatchEvent(new CustomEvent('relay-microphone-local-state', { detail: { active: true } }));
+        micGain?.removeAttribute('disabled');
+      }
+      view = { role: holding ? 'holder' : 'observer', isMicOwner: holding, isMicFree: next.micFree };
       window.dispatchEvent(new CustomEvent('relay:playback-view', {
         detail: { ...view, timeline: songSnapshot, room: songRoom },
       }));

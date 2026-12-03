@@ -27,7 +27,10 @@
 .more-menu > summary {
   min-width: 44px;
   min-height: 44px;
-  margin-right: calc(-1 * var(--space-related));
+  /* Pulls the 44px target out so the last dot, not the box, meets the
+     content's right edge: optical alignment, not spacing. */
+  /* stylelint-disable-next-line declaration-property-value-allowed-list -- measured to the ••• glyph */
+  margin-right: -10px;
   list-style: none;
   display: inline-flex;
   align-items: center;

@@ -361,6 +361,11 @@ if (duetState) {
   window.dispatchEvent(new CustomEvent('relay-choir-availability', { detail: { available: true } }));
   window.dispatchEvent(new CustomEvent('relay-presence-state', { detail: window.relayPresenceState }));
 }
+// On the holder's phone the live publisher (app.js) says its Mic is on; that
+// is what opens the Mic gain rail. No publisher runs here, so say it for it.
+if (ownerId === selfId) {
+  window.dispatchEvent(new CustomEvent('relay-microphone-local-state', { detail: { active: true } }));
+}
 
 const playbackRole = roomState === 'empty'
   ? 'empty'

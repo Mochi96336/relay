@@ -16,6 +16,8 @@ const SONG_DUCK_RAMP_MS = 150;
  * that semantic join.
  */
 const SOURCE_JOIN_SAFETY_CROSSFADE_MS = 10;
+/** The song-follows-voice gain glides with this time constant, so no step is audible. */
+const SONG_BALANCE_SMOOTHING_MS = 50;
 
 /**
  * Worst-case linear sum of a limited voice plus the song at `songGain`. A
@@ -52,6 +54,15 @@ export type MixBusOptions = {
 export class MixBus {
   private readonly backingGain: number;
   private readonly backingSumHeadroomGain: number;
+  /**
+   * The song-follows-voice gain on top of `backingGain`, linear, applied only
+   * under a voice (it scales the ducked song). Exactly 1 leaves the bus
+   * arithmetic as it was; otherwise the summing headroom follows the song
+   * gain actually in use, so a raised song cannot clip the sum.
+   */
+  private balance = 1;
+  private balanceTarget = 1;
+  private readonly balanceCoefficient: number;
   private readonly voiceCeiling: number;
   private readonly duckStep: number;
   private readonly joinSafetyStep: number;
@@ -83,6 +94,16 @@ export class MixBus {
       1,
       Math.round((SOURCE_JOIN_SAFETY_CROSSFADE_MS / 1000) * options.sampleRate),
     );
+    this.balanceCoefficient = 1 - Math.exp(-1 / ((SONG_BALANCE_SMOOTHING_MS / 1000) * options.sampleRate));
+  }
+
+  /** Where the song-follows-voice gain should go, dB. It glides there per sample. */
+  setBalanceDb(gainDb: number) {
+    this.balanceTarget = Number.isFinite(gainDb) ? 10 ** (gainDb / 20) : 1;
+  }
+
+  get balanceDb() {
+    return 20 * Math.log10(this.balance);
   }
 
   get micExpected() {
@@ -170,14 +191,21 @@ export class MixBus {
     } else if (this.duck > target) {
       this.duck = Math.max(target, this.duck - this.duckStep);
     }
+    if (this.balance !== this.balanceTarget) {
+      const next = this.balance + (this.balanceTarget - this.balance) * this.balanceCoefficient;
+      this.balance = Math.abs(next - this.balanceTarget) < 1e-6 ? this.balanceTarget : next;
+    }
   }
 
   get songGain() {
-    return 1 + this.duck * (this.backingGain - 1);
+    return 1 + this.duck * (this.backingGain * this.balance - 1);
   }
 
   get headroomGain() {
-    return 1 + this.duck * (this.backingSumHeadroomGain - 1);
+    const twoSource = this.balance === 1
+      ? this.backingSumHeadroomGain
+      : sumHeadroomGain(this.voiceCeiling, this.backingGain * this.balance);
+    return 1 + this.duck * (twoSource - 1);
   }
 
   /** Whether both sources own the bus at this sample, counting release holds. */

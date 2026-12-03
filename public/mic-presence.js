@@ -248,11 +248,12 @@ if (meter && wave) {
     const anything = drawn.some((p) => p.amplitude > 0.05);
     wave.setAttribute('d', anything ? `${smooth(upper)} L ${lower[0].x} ${lower[0].y} ${smooth(lower).replace(/^M [^Q]+/, '')} Z` : '');
 
-    const lighting = ignitedAt === null ? 0 : clamp((now() - ignitedAt) / IGNITE_MS, 0, 1);
+    // Without animation frames there is no light-up to show: draw it lit.
+    const lighting = ignitedAt === null ? 0 : animationFrame ? clamp((now() - ignitedAt) / IGNITE_MS, 0, 1) : 1;
     const reach = (1 - Math.pow(1 - lighting, 3)) * CENTER_X;
     lit?.setAttribute('d', reach > 0 ? `M ${(CENTER_X - reach).toFixed(2)} ${CENTER_Y} L ${(CENTER_X + reach).toFixed(2)} ${CENTER_Y}` : '');
 
-    if (easing || (lighting > 0 && lighting < 1)) schedule();
+    if (animationFrame && (easing || (lighting > 0 && lighting < 1))) schedule();
     else lastFrameAt = null;
   }
 

@@ -82,7 +82,7 @@ test('frequency evidence remains truthful timbre data and is not painted as fake
   assert.doesNotMatch(presence, /WebSocket|mix-health/);
   // Animation frames only ease the drawn band toward the latest measured
   // shape and stop once it arrives; no motion exists without a measurement.
-  assert.match(presence, /if \(easing \|\| \(lighting > 0 && lighting < 1\)\) schedule\(\);/);
+  assert.match(presence, /if \(animationFrame && \(easing \|\| \(lighting > 0 && lighting < 1\)\)\) schedule\(\);/);
   assert.equal(presence.match(/animationFrame\(draw\)/g)?.length, 1);
   assert.doesNotMatch(state, /@keyframes|voice-breathe|preparing-pulse/);
   assert.doesNotMatch(composition, /@keyframes|voice-breathe|preparing-pulse/);

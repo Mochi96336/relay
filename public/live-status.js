@@ -1,5 +1,5 @@
 import { authorityState } from './authority-freshness.js';
-import { productIssueTitleKey } from './product-issue-copy.js';
+import { productIssueTitle, productIssueTitleKey } from './product-issue-copy.js';
 import { sendParticipantAuthentication } from './participant-auth.js';
 import { wsUrl } from './ws-url.js';
 import { waitForSocketOpen } from './socket-open.js';
@@ -345,7 +345,7 @@ if (
     const issue = Array.isArray(status.issues)
       ? status.issues.find(issue => issue?.code === attention.code && issue?.scope === attention.scope) ?? attention
       : attention;
-    attentionCopy.textContent = t(productIssueTitleKey(issue));
+    attentionCopy.textContent = productIssueTitle(issue, t);
     attentionRegion.hidden = false;
     attentionRegion.dataset.scope = attention.scope || '';
     attentionRegion.dataset.severity = attention.severity || 'warning';

@@ -18,6 +18,10 @@ const COMMANDS = new Map([
   ['choir-secondary-media-claim-request', () => ({})],
   ['choir-secondary-gain', (p) => ({ micGainDb: p.micGainDb })],
   ['choir-secondary-page', (p) => ({ page: p.page })],
+  ['choir-secondary-health', (p) => ({
+    generation: p.generation, capture: p.capture, captureLevel: p.captureLevel,
+    captureClippingRecent: p.captureClippingRecent, captureNarrowbandHz: p.captureNarrowbandHz,
+  })],
   ['choir-secondary-song-anchor', (p) => ({
     videoId: p.videoId, state: p.state, currentTime: p.currentTime,
     playbackRate: p.playbackRate, captureAnchor: p.captureAnchor, leadMs: p.leadMs,

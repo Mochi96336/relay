@@ -57,6 +57,10 @@ export type ProductDuet = {
   /** B's test tone is running (B asked, or B just joined). */
   realigning?: boolean;
   realignBlockedReason?: 'take-active' | 'calibration-active' | 'sources-not-streaming' | null;
+  /** B's page saw its input flatten since its last report. */
+  inputClipping?: boolean;
+  /** B's Mic carries nothing above this, Hz (a headset in call mode). */
+  narrowbandHz?: number;
 };
 
 /**
@@ -338,6 +342,13 @@ export function buildProductViewModel(input: ProductViewModelInput): ProductStat
       inTransit: input.micAudioInTransit === true,
       levelWarning: mic === 'live' ? input.micLevelWarning ?? null : null,
     },
+    ...(input.duet && input.micOwnerId ? {
+      secondaryMic: {
+        connected: input.duet.state !== 'joined',
+        inputClipping: input.duet.inputClipping === true,
+        narrowband: typeof input.duet.narrowbandHz === 'number',
+      },
+    } : {}),
     takeLifecycle: input.take.lifecycle,
     performanceActive,
     timingState: timing,

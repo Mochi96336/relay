@@ -1,4 +1,10 @@
-import { enforceUnprocessedCapture } from './capture-observability.js';
+import {
+  captureClippingSnapshot,
+  captureLevelSnapshot,
+  captureRecentInputClippingDetected,
+  enforceUnprocessedCapture,
+  readCaptureSettings,
+} from './capture-observability.js';
 import { createMicCaptureGraph } from './mic-capture-graph.js';
 import { claimMicrophoneAudio } from './audio-session-policy.js';
 import { createMicOpusTrial } from './mic-opus-trial.js';
@@ -73,6 +79,10 @@ export class ChoirSecondaryCapture {
     this.opus = null;
     /** Capture timing of chunks queued for Opus, by first sample, until sent. */
     this.queuedAnchors = new Map();
+    /** What B's page reports of its own Mic (healthReport), as the main Mic's uplink health does. */
+    this.captureSettings = null;
+    this.latestLevel = null;
+    this.clippedSinceReport = false;
   }
 
   /** The AudioPacket version B registers and sends with. */
@@ -111,6 +121,9 @@ export class ChoirSecondaryCapture {
       this.stream = stream;
       await enforceUnprocessedCapture(stream);
       if (this.epoch !== epoch) return null;
+      this.captureSettings = readCaptureSettings(stream);
+      this.latestLevel = null;
+      this.clippedSinceReport = false;
       const rate = context.sampleRate;
       if (!Number.isSafeInteger(rate) || rate < 8_000 || rate > 192_000)
         throw new Error('Invalid capture sample rate');
@@ -158,8 +171,6 @@ export class ChoirSecondaryCapture {
         onProcessorError: () => revoke(),
         onInputDeviceChanged: () => revoke(),
         onInputDeviceRemoved: () => revoke(),
-        // No visual DSP worker in the experimental secondary path.
-        WorkerClass: null,
       });
       return rate;
     } catch (error) {
@@ -220,8 +231,14 @@ export class ChoirSecondaryCapture {
       this.fail('input-gap');
       return;
     }
+    if (event.data?.type === 'input-level') {
+      this.latestLevel = captureLevelSnapshot(event.data);
+      if (captureRecentInputClippingDetected(captureClippingSnapshot(event.data))) this.clippedSinceReport = true;
+      return;
+    }
     if (!value) return;
     const pcm = value.buffer;
+    graph.submitVisualAnalysis(pcm);
     // Own the Worklet buffer before doing any fallible clock or network work.
     // A capture-clock failure stops the graph, but must still exit this scope.
     try {
@@ -279,6 +296,24 @@ export class ChoirSecondaryCapture {
       // Do not test this.epoch: fail() increments it before this finally runs.
       graph.returnBuffer(pcm);
     }
+  }
+
+  /**
+   * What B's page has seen of its own Mic since the last report: the browser's
+   * applied settings, the latest level, a flat-topped input, and a narrowband
+   * Mic. Null without a running capture. Clipping restarts with each report.
+   */
+  healthReport() {
+    if (!this.graph || this.generation === null) return null;
+    const report = {
+      generation: this.generation >>> 0,
+      capture: this.captureSettings,
+      captureLevel: this.latestLevel,
+      captureClippingRecent: this.clippedSinceReport,
+      captureNarrowbandHz: this.graph.visualAnalysis?.narrowbandHz ?? null,
+    };
+    this.clippedSinceReport = false;
+    return report;
   }
 
   /** An encoded Opus packet, sent on B's media socket if it can take it now. */

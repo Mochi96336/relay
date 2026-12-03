@@ -21,6 +21,8 @@ export class ChoirSecondaryCapture {
   clockWallOriginMs: number | null;
   clockSampleOrigin: number;
   opus: any;
+  /** The browser's applied settings for B's track, as readCaptureSettings reports them. */
+  captureSettings: Record<string, unknown> | null;
   readonly packetVersion: 2 | 3;
   prepare(): Promise<number | null>;
   anchorFor(sampledAtPerformanceMs: number): {
@@ -29,6 +31,14 @@ export class ChoirSecondaryCapture {
     sampleIndex: number;
     mediaDeltaSeconds: number;
     uncertaintyMs: number;
+  } | null;
+  /** What B's page reports of its own Mic; null without a running capture. Clipping restarts with each call. */
+  healthReport(): {
+    generation: number;
+    capture: Record<string, unknown> | null;
+    captureLevel: { peakDbfs: number; rmsDbfs: number } | null;
+    captureClippingRecent: boolean;
+    captureNarrowbandHz: number | null;
   } | null;
   attach(socket: any, sampleRate: number): boolean;
   onCapture(event: { data: unknown }, graph: any, epoch: number): void;

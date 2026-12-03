@@ -75,6 +75,8 @@ export type ProductIssue = {
   cause: ProductIssueCause;
   affects: ProductImpact[];
   recovery: ProductRecovery;
+  /** The second Mic's (Choir B's), rather than the Mic owner's. Absent for everything else. */
+  subject?: 'secondary';
 };
 
 /**
@@ -119,6 +121,13 @@ export type ProductIssueFacts = {
     inTransit?: boolean;
     /** Sustained heavy limiting, or a post-gain peak too low to hear over the song. */
     levelWarning?: MicLevelWarning | null;
+  };
+  /** The second Mic (Choir B), from its own page's reports; absent without one. */
+  secondaryMic?: {
+    /** B's audio is connected to the room. */
+    connected: boolean;
+    inputClipping?: boolean;
+    narrowband?: boolean;
   };
   takeLifecycle: TakeLifecycle;
   audibleProbeRequired?: boolean;
@@ -335,6 +344,24 @@ export function buildProductIssues(facts: ProductIssueFacts): ProductIssue[] {
       affects: ['voice', 'recording'],
       recovery: 'none',
     });
+  }
+
+  // The second Mic, from what B's own page reports: after everything of the
+  // Mic owner's, so it never takes the place of the owner's own attention.
+  const secondary = facts.secondaryMic;
+  if (secondary?.connected) {
+    if (secondary.inputClipping) {
+      issues.push({
+        code: 'mic-input-clipping', scope: 'mic', severity: 'warning', cause: 'mic-input-clipping',
+        affects: ['voice', 'recording'], recovery: 'adjust-input', subject: 'secondary',
+      });
+    }
+    if (secondary.narrowband) {
+      issues.push({
+        code: 'mic-narrowband', scope: 'mic', severity: 'warning', cause: 'mic-narrowband',
+        affects: ['voice', 'recording'], recovery: 'none', subject: 'secondary',
+      });
+    }
   }
 
   if (facts.takeLifecycle === 'failed') {

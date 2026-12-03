@@ -41,3 +41,14 @@ export function productIssueTitleKey(issue) {
   const code = typeof issue?.code === 'string' ? issue.code : '';
   return causeTitles[cause] ?? codeTitles[code] ?? 'system.attention';
 }
+
+/**
+ * The issue's title as shown; the second Mic's (Choir B's) is named as such,
+ * so the same words never read as the Mic owner's.
+ * @param {{code?: unknown, cause?: unknown, recovery?: unknown, subject?: unknown} | null | undefined} issue
+ * @param {(key: string, vars?: Record<string, unknown>) => string} t
+ */
+export function productIssueTitle(issue, t) {
+  const title = t(productIssueTitleKey(issue));
+  return issue?.subject === 'secondary' ? t('system.issue.secondary', { title }) : title;
+}

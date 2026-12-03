@@ -281,7 +281,11 @@ const BLUETOOTH_INPUT = /airpods|bluetooth|藍牙|蓝牙|hands-?free|\bbuds/i;
 function describeCaptureDevice(status, t) {
   const capture = status?.audio?.captureAndSender?.capture;
   if (!status?.source?.micConnected || !capture) return unknown(t, 'device', 'diag.mic.device');
+  return captureDeviceRow(capture, t, 'device');
+}
 
+/** The device row for one capture's own report; the second Mic's uses it too. */
+export function captureDeviceRow(capture, t, id) {
   const inputLabel = typeof capture.inputLabel === 'string' ? capture.inputLabel : '';
   const parts = [inputLabel, capture.device].filter((part) => typeof part === 'string' && part);
   const value = parts.length > 0 ? parts.join(' · ') : t('diag.unknown');
@@ -299,7 +303,7 @@ function describeCaptureDevice(status, t) {
   }
   if (!inputLabel) notes.push(t('diag.mic.device.unnamedNote'));
   return row(
-    'device',
+    id,
     t('diag.mic.device'),
     value,
     notes.join(t('diag.sentenceGap')),

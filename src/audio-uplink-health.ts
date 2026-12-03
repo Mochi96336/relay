@@ -228,7 +228,7 @@ function record(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
-function parseCaptureAppliedSettings(value: unknown): AudioCaptureAppliedSettings | null | undefined {
+export function parseCaptureAppliedSettings(value: unknown): AudioCaptureAppliedSettings | null | undefined {
   if (value === null) return null;
   const capture = record(value);
   if (!capture) return undefined;
@@ -254,7 +254,7 @@ function parseCaptureAppliedSettings(value: unknown): AudioCaptureAppliedSetting
   };
 }
 
-function parseCaptureLevel(value: unknown): AudioCaptureLevel | null | undefined {
+export function parseCaptureLevel(value: unknown): AudioCaptureLevel | null | undefined {
   if (value === null) return null;
   const level = record(value);
   if (!level) return undefined;

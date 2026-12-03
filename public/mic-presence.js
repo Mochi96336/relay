@@ -268,10 +268,22 @@ if (meter && wave) {
       return target;
     });
 
-    const upper = drawn.map((p) => ({ x: p.x, y: centerY - p.amplitude }));
-    const lower = drawn.map((p) => ({ x: p.x, y: centerY + p.amplitude })).reverse();
-    const anything = drawn.some((p) => p.amplitude > 0.05);
-    wave.setAttribute('d', anything ? `${smooth(upper)} L ${lower[0].x} ${lower[0].y} ${smooth(lower).replace(/^M [^Q]+/, '')} Z` : '');
+    // The wave is drawn only where there is sound. Its outline along a flat
+    // stretch was a second line over the light: put down, the room's line
+    // (brighter once the Mic is free) hid the light withdrawing.
+    const runs = [];
+    drawn.forEach((point, index) => {
+      if (point.amplitude <= 0.05) return;
+      const run = runs[runs.length - 1];
+      if (run && index <= run.end + 2) run.end = index;
+      else runs.push({ start: index, end: index });
+    });
+    wave.setAttribute('d', runs.map(({ start, end }) => {
+      const run = drawn.slice(Math.max(0, start - 1), end + 2);
+      const upper = run.map((p) => ({ x: p.x, y: centerY - p.amplitude }));
+      const lower = run.map((p) => ({ x: p.x, y: centerY + p.amplitude })).reverse();
+      return `${smooth(upper)} L ${lower[0].x} ${lower[0].y} ${smooth(lower).replace(/^M [^Q]+/, '')} Z`;
+    }).join(' '));
 
     // Without animation frames there is no light-up to show: draw it lit
     // (and put out at once).

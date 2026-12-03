@@ -240,7 +240,8 @@ test('the band is drawn at its own size: a wider band shows more of the past, at
     const page = await loadPresence(fakeWindow, meter);
     try {
       sing(fakeWindow, 'owner-a', 1, { f0Hz: 523.3, pitchConfidence: 0.95 });
-      for (let i = 0; i < 40; i += 1) fakeWindow.emit('relay-room-mic-presence', presenceFrame('owner-a', 1, { rmsDbfs: -20, f0Hz: 523.3, pitchConfidence: 0.95 }));
+      // Enough voice to fill even a computer's band: the wave is drawn only where there is sound.
+      for (let i = 0; i < 160; i += 1) fakeWindow.emit('relay-room-mic-presence', presenceFrame('owner-a', 1, { rmsDbfs: -20, f0Hz: 523.3, pitchConfidence: 0.95 }));
       const xs = [...(wave.attributes.get('d') ?? '').matchAll(/(?:M|L|Q -?[\d.]+ -?[\d.]+) (-?[\d.]+) -?[\d.]+/g)].map((m) => Number(m[1]));
       bands[width] = { xs: tops(wave, 34), viewBox: svg.attributes.get('viewBox'), baseline: baseline.attributes.get('d'), right: Math.max(...xs), points: xs.length };
     } finally {
@@ -260,6 +261,28 @@ test('the band is drawn at its own size: a wider band shows more of the past, at
   const narrow = spacing(bands[350].xs);
   const wide = spacing(bands[480].xs);
   assert.ok(Math.abs(wide - narrow) <= 1.5, `one note, one spacing in pixels (${narrow} vs ${wide})`);
+});
+
+test('the wave is drawn only where there is sound, so a quiet stretch shows the light alone', async () => {
+  const fakeWindow = new FakeWindow();
+  const { meter, wave } = fakeMeter({ width: 350, height: 68 });
+  fakeWindow.relayProductAuthority = authority('live', 'owner-a');
+  const page = await loadPresence(fakeWindow, meter);
+  try {
+    sing(fakeWindow, 'owner-a', 1);
+    // The singer goes quiet: silence enters at the centre, the phrase flows out.
+    for (let i = 0; i < 8; i += 1) fakeWindow.emit('relay-room-mic-presence', presenceFrame('owner-a', 1, { rmsDbfs: -90, f0Hz: null, pitchConfidence: 0 }));
+    const d = wave.attributes.get('d') ?? '';
+    const xs = [...d.matchAll(/(?:M|L|Q -?[\d.]+ -?[\d.]+) (-?[\d.]+) -?[\d.]+/g)].map((m) => Number(m[1]));
+    assert.ok(xs.length > 0, 'the phrase is still on screen');
+    const nearest = Math.min(...xs.map((x) => Math.abs(x - 175)));
+    // A flat outline through the centre was a second line over the light: put
+    // down, it hid the light withdrawing.
+    assert.ok(nearest > 40, `nothing of the wave lies on the quiet centre (${nearest.toFixed(1)} px from it)`);
+    assert.equal((d.match(/M /g) ?? []).length, 2, 'one shape on each side of the quiet centre');
+  } finally {
+    page.restore();
+  }
 });
 
 test('putting the Mic down takes a phone\'s band of time on any screen, and only the light\'s once the band is quiet', async () => {

@@ -157,7 +157,7 @@ test('Traditional Chinese remains recording-oriented while Mic stays a literal p
   const chineseStart = i18n.indexOf("'zh-Hant': {");
   assert.ok(chineseStart >= 0);
   const chinese = i18n.slice(chineseStart);
-  assert.equal(chinese.includes("'take.record': '開始錄音'"), true);
+  assert.equal(chinese.includes("'take.record': '錄音'"), true);
   assert.equal(chinese.includes("'take.lastReady': '上一段錄音'"), true);
   // Mic is literal in both locales: the markup says it, with no key to translate.
   assert.match(html, /<div class="section-label">Mic<\/div>/);

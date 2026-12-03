@@ -98,6 +98,11 @@ function productStatusFor(nextState) {
     timing: { state: empty ? 'idle' : 'aligned' },
     take: { lifecycle: recording ? 'recording' : 'idle' },
     issues,
+    // The room's one line of attention, as the server picks it from issues:
+    // without it the yellow / red System line never appears in the Lab.
+    attention: issues[0]
+      ? { code: issues[0].code, scope: issues[0].scope, severity: issues[0].severity }
+      : null,
     actions: {
       canStartTake: !micFree && !recording && !recordingBlocked,
       startTakeBlockedReason: micFree ? 'mix-not-active' : recordingBlocked ? 'room-blocked' : null,

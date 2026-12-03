@@ -306,3 +306,37 @@ test('the Take snapshot keeps the room video title, and none without a video', (
   assert.equal(takeSongSnapshotFromRoom({ ...room, videoTitle: null }).title, null);
   assert.equal('title' in takeSongSnapshotFromRoom({ videoId: null, videoTitle: 'stale' }), false);
 });
+
+test('a Take keeps its song title and Mic count through a restart', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'relay-take-controller-labels-'));
+  try {
+    let resolveReady: (() => void) | null = null;
+    const ready = new Promise<void>((resolve) => { resolveReady = resolve; });
+    const options = {
+      directory,
+      sampleRate: 48_000,
+      storagePolicy: { maxBytes: 0, maxAgeMs: 0, minFreeBytes: 0 },
+      onStorageError: (error: unknown) => { throw error; },
+    };
+    const controller = new TakeController({
+      ...options,
+      onChange: (status) => { if (status.lifecycle === 'ready') resolveReady?.(); },
+    });
+    const song = { videoId: 'paecvB1-uPE', revision: 3, state: 1, serverTime: 1, playbackRate: 1, title: 'Song A' };
+    // No frame had a Mic up: the song alone.
+    const started = controller.start('participant-a', song, BOUNDARY, 1_000);
+    assert.equal(started.ok, true);
+    if (!started.ok) return;
+    controller.stop(started.takeId, 'participant-a', BOUNDARY, 'user', 1_100);
+    await ready;
+    await settleStorageMaintenance(controller);
+
+    const restarted = new TakeController(options);
+    const entry = restarted.statusPayload().history.find((item) => item.takeId === started.takeId);
+    assert.equal(entry?.songTitle, 'Song A');
+    assert.equal(entry?.voiced, false);
+    await settleStorageMaintenance(restarted);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

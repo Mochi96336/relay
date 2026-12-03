@@ -226,6 +226,8 @@ html body .performance-stage:has(> #song-lyrics-slot) > :is(.mic-actions, #mic-t
 
 html body .performance-stage > #song-lyrics-slot {
   order: 4;
+  /* Lyrics never sit against the Mic's button above them. */
+  margin-block-start: 8px;
   flex: 1 1 0;
   min-block-size: 0;
   contain: size;

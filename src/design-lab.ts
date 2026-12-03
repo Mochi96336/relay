@@ -82,6 +82,7 @@ export const DESIGN_LAB_STATES = [
   { state: 'people', zh: '人員選單', en: 'People menu' },
   { state: 'more', zh: '更多選單', en: 'More menu' },
   { state: 'system', zh: 'System 面板', en: 'System panel' },
+  { state: 'recordings', zh: '錄音庫', en: 'Recordings' },
 ] as const;
 
 const STATES = new Set<string>(DESIGN_LAB_STATES.map(({ state }) => state));

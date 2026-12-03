@@ -1,7 +1,7 @@
 const params = new URLSearchParams(location.search);
 const state = params.get('state') || 'listener';
 // States that are a listener's room with one more thing on top.
-const LISTENER_VARIANTS = new Set(['lyrics', 'sound-held', 'duet-invite', 'duet', 'replay', 'system-warning', 'system-progress']);
+const LISTENER_VARIANTS = new Set(['lyrics', 'sound-held', 'duet-invite', 'duet', 'replay', 'system-warning', 'system-progress', 'recordings']);
 // Design Lab only: a room that the Lab drives through a Mic's life (free,
 // starting, live, interrupted, handed to someone else; live with its audio
 // dropping out or delayed (or stopped by the network, or live with its audio
@@ -630,6 +630,39 @@ if (state === 'lyrics') {
   const panel = document.querySelector('#song-lyrics');
   panel.scrollTop = Math.round((panel.scrollHeight - panel.clientHeight) / 2);
   panel.dispatchEvent(new Event('scroll'));
+}
+
+// Design Lab: the recordings library, open, with a room's worth of Takes. Two
+// songs (one recorded before Takes kept the title), a Take of the song alone
+// recorded while no one held the Mic, and a voice-only Take. The WAVs are not
+// served here, so the player stays empty.
+if (state === 'recordings') {
+  await import('/take-history.js');
+  const minute = 60_000;
+  const take = (n, minutesAgo, durationMs, extra) => ({
+    takeId: `visual-take-${n}`,
+    endedAtMs: now - minutesAgo * minute,
+    songVideoId: null,
+    songTitle: null,
+    localFileTitle: null,
+    voiced: true,
+    artifact: { url: `/design-lab/takes/visual-take-${n}.wav`, durationMs },
+    qualityVerdict: null,
+    recovered: false,
+    ...extra,
+  });
+  const songA = { songVideoId: songSnapshot.videoId, songTitle: longContent
+    ? '一首標題非常非常長的歌 · A Very Long Song Title (Official Live Version 2026)'
+    : '晴天' };
+  const history = [
+    take(1, 3, 236_000, songA),
+    take(2, 9, 241_000, { ...songA, voiced: false }),
+    take(3, 16, 95_000, { ...songA, songTitle: null }),
+    take(4, 40, 73_000, {}),
+    take(5, 62, 207_000, { songVideoId: 'paecvB1-uPE', voiced: null }),
+  ];
+  window.dispatchEvent(new CustomEvent('relay-take-status', { detail: { lifecycle: 'idle', take: null, history } }));
+  document.querySelector('#last-take-toggle')?.click();
 }
 
 // Pressing Take Mic disables it until the Mic is live (app.js startPublisher).

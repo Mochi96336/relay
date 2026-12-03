@@ -14,7 +14,7 @@ test('formal Live loads a dedicated action-language layer', () => {
 test('Mic ownership and recording start are physical commit actions without pill geometry', () => {
   assert.equal(actionCss.includes('#start-publisher,\n#confirm-takeover'), true);
   assert.equal(actionCss.includes('#start-recording {'), true);
-  assert.equal(actionCss.includes('border-radius: 9px;'), true);
+  assert.equal(actionCss.includes('border-radius: var(--radius-control);'), true, 'a control corner, not a pill');
 
   const micStart = actionCss.indexOf('#start-publisher,');
   const recordingStart = actionCss.indexOf('#start-recording {');
@@ -96,7 +96,7 @@ test('narrow phones compress width, not action semantics', () => {
   assert.ok(narrowStart >= 0);
   const narrowRules = actionCss.slice(narrowStart);
   assert.equal(narrowRules.includes('#start-publisher { min-width: 116px; }'), true);
-  assert.equal(narrowRules.includes('border-radius: 999px'), false);
+  assert.equal(narrowRules.includes('border-radius: var(--radius-round)'), false);
 });
 
 test('participant presence chips are not reclassified as actions', () => {

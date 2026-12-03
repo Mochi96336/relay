@@ -52,7 +52,7 @@ body:has(.take-history-panel[open]) {
   padding: 18px 22px max(28px, env(safe-area-inset-bottom));
   border: 1px solid #292b30;
   border-bottom: 0;
-  border-radius: 22px 22px 0 0;
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   background: #0d0e10;
   box-shadow: 0 -24px 72px rgba(0, 0, 0, .42);
 }
@@ -118,7 +118,7 @@ body:has(.take-history-panel[open]) {
   width: 54px;
   aspect-ratio: 16 / 9;
   object-fit: cover;
-  border-radius: 7px;
+  border-radius: var(--radius-control);
   background: #111214;
 }
 
@@ -189,7 +189,7 @@ body:has(.take-history-panel[open]) {
   width: 5px;
   height: 5px;
   margin-right: -7px;
-  border-radius: 999px;
+  border-radius: var(--radius-round);
   background: currentColor;
 }
 
@@ -259,6 +259,6 @@ body:has(.take-history-panel[open]) {
 
   .take-history-sheet {
     border-bottom: 1px solid #292b30;
-    border-radius: 22px;
+    border-radius: var(--radius-sheet);
   }
 }

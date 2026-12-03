@@ -5,7 +5,7 @@
 .room-header { min-height: 38px; }
 .room-mark { font-size: 15px; letter-spacing: -.04em; }
 .song-stage { padding-top: clamp(18px, 3vh, 28px); }
-.youtube-player-shell { position: relative; width: 100%; margin-left: 0; min-height: 200px; aspect-ratio: 16 / 9; overflow: hidden; border-color: rgba(255,255,255,.07); border-radius: 14px; }
+.youtube-player-shell { position: relative; width: 100%; margin-left: 0; min-height: 200px; aspect-ratio: 16 / 9; overflow: hidden; border-color: rgba(255,255,255,.07); border-radius: var(--radius-card); }
 .youtube-player-shell > div, .youtube-player-shell iframe { position: absolute; inset: 0; display: block; width: 100%; height: 100%; min-height: 200px; aspect-ratio: auto; border: 0; }
 .youtube-readout { margin: 7px 2px 0; color: #8c8f95; font-size: 11px; }
 /* Holder already has the real YouTube controls plus song identity above them.
@@ -42,7 +42,7 @@
 
 .take-strip { margin-top: 8px; padding-top: 0; border-top: 0; text-align: left; }
 .take-actions { min-height: 40px; justify-content: flex-start; }
-#start-recording:not(:disabled)::before { content:""; display:inline-block; width:6px; height:6px; margin-right:8px; border-radius:999px; background:#d8a5a1; vertical-align:1px; opacity:.9; }
+#start-recording:not(:disabled)::before { content:""; display:inline-block; width:6px; height:6px; margin-right:8px; border-radius:var(--radius-round); background:#d8a5a1; vertical-align:1px; opacity:.9; }
 .take-strip .microcopy { min-height: 14px; text-align: left; }
 .take-strip[data-take-state="recording"] { display:grid; grid-template-columns:auto auto; justify-content:start; align-items:center; column-gap:14px; }
 .take-strip[data-take-state="recording"] .take-actions { grid-column:2; grid-row:1; min-height:44px; }

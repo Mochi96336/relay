@@ -6,7 +6,7 @@ const T = zh
   ? {
       prev: '上一個', next: '下一個', width: '寬度', content: '內容', fit: '裝置', desktop: '桌面',
       default: '一般', long: '長名稱', crowd: '很多人', check: '檢查', gray: '灰階', blur: '模糊',
-      all: '全部', one: '單一', live: '正式版', take: '錄音', takeMic: '拿起', release: '放下', interrupt: '中斷', handoff: '換人', roomCut: '房間收不到', songStart: '歌開始', quiet: '安靜（歌還沒開始）', findings: '檢查結果', none: '沒有發現', loading: '載入中…', open: '單獨開啟',
+      all: '全部', one: '單一', live: '正式版', take: '錄音', takeMic: '拿起', release: '放下', interrupt: '中斷', handoff: '換人', gaps: '斷斷續續', delayed: '網路延遲', micReconnecting: 'Mic 重連', stale: '狀態延遲', soundOff: '房間聲音關', roomCut: '房間收不到', songStart: '歌開始', quiet: '安靜（歌還沒開始）', findings: '檢查結果', none: '沒有發現', loading: '載入中…', open: '單獨開啟',
       rules: {
         touch: '觸控小於 44 px', capsule: '膠囊形按鍵', box: '卡片以外的盒子', accent: '強調色',
         overflow: '超出畫面', contrast: '對比不足', truncated: '文字被截斷',
@@ -15,7 +15,7 @@ const T = zh
   : {
       prev: 'Previous', next: 'Next', width: 'Width', content: 'Content', fit: 'Device', desktop: 'Desktop',
       default: 'Default', long: 'Long names', crowd: 'Crowd', check: 'Check', gray: 'Grayscale', blur: 'Blur',
-      all: 'All', one: 'One', live: 'Live', take: 'Take', takeMic: 'Pick up', release: 'Put down', interrupt: 'Interrupt', handoff: 'Hand over', roomCut: 'Room not receiving', songStart: 'Song starts', quiet: 'quiet (no song yet)', findings: 'Findings', none: 'Nothing found', loading: 'Loading…', open: 'Open',
+      all: 'All', one: 'One', live: 'Live', take: 'Take', takeMic: 'Pick up', release: 'Put down', interrupt: 'Interrupt', handoff: 'Hand over', gaps: 'Gaps', delayed: 'Delayed', micReconnecting: 'Mic reconnecting', stale: 'Status late', soundOff: 'Room sound off', roomCut: 'Room not receiving', songStart: 'Song starts', quiet: 'quiet (no song yet)', findings: 'Findings', none: 'Nothing found', loading: 'Loading…', open: 'Open',
       rules: {
         touch: 'Touch under 44 px', capsule: 'Capsule control', box: 'Box besides the card', accent: 'Accent',
         overflow: 'Off screen', contrast: 'Low contrast', truncated: 'Text cut off',
@@ -400,11 +400,13 @@ checkTimer = setInterval(() => { if (settings.check && settings.view === 'one') 
 // fed to every frame on the stage at the page's own 80 ms cadence, so the live
 // page and a draft are driven by the same samples at the same moment.
 
-const replay = { take: (data.telemetry ?? [])[0] ?? null, samples: null, loading: null, index: 0, phase: 'live', timer: null, roomCut: false, quietUntil: null };
+const replay = { take: (data.telemetry ?? [])[0] ?? null, samples: null, loading: null, index: 0, phase: 'live', timer: null, roomCut: false, soundOff: false, quietUntil: null };
 // A quiet room before the song: a phone's own noise, no pitch.
 const QUIET_MS = 3000;
 const quietSample = () => ({ rmsDbfs: -62 + Math.random() * 2, spectrumBands: [0, 0, 0, 0, 0], f0Hz: null, pitchConfidence: 0 });
 const REPLAY_STATES = new Set(['replay', 'replay-singer']);
+// Phases in which the Mic is up and the take's samples play.
+const VOICE_PHASES = new Set(['live', 'dropping', 'delayed']);
 let replayBar = null;
 
 async function loadTake(name) {
@@ -442,8 +444,9 @@ setInterval(() => {
   for (const win of windows) {
     if (win.document.body.dataset.replayPhase !== replay.phase && replay.phase !== 'handoff') win.__labReplay.phase(replay.phase);
     win.__labReplay.roomCut?.(replay.roomCut);
+    win.__labReplay.soundOff?.(replay.soundOff);
   }
-  if (replay.phase !== 'live' || !replay.samples) return;
+  if (!VOICE_PHASES.has(replay.phase) || !replay.samples) return;
   let sample;
   if (replay.quietUntil !== null) {
     sample = quietSample();
@@ -490,23 +493,38 @@ function renderReplayBar() {
       button('release', T.release, () => setPhase('free')),
       button('interrupt', T.interrupt, () => setPhase('interrupted')),
       button('handoff', T.handoff, () => { setPhase('handoff'); replay.phase = 'live'; renderReplayBar(); }),
+      button('gaps', T.gaps, () => setPhase('dropping')),
+      button('delayed', T.delayed, () => setPhase('delayed')),
+      button('mic-reconnecting', T.micReconnecting, () => setPhase('mic-reconnecting')),
+      button('stale', T.stale, () => setPhase('stale')),
       button('song-start', T.songStart, () => {
         // The Mic is already open in a quiet room when the song begins.
         replay.quietUntil = performance.now() + QUIET_MS;
         for (const win of replayWindows()) win.__labReplay.song?.(false);
-        if (replay.phase !== 'live') setPhase('live');
+        if (!VOICE_PHASES.has(replay.phase)) setPhase('live');
         renderReplayBar();
       }),
       button('room-cut', T.roomCut, () => { replay.roomCut = !replay.roomCut; renderReplayBar(); }),
+      button('sound-off', T.soundOff, () => {
+        replay.soundOff = !replay.soundOff;
+        for (const win of replayWindows()) win.__labReplay.soundOff?.(replay.soundOff);
+        renderReplayBar();
+      }),
       clock);
     document.querySelector('.lab-bar').append(replayBar);
   }
   replayBar.querySelector('#lab-take').value = replay.take ?? '';
-  const pressed = { starting: 'take', live: 'take', free: 'release', interrupted: 'interrupt' }[replay.phase];
+  const pressed = {
+    starting: 'take', live: 'take', free: 'release', interrupted: 'interrupt',
+    dropping: 'gaps', delayed: 'delayed', 'mic-reconnecting': 'mic-reconnecting', stale: 'stale',
+  }[replay.phase];
   for (const element of replayBar.querySelectorAll('[data-replay]')) element.setAttribute('aria-pressed', String(element.dataset.replay === pressed));
   replayBar.querySelector('[data-replay="room-cut"]').setAttribute('aria-pressed', String(replay.roomCut));
   // Only the singer's own phone has a room copy to lose.
   replayBar.querySelector('[data-replay="room-cut"]').hidden = settings.state !== 'replay-singer';
+  // Room sound is the listener's to switch off; holding the Mic pauses it.
+  replayBar.querySelector('[data-replay="sound-off"]').setAttribute('aria-pressed', String(replay.soundOff));
+  replayBar.querySelector('[data-replay="sound-off"]').hidden = settings.state === 'replay-singer';
   const seconds = replay.samples ? Math.round(replay.samples[replay.index].t) : 0;
   replayBar.querySelector('[data-replay="song-start"]').setAttribute('aria-pressed', String(replay.quietUntil !== null));
   replayBar.querySelector('.lab-replay-clock').textContent = replay.quietUntil !== null

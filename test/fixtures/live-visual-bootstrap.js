@@ -3,8 +3,9 @@ const state = params.get('state') || 'listener';
 // States that are a listener's room with one more thing on top.
 const LISTENER_VARIANTS = new Set(['lyrics', 'sound-held', 'duet-invite', 'duet', 'replay', 'system-warning', 'system-progress']);
 // Design Lab only: a room that the Lab drives through a Mic's life (free,
-// starting, live, interrupted, handed to someone else) and feeds real takes'
-// telemetry. `replay` watches someone else sing; `replay-singer` is the singer's
+// starting, live, interrupted, handed to someone else; live with its audio
+// dropping out or delayed, its connection reconnecting, the room's state
+// late) and feeds real takes' telemetry. `replay` watches someone else sing; `replay-singer` is the singer's
 // own phone, which gets its capture analysis at once and the room's copy of it
 // one control round trip later (the Lab can cut that copy off).
 const replaySinger = state === 'replay-singer';
@@ -137,6 +138,9 @@ function productStatusFor(nextState) {
 
 let productStatus = productStatusFor(roomState);
 if (micStarting) productStatus.room.mic = { state: 'starting', ownerId: selfId, ownerNickname: SELF_SINGER_NAME };
+// Replay `stale`: the connection comes back but the room's state does not
+// (the page keeps its last snapshot and marks it stale).
+let roomLate = false;
 
 const fixtureSockets = [];
 
@@ -160,7 +164,7 @@ class FixtureWebSocket extends EventTarget {
   send(raw) {
     let message;
     try { message = JSON.parse(raw); } catch { return; }
-    if (message.type !== 'product-status-request' || !productStatus) return;
+    if (message.type !== 'product-status-request' || !productStatus || roomLate) return;
     queueMicrotask(() => {
       this.dispatchEvent(new MessageEvent('message', {
         data: JSON.stringify(productStatus),
@@ -306,6 +310,17 @@ function roomSoundStateFor(nextState) {
       volumePercent: 100,
     };
   }
+  if (nextState === 'sound-off') {
+    // The listener switched Room sound off on this phone.
+    return {
+      state: 'muted',
+      phase: '',
+      muted: true,
+      forcedReason: null,
+      userMuted: true,
+      volumePercent: 100,
+    };
+  }
   if (nextState === 'sound-held') {
     // The browser holds sound back until this device's first press.
     return {
@@ -435,6 +450,23 @@ if (replay) {
   };
   const mine = () => liveOwner.id === selfId;
   const roleState = () => (mine() ? 'singer' : 'listener');
+  // Phases in which the Mic is up and its voice reaches the room.
+  const VOICE = new Set(['live', 'dropping', 'delayed']);
+  const MIC_PROBLEM = { code: 'mic-audio-stalled', scope: 'mic', severity: 'warning', affects: ['voice', 'recording'] };
+  const withIssue = (micState, issue) => {
+    const status = withOwner(productStatusFor(roleState()), micState);
+    status.issues = [issue];
+    status.attention = { code: issue.code, scope: issue.scope, severity: issue.severity };
+    status.health = 'degraded';
+    return { status, presence: presenceStateFor(roleState()), mic: micActionStateFor(roleState()), micFree: false };
+  };
+  // The listener switched Room sound off (only a phone not holding the Mic
+  // can: holding it pauses Room sound anyway).
+  let soundOff = false;
+  let holding = replaySinger;
+  const roomSound = () => roomSoundStateFor(holding
+    ? (document.body.dataset.replayPhase === 'starting' ? 'mic-starting' : 'singer')
+    : soundOff ? 'sound-off' : 'listener');
   const phases = {
     free: () => ({ status: productStatusFor('change-song'), presence: presenceStateFor('change-song'), mic: micActionStateFor('change-song'), micFree: true }),
     starting: () => {
@@ -448,12 +480,44 @@ if (replay) {
       const status = withOwner(productStatusFor('system-issue'), 'interrupted');
       return { status, presence: presenceStateFor(roleState()), mic: micActionStateFor(roleState()), micFree: false };
     },
+    // Mic problems the room reports while the Mic stays live, as
+    // product-issues.ts files them: much of the audio missing, or late.
+    dropping: () => withIssue('live', { ...MIC_PROBLEM, cause: 'mic-audio-intermittent', recovery: 'retry-mic' }),
+    delayed: () => withIssue('live', { ...MIC_PROBLEM, cause: 'mic-uplink-delayed', recovery: 'automatic' }),
+    // The Mic's own connection drops; the room holds it for its owner.
+    'mic-reconnecting': () => {
+      const next = withIssue('reconnecting', {
+        code: 'mic-reconnecting', scope: 'mic', severity: 'warning', cause: 'mic-transport-disconnected',
+        affects: ['voice', 'recording'], recovery: 'automatic',
+      });
+      next.presence.session.micConnected = false;
+      return next;
+    },
   };
   const localOff = () => window.dispatchEvent(new CustomEvent('relay-local-mic-level', {
     detail: { active: false, captureGeneration: generation, peakDbfs: null, rmsDbfs: null, spectrumBands: null, f0Hz: null, pitchConfidence: 0 },
   }));
   window.__labReplay = {
     phase(name) {
+      const before = document.body.dataset.replayPhase;
+      if (name === 'stale') {
+        // The room's state stops arriving: the socket drops, the page
+        // reconnects (live-status.js, 1 s) and asks again, and the room does
+        // not answer until the next phase. This phone's own Mic, Room sound and
+        // Mic gain stay as they were; only the room's word on them is late.
+        roomLate = true;
+        for (const socket of fixtureSockets) socket.close();
+        window.dispatchEvent(new CustomEvent('relay-presence-state', {
+          detail: { ...presenceStateFor(roleState()), authorityFresh: false },
+        }));
+        window.dispatchEvent(new CustomEvent('relay-mic-action-state', {
+          detail: { ...micActionStateFor(roleState()), authorityFresh: false, commandChannelFresh: false, primaryActionable: false },
+        }));
+        document.body.dataset.replayPhase = name;
+        return;
+      }
+      roomLate = false;
+      const handedOff = name === 'handoff';
       if (name === 'handoff') {
         // Someone else takes the Mic while it is live.
         liveOwner = liveOwner.id === 'visual-second'
@@ -466,9 +530,10 @@ if (replay) {
       const next = phases[name]?.();
       if (!next) return;
       const wasMine = productStatus?.room?.mic?.ownerId === selfId && productStatus.room.mic.state === 'live';
-      if (name === 'live') generation += 1;
+      // A new capture: the Mic comes up, or passes to someone else.
+      if (VOICE.has(name) && (handedOff || !VOICE.has(before))) generation += 1;
       productStatus = next.status;
-      if (wasMine && !(name === 'live' && mine())) localOff();
+      if (wasMine && !(VOICE.has(name) && mine())) localOff();
       for (const socket of fixtureSockets) {
         socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(productStatus) }));
       }
@@ -477,17 +542,16 @@ if (replay) {
       // This phone's own Mic, as listen.js, app.js and mix-controls.js report
       // it: Room sound paused while it holds the Mic; the slider usable once
       // the Mic is up; the rail closed when the Mic is put down or taken.
-      const holding = mine() && !next.micFree;
-      window.dispatchEvent(new CustomEvent('relay-listen-state', {
-        detail: roomSoundStateFor(holding ? (name === 'starting' ? 'mic-starting' : 'singer') : 'listener'),
-      }));
+      holding = mine() && !next.micFree;
+      document.body.dataset.replayPhase = name;
+      window.dispatchEvent(new CustomEvent('relay-listen-state', { detail: roomSound() }));
       const micGain = document.querySelector('#mic-gain');
       if (!holding) {
         window.dispatchEvent(new CustomEvent('relay-microphone-local-state', { detail: { active: false } }));
         micGain?.setAttribute('disabled', '');
       } else if (name === 'starting') {
         micGain?.setAttribute('disabled', '');
-      } else if (name === 'live') {
+      } else if (VOICE.has(name)) {
         window.dispatchEvent(new CustomEvent('relay-microphone-local-state', { detail: { active: true } }));
         micGain?.removeAttribute('disabled');
       }
@@ -495,7 +559,6 @@ if (replay) {
       window.dispatchEvent(new CustomEvent('relay:playback-view', {
         detail: { ...view, timeline: songSnapshot, room: songRoom },
       }));
-      document.body.dataset.replayPhase = name;
     },
     // The room's song stops, or starts again from its beginning.
     song(playing) {
@@ -507,8 +570,13 @@ if (replay) {
     roomCut(cut) {
       roomCut = cut === true;
     },
+    soundOff(off) {
+      if (soundOff === (off === true)) return;
+      soundOff = off === true;
+      window.dispatchEvent(new CustomEvent('relay-listen-state', { detail: roomSound() }));
+    },
     sample(sample) {
-      if (document.body.dataset.replayPhase !== 'live') return;
+      if (!VOICE.has(document.body.dataset.replayPhase)) return;
       const owner = liveOwner.id;
       const at = generation;
       if (owner === selfId) {
@@ -517,7 +585,7 @@ if (replay) {
         }));
       }
       const room = () => {
-        if (roomCut || document.body.dataset.replayPhase !== 'live' || liveOwner.id !== owner || generation !== at) return;
+        if (roomCut || !VOICE.has(document.body.dataset.replayPhase) || liveOwner.id !== owner || generation !== at) return;
         window.dispatchEvent(new CustomEvent('relay-room-mic-presence', {
           detail: { active: true, ownerId: owner, captureGeneration: at, ...sample },
         }));

@@ -394,6 +394,8 @@ if (!replay) {
 if (replay) {
   let generation = 1;
   let roomCut = false;
+  let songRoom = songSnapshot;
+  let view = { role: replaySinger ? 'holder' : 'observer', isMicOwner: replaySinger, isMicFree: false };
   // Who holds the Mic in the live phase; `handoff` gives it to someone else.
   let liveOwner = replaySinger ? { id: selfId, name: SELF_SINGER_NAME } : { id: 'visual-owner', name: OWNER_NAME };
   const withOwner = (status, micState) => {
@@ -441,10 +443,18 @@ if (replay) {
       }
       window.dispatchEvent(new CustomEvent('relay-presence-state', { detail: next.presence }));
       window.dispatchEvent(new CustomEvent('relay-mic-action-state', { detail: next.mic }));
+      view = { role: mine() && !next.micFree ? 'holder' : 'observer', isMicOwner: mine() && !next.micFree, isMicFree: next.micFree };
       window.dispatchEvent(new CustomEvent('relay:playback-view', {
-        detail: { role: mine() && !next.micFree ? 'holder' : 'observer', timeline: songSnapshot, room: songSnapshot, isMicOwner: mine() && !next.micFree, isMicFree: next.micFree },
+        detail: { ...view, timeline: songSnapshot, room: songRoom },
       }));
       document.body.dataset.replayPhase = name;
+    },
+    // The room's song stops, or starts again from its beginning.
+    song(playing) {
+      songRoom = { ...songSnapshot, state: playing ? 1 : 2, serverTime: 0 };
+      window.dispatchEvent(new CustomEvent('relay:playback-view', {
+        detail: { ...view, timeline: songRoom, room: songRoom, roomReceivedAtMs: performance.now() },
+      }));
     },
     roomCut(cut) {
       roomCut = cut === true;

@@ -34,7 +34,7 @@ body[data-room-mic="live"][data-self-mic="off"] .voice-copy {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  column-gap: 6px;
+  column-gap: var(--space-tight);
   row-gap: 3px;
 }
 body[data-room-mic="live"][data-self-mic="off"] .voice-copy strong {
@@ -52,7 +52,7 @@ body[data-room-mic="live"][data-self-mic="off"] .voice-copy span {
    is the visual hero; the state headline should never turn into a landing-page
    slogan that dwarfs the actual sound. */
 body[data-self-mic="live"] .performance-stage {
-  padding-top: 22px;
+  padding-top: var(--space-section);
 }
 body[data-self-mic="live"] #youtube-note {
   display: none;
@@ -74,7 +74,7 @@ body[data-health="blocked"] .attention-link {
 
 @media (max-height: 760px) {
   body[data-self-mic="live"] .performance-stage {
-    padding-top: 18px;
+    padding-top: var(--space-group);
   }
   body[data-self-mic="live"] .voice-copy strong {
     font-size: var(--font-display);

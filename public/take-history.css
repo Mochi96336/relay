@@ -1,7 +1,7 @@
 /* Live keeps only the most recent Take as a compact continuation of the
    performance task. The durable comparison/history surface is secondary. */
 .recent-take {
-  margin-top: 8px;
+  margin-top: var(--space-item);
   min-height: 32px;
 }
 
@@ -37,7 +37,7 @@ body:has(.take-history-panel[open]) {
   align-items: flex-end;
   justify-content: center;
   margin: 0;
-  padding: max(24px, env(safe-area-inset-top)) 0 0;
+  padding: max(var(--space-section), env(safe-area-inset-top)) 0 0;
   border: 0;
   background: rgba(3, 4, 6, .62);
   overscroll-behavior: contain;
@@ -49,7 +49,7 @@ body:has(.take-history-panel[open]) {
   margin: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 18px 22px max(28px, env(safe-area-inset-bottom));
+  padding: var(--space-group) var(--space-gutter) max(var(--space-section), env(safe-area-inset-bottom));
   border: 1px solid #292b30;
   border-bottom: 0;
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
@@ -64,7 +64,7 @@ body:has(.take-history-panel[open]) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: var(--space-related);
 }
 
 .take-history-panel-heading {
@@ -72,8 +72,8 @@ body:has(.take-history-panel[open]) {
   z-index: 2;
   top: -1px;
   min-height: 48px;
-  margin: -1px 0 14px;
-  padding-bottom: 8px;
+  margin: -1px 0 var(--space-group);
+  padding-bottom: var(--space-item);
   background: #0d0e10;
 }
 
@@ -101,12 +101,12 @@ body:has(.take-history-panel[open]) {
 
 .take-history-groups {
   display: grid;
-  gap: 18px;
+  gap: var(--space-group);
 }
 
 .take-history-group {
   display: grid;
-  gap: 8px;
+  gap: var(--space-item);
 }
 
 .take-history-group-heading {
@@ -146,13 +146,13 @@ body:has(.take-history-panel[open]) {
   min-height: 44px;
   border: 0;
   border-bottom: 1px solid #202227;
-  padding: 8px 0;
+  padding: var(--space-item) 0;
   background: transparent;
   color: var(--muted);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-related);
   text-align: left;
   cursor: pointer;
   touch-action: manipulation;
@@ -188,7 +188,7 @@ body:has(.take-history-panel[open]) {
   content: "";
   width: 5px;
   height: 5px;
-  margin-right: -7px;
+  margin-right: calc(-1 * var(--space-item));
   border-radius: var(--radius-round);
   background: currentColor;
 }
@@ -199,15 +199,15 @@ body:has(.take-history-panel[open]) {
 
 .take-history-review {
   min-width: 0;
-  margin-bottom: 18px;
-  padding-bottom: 16px;
+  margin-bottom: var(--space-group);
+  padding-bottom: var(--space-group);
   border-bottom: 1px solid var(--line);
 }
 
 .take-history-selected {
   justify-content: flex-start;
-  gap: 6px;
-  margin-bottom: 10px;
+  gap: var(--space-tight);
+  margin-bottom: var(--space-related);
 }
 
 .take-history-selected strong::after {
@@ -224,7 +224,7 @@ body:has(.take-history-panel[open]) {
 
 .take-history-review-footer {
   min-height: 44px;
-  margin-top: 6px;
+  margin-top: var(--space-item);
 }
 
 .take-history-notice {
@@ -246,7 +246,7 @@ body:has(.take-history-panel[open]) {
     border-right: 0;
   }
   .take-history-artwork { width: 48px; }
-  .take-history-item { gap: 10px; }
+  .take-history-item { gap: var(--space-item); }
   .take-history-item span { font-size: var(--font-support); }
   .take-history-review-footer { align-items: flex-start; }
 }
@@ -254,7 +254,7 @@ body:has(.take-history-panel[open]) {
 @media (min-width: 760px) {
   .take-history-panel[open] {
     align-items: center;
-    padding: 28px;
+    padding: var(--space-section);
   }
 
   .take-history-sheet {

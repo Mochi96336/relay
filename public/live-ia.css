@@ -9,7 +9,7 @@
 .room-header-actions {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-related);
 }
 
 .people-menu > summary {
@@ -27,6 +27,9 @@
 .more-menu > summary {
   min-width: 44px;
   min-height: 44px;
+  /* Pulls the 44px target out so the last dot, not the box, meets the
+     content's right edge: optical alignment, not spacing. */
+  /* stylelint-disable-next-line declaration-property-value-allowed-list -- measured to the ••• glyph */
   margin-right: -10px;
   list-style: none;
   display: inline-flex;
@@ -53,7 +56,7 @@
   top: calc(100% + 8px);
   right: 0;
   width: min(310px, calc(100vw - 32px));
-  padding: 8px 14px 12px;
+  padding: var(--space-item) var(--space-related) var(--space-related);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   background: rgba(20, 21, 24, .98);
@@ -64,7 +67,7 @@
 
 .more-popover .locale-control {
   order: 2;
-  margin-top: 4px;
+  margin-top: var(--space-tight);
 }
 
 .more-popover .locale-option {
@@ -88,7 +91,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-group);
   cursor: pointer;
   font-size: var(--font-body);
   font-weight: var(--weight-strong);
@@ -111,7 +114,7 @@
 }
 
 .more-action-note {
-  margin: -2px 0 6px;
+  margin: -2px 0 var(--space-item);
   color: #74777e;
   font-size: var(--font-support);
   line-height: var(--leading-tight);
@@ -142,7 +145,7 @@
 .performance-stage > .take-strip { order: 6; }
 
 .voice-input-evidence {
-  margin-top: 18px;
+  margin-top: var(--space-group);
   margin-bottom: 0;
 }
 
@@ -151,7 +154,7 @@
    question; opening it reveals the existing slider. */
 .mic-live-control {
   display: none;
-  margin-top: 18px;
+  margin-top: var(--space-group);
   border-top: 1px solid #202227;
   border-bottom: 1px solid #202227;
 }
@@ -167,7 +170,7 @@ body[data-choir-guest="joined"] .mic-live-control {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-group);
   color: #cfd0d3;
   cursor: pointer;
   touch-action: manipulation;
@@ -190,11 +193,11 @@ body[data-choir-guest="joined"] .mic-live-control {
 }
 
 .mic-live-control-body {
-  padding: 0 0 14px;
+  padding: 0 0 var(--space-related);
 }
 
 .mic-live-control .gain-control {
-  gap: 8px;
+  gap: var(--space-item);
 }
 
 /* The footer is one local-control surface. Room sound rail geometry itself is
@@ -230,7 +233,7 @@ body:has(.system-panel[open]) {
   inset: 0;
   display: block;
   margin: 0;
-  padding: max(24px, env(safe-area-inset-top)) 0 0;
+  padding: max(var(--space-section), env(safe-area-inset-top)) 0 0;
   border: 0;
   background: rgba(3, 4, 6, .62);
   overscroll-behavior: contain;
@@ -248,7 +251,7 @@ body:has(.system-panel[open]) {
   /* No top padding: a sticky heading sticks below its scroller's padding, and
      content scrolled under it showed through that strip. The heading pads
      itself instead. */
-  padding: 0 22px max(26px, env(safe-area-inset-bottom));
+  padding: 0 var(--space-gutter) max(var(--space-section), env(safe-area-inset-bottom));
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 1px solid #292b30;
@@ -263,21 +266,21 @@ body:has(.system-panel[open]) {
   z-index: 2;
   top: -1px;
   min-height: 44px;
-  padding-top: 18px;
-  margin-bottom: 10px;
+  padding-top: var(--space-group);
+  margin-bottom: var(--space-related);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-group);
   background: #0d0e10;
 }
 
 .panel-done {
   align-self: center;
   min-height: 44px;
-  margin-top: -10px;
-  margin-bottom: -10px;
-  padding-left: 8px;
+  margin-top: calc(-1 * var(--space-related));
+  margin-bottom: calc(-1 * var(--space-related));
+  padding-left: var(--space-item);
   padding-right: 0;
 }
 
@@ -287,9 +290,9 @@ body:has(.system-panel[open]) {
 }
 
 @media (max-width: 420px) {
-  .room-header-actions { gap: 8px; }
+  .room-header-actions { gap: var(--space-item); }
   .more-popover { right: -4px; }
-  .voice-input-evidence { margin-top: 14px; }
+  .voice-input-evidence { margin-top: var(--space-group); }
 
   .system-panel[open] .system-sheet {
     border-left: 0;
@@ -354,8 +357,8 @@ body[data-listen="review-muted"] #listen-note {
   z-index: 50;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
+  gap: var(--space-related);
+  padding: var(--space-item) var(--space-related);
   box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-control);
@@ -376,7 +379,7 @@ body[data-listen="review-muted"] #listen-note {
 .update-notice-reload {
   flex: none;
   min-height: 44px;
-  padding: 0 14px;
+  padding: 0 var(--space-related);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-control);
   background: var(--accent);

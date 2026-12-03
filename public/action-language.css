@@ -90,11 +90,11 @@
 }
 #start-publisher {
   min-width: 124px;
-  padding: 10px 16px;
+  padding: var(--space-item) var(--space-group);
   font-size: var(--font-body);
 }
 #confirm-takeover {
-  padding: 10px 13px;
+  padding: var(--space-item) var(--space-related);
 }
 #start-publisher:hover:not(:disabled),
 #confirm-takeover:hover:not(:disabled) {

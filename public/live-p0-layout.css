@@ -3,7 +3,7 @@
    time, and Room sound is one 44px local-control row. */
 
 :root {
-  --live-inline: 20px;
+  --live-inline: var(--space-gutter);
 }
 
 /* Shared Live horizontal grid. Do not repair children with independent left
@@ -41,12 +41,12 @@ html body .live-actions > * {
 .take-history-panel[open] .take-history-item {
   position: relative;
   min-height: 64px;
-  padding-top: 9px;
-  padding-bottom: 10px;
+  padding-top: var(--space-item);
+  padding-bottom: var(--space-item);
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto 14px;
-  column-gap: 16px;
-  row-gap: 5px;
+  column-gap: var(--space-group);
+  row-gap: var(--space-tight);
 }
 
 .take-history-panel[open] .take-history-item::after {
@@ -79,7 +79,7 @@ html body .live-actions > * {
 
 .take-history-panel[open] .take-history-review #recording-player {
   min-height: 44px;
-  margin-top: 8px;
+  margin-top: var(--space-item);
 }
 
 /* Room sound has exactly one geometry owner. Legacy headings and state copy stay
@@ -96,7 +96,7 @@ html body .live-actions .local-sound-control {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) auto;
   align-items: center;
-  column-gap: 8px;
+  column-gap: var(--space-item);
   row-gap: 0;
 }
 
@@ -153,6 +153,7 @@ html body .live-actions .local-sound-control #listen-gain {
   width: calc(100% + 18px);
   min-width: 0;
   height: 44px;
+  /* stylelint-disable-next-line declaration-property-value-allowed-list -- lines the native range track up with the text column; a nudge for the control, not a relation */
   margin: 0 -9px;
 }
 
@@ -254,7 +255,7 @@ html body .performance-stage > .take-strip[hidden]:has(.recent-take:not([hidden]
   display: grid !important;
   grid-template-columns: minmax(0, 1fr) auto !important;
   grid-template-rows: minmax(44px, auto) !important;
-  column-gap: 16px;
+  column-gap: var(--space-group);
 }
 
 html body .performance-stage > .take-strip:not([data-take-state="recording"]):not([data-take-state="finalizing"]) > .take-actions {
@@ -360,7 +361,8 @@ html body[data-choir-guest="joined"] .performance-stage > .mic-live-control > su
 html body[data-self-mic="live"] .performance-stage > .mic-live-control > .mic-live-control-body,
 html body[data-choir-guest="joined"] .performance-stage > .mic-live-control > .mic-live-control-body {
   display: block !important;
-  padding: 0 52px;
+  /* The Room sound row: a 44 px icon column, then the row gap. */
+  padding: 0 calc(44px + var(--space-item));
 }
 
 html body[data-self-mic="live"] .performance-stage > .mic-live-control .gain-control,
@@ -383,6 +385,7 @@ html body[data-choir-guest="joined"] .performance-stage > .mic-live-control #mic
   width: calc(100% + 18px);
   min-width: 0;
   height: 44px;
+  /* stylelint-disable-next-line declaration-property-value-allowed-list -- lines the native range track up with the text column; a nudge for the control, not a relation */
   margin: 0 -9px;
 }
 
@@ -403,7 +406,7 @@ html body .live-actions {
    centered flex layout rather than inheriting bottom-sheet positioning. */
 @media (max-width: 759px) {
   html body .live-shell {
-    padding-bottom: max(8px, env(safe-area-inset-bottom));
+    padding-bottom: max(var(--space-item), env(safe-area-inset-bottom));
   }
 
   .take-history-panel[open] > .take-history-sheet {
@@ -421,7 +424,7 @@ html body .live-actions {
 
 @media (min-width: 760px) {
   :root {
-    --live-inline: 22px;
+    --live-inline: var(--space-gutter);
   }
 
   .take-history-panel[open] > .take-history-sheet {

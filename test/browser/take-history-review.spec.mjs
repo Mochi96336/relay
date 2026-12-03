@@ -223,12 +223,12 @@ test('Take History is review-first without changing newest-first selection seman
     return document.querySelector('#recording-player').play();
   });
   await expect(page.locator('#recording-player')).toHaveJSProperty('paused', true);
-  await expect(page.locator('.take-history-notice')).toHaveText('請先放 Mic，再播放錄音。');
+  await expect(page.locator('.take-history-notice')).toHaveText('拿著 Mic 時不能播放錄音。');
 
   await page.evaluate(() => window.relayI18n.setLocale('en', { persist: false }));
-  await expect(page.locator('.take-history-notice')).toHaveText('Release mic before playing a recording.');
+  await expect(page.locator('.take-history-notice')).toHaveText('Recordings don’t play while you hold the mic.');
   await page.evaluate(() => window.relayI18n.setLocale('zh-Hant', { persist: false }));
-  await expect(page.locator('.take-history-notice')).toHaveText('請先放 Mic，再播放錄音。');
+  await expect(page.locator('.take-history-notice')).toHaveText('拿著 Mic 時不能播放錄音。');
 
   await page.evaluate(async () => {
     window.dispatchEvent(new CustomEvent('relay-microphone-local-state', {

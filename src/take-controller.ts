@@ -43,8 +43,15 @@ export type TakeHistoryItem = {
   takeId: string;
   endedAtMs: number;
   songVideoId: string | null;
+  /** The YouTube song's title at Start; null when not known. */
+  songTitle: string | null;
   /** The local file heard in this Take (local file mode); null otherwise. */
   localFileTitle: string | null;
+  /**
+   * Whether a Mic was up at any point of the Take: false is the song alone,
+   * recorded while no one held the Mic; null when the Take predates the count.
+   */
+  voiced: boolean | null;
   artifact: {
     url: string;
     durationMs: number;
@@ -76,12 +83,20 @@ function validMixPosition(position: MixFramePosition) {
     && position.firstSampleIndex >= 0;
 }
 
+export function takeVoiced(quality: TakeLibraryEntry['quality']): boolean | null {
+  const evidence = quality?.evidence;
+  if (evidence?.micExpectedSamples === undefined) return null;
+  return evidence.micExpectedSamples > 0 || (evidence.secondaryAudibleSamples ?? 0) > 0;
+}
+
 function historyItem(entry: TakeLibraryEntry): TakeHistoryItem {
   return {
     takeId: entry.takeId,
     endedAtMs: entry.endedAtMs,
     songVideoId: entry.song?.videoId ?? null,
+    songTitle: entry.song?.videoId ? entry.song.title ?? null : null,
     localFileTitle: entry.song?.localFile?.heard === true ? entry.song.localFile.title ?? '' : null,
+    voiced: takeVoiced(entry.quality),
     artifact: {
       url: entry.artifact.url,
       durationMs: entry.artifact.durationMs,
@@ -97,7 +112,9 @@ function sameHistoryItem(a: TakeHistoryItem | undefined, b: TakeHistoryItem) {
     && a.takeId === b.takeId
     && a.endedAtMs === b.endedAtMs
     && a.songVideoId === b.songVideoId
+    && a.songTitle === b.songTitle
     && a.localFileTitle === b.localFileTitle
+    && a.voiced === b.voiced
     && a.artifact.url === b.artifact.url
     && a.artifact.durationMs === b.artifact.durationMs
     && a.qualityVerdict === b.qualityVerdict

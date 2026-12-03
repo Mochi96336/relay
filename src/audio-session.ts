@@ -70,6 +70,8 @@ export type MixFrameEvidence = {
   secondaryAudibleSamples?: number;
   secondaryGapSamples?: number;
   secondaryStarvedSamples?: number;
+  /** This frame's samples while a Mic was up (expected), heard or not. */
+  micExpectedSamples?: number;
 };
 
 /** Authoritative position of one emitted frame on the shared mix timeline. */
@@ -1278,6 +1280,7 @@ export class AudioSession {
       micStarvedSamples: this.bus.micExpected ? micReadEvidence.frontierMissingSamples : 0,
       backingStarvedSamples: this.bus.backingExpected ? backingReadEvidence.frontierMissingSamples : 0,
       micUnavailableSamples: this.bus.micExpected ? 0 : micReadEvidence.frontierMissingSamples,
+      micExpectedSamples: this.bus.micExpected ? this.frameSamples : 0,
       backingUnavailableSamples: this.bus.backingExpected ? 0 : backingReadEvidence.frontierMissingSamples,
       clippedSamples: this.clippedSamples - clippedBefore,
       micInputClippedSamples: Math.max(0, micInputClippedSamples),

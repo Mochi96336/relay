@@ -262,3 +262,10 @@ body:has(.take-history-panel[open]) {
     border-radius: 22px;
   }
 }
+
+/* A YouTube group is named by the video's title, which can run long. */
+.take-history-group-copy strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

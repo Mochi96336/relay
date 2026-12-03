@@ -9,6 +9,9 @@ export function validHistoryEntry(entry) {
     && typeof entry.takeId === 'string'
     && Number.isFinite(Number(entry.endedAtMs))
     && (entry.songVideoId === null || typeof entry.songVideoId === 'string')
+    // Absent from servers that predate song titles and the Mic count.
+    && (entry.songTitle === undefined || entry.songTitle === null || typeof entry.songTitle === 'string')
+    && (entry.voiced === undefined || entry.voiced === null || typeof entry.voiced === 'boolean')
     // Absent from servers that predate local file Takes.
     && (entry.localFileTitle === undefined || entry.localFileTitle === null
       || typeof entry.localFileTitle === 'string')
@@ -18,6 +21,13 @@ export function validHistoryEntry(entry) {
     && validQualityVerdict(entry.qualityVerdict)
     && typeof entry.recovered === 'boolean',
   );
+}
+
+/** Whether a Mic was up in the Take (src/take-controller.ts takeVoiced); null when not counted. */
+function takeVoiced(quality) {
+  const evidence = quality?.evidence;
+  if (!Number.isFinite(Number(evidence?.micExpectedSamples))) return null;
+  return Number(evidence.micExpectedSamples) > 0 || Number(evidence.secondaryAudibleSamples ?? 0) > 0;
 }
 
 function historyEntryFromCurrentTake(take) {
@@ -31,12 +41,15 @@ function historyEntryFromCurrentTake(take) {
   ) return null;
 
   const verdict = take.quality?.verdict;
+  const songVideoId = typeof take.song?.videoId === 'string' && take.song.videoId
+    ? take.song.videoId
+    : null;
   return {
     takeId: take.takeId,
     endedAtMs: Number(take.endedAtMs),
-    songVideoId: typeof take.song?.videoId === 'string' && take.song.videoId
-      ? take.song.videoId
-      : null,
+    songVideoId,
+    songTitle: songVideoId && typeof take.song?.title === 'string' && take.song.title ? take.song.title : null,
+    voiced: takeVoiced(take.quality),
     localFileTitle: take.song?.localFile?.heard === true
       ? (typeof take.song.localFile.title === 'string' ? take.song.localFile.title : '')
       : null,
@@ -88,8 +101,13 @@ export function groupHistory(entries) {
           ? 'recovered'
           : 'voice';
     const key = kind === 'song' ? `song:${videoId}` : kind === 'localFile' ? `localFile:${localFileTitle}` : kind;
-    if (!groups.has(key)) groups.set(key, { key, kind, videoId, localFileTitle, entries: [] });
-    groups.get(key).entries.push(entry);
+    if (!groups.has(key)) groups.set(key, { key, kind, videoId, songTitle: null, localFileTitle, entries: [] });
+    const group = groups.get(key);
+    // Newest first: the newest Take that knew the video's title names the group.
+    if (kind === 'song' && group.songTitle === null && typeof entry.songTitle === 'string' && entry.songTitle) {
+      group.songTitle = entry.songTitle;
+    }
+    group.entries.push(entry);
   }
   return [...groups.values()];
 }

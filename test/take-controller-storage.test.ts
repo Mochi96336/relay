@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { TakeController } from '../src/take-controller.js';
+import { TakeController, takeVoiced } from '../src/take-controller.js';
+import { takeSongSnapshotFromRoom } from '../src/take-song-snapshot.js';
 
 const ORPHAN_TAKE = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const BOUNDARY = { generation: 1, firstSampleIndex: 0 } as const;
@@ -107,7 +108,7 @@ test('TakeController publishes product-shaped finalized history beside lifecycle
     assert.equal(productEntry.songVideoId, null);
     assert.deepEqual(
       Object.keys(productEntry).sort(),
-      ['artifact', 'endedAtMs', 'localFileTitle', 'qualityVerdict', 'recovered', 'songVideoId', 'takeId'].sort(),
+      ['artifact', 'endedAtMs', 'localFileTitle', 'qualityVerdict', 'recovered', 'songTitle', 'songVideoId', 'takeId', 'voiced'].sort(),
       'browser history must be a deliberate product DTO rather than the durable metadata schema',
     );
     assert.deepEqual(Object.keys(productEntry.artifact).sort(), ['durationMs', 'url'].sort());
@@ -288,4 +289,20 @@ test('the first local file actually heard names the Take, not the one waiting at
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test('history says a Take was the song alone only when the Mic count says so', () => {
+  const quality = (evidence: Record<string, unknown>) => ({ evidence } as unknown as Parameters<typeof takeVoiced>[0]);
+  assert.equal(takeVoiced(quality({ micExpectedSamples: 0 })), false);
+  assert.equal(takeVoiced(quality({ micExpectedSamples: 0, secondaryAudibleSamples: 960 })), true);
+  assert.equal(takeVoiced(quality({ micExpectedSamples: 960 })), true);
+  assert.equal(takeVoiced(quality({})), null, 'a Take from before the count');
+  assert.equal(takeVoiced(null), null);
+});
+
+test('the Take snapshot keeps the room video title, and none without a video', () => {
+  const room = { videoId: 'paecvB1-uPE', revision: 3, state: 1, serverTime: 1, playbackRate: 1 };
+  assert.equal(takeSongSnapshotFromRoom({ ...room, videoTitle: 'Song A' }).title, 'Song A');
+  assert.equal(takeSongSnapshotFromRoom({ ...room, videoTitle: null }).title, null);
+  assert.equal('title' in takeSongSnapshotFromRoom({ videoId: null, videoTitle: 'stale' }), false);
 });

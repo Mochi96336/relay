@@ -645,3 +645,113 @@ body #load-youtube::before {
   margin: auto;
 }
 
+/* The Mic section reads sentence | one action, then the band or the
+   line. The action keeps the sentence's own line height (its touch target is
+   the halo around it), so it appearing or going never changes the row, and
+   it never waits on the band. Take over Mic / second Mic live in the More
+   menu; nothing loose sits under the band. */
+/* The action floats at the right end of the sentence's first line, inside the
+   sentence, so the Mic section keeps its column (the floor stack still sinks
+   to the bottom) and a long name wraps around it. Its line box is the name's
+   (16 px x 1.25), so it appearing or going never changes the row. */
+body[data-self-mic] .performance-stage > .voice-copy > .voice-action {
+  float: right;
+  display: flex;
+  gap: var(--space-section);
+  margin: 0 0 0 var(--space-related);
+  /* stylelint-disable-next-line declaration-property-value-allowed-list -- the name's own line box (title size, tight leading), so the action never changes the row */
+  line-height: calc(var(--font-title) * var(--leading-tight));
+}
+body[data-self-mic] .performance-stage > .voice-copy > .voice-action + :not([hidden]) {
+  margin-left: 0;
+}
+/* Where the sentence is still a grid (this phone's own live Mic), the same
+   action takes a second column on the first row. */
+body .performance-stage > .voice-copy:has(> .voice-action) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+body .performance-stage > .voice-copy > .voice-action { grid-area: 1 / 2; }
+body .performance-stage > .voice-copy > :not(.voice-action) { grid-column: 1; }
+body .voice-action > :is(#choir-invite-open, #choir-withdraw) {
+  position: relative;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--font-body);
+  font-weight: var(--weight-strong);
+  /* stylelint-disable-next-line declaration-property-value-allowed-list -- the sentence's line box, from .voice-action */
+  line-height: inherit;
+  white-space: nowrap;
+}
+body .voice-action > :is(#choir-invite-open, #choir-withdraw)::before {
+  content: "";
+  position: absolute;
+  inset: -12px -6px;
+}
+body .voice-action > #choir-invite-open[data-i18n="choir.takeOver"],
+body .voice-action > [hidden] {
+  display: none;
+}
+/* Take over Mic is in the menu now. */
+body #start-publisher[data-presence-label="takeover"] {
+  display: none !important;
+}
+body .performance-stage > .mic-actions:not(:has(> :not([hidden]):not([data-presence-label="takeover"]))),
+body[data-choir-guest="joined"] .performance-stage > .mic-actions:not(:has(> #release-mic:not([hidden]))) {
+  display: none;
+}
+
+/* The second Mic's notice (joining timed out, reconnecting, reopening) speaks
+   under the band, not between the sentence and the band: the band stays where
+   it is when the notice comes or goes, and the notice takes from the free
+   space below instead. */
+body .performance-stage > #choir-capture-notice {
+  order: 2;
+  margin: var(--space-item) 0 0;
+}
+
+/* Taking over is confirmed inside the More menu, under the item that asked
+   (mic-menu.js). It reads like the menu: the consequence in support
+   type, then two words, the commit in full ink and Cancel muted. No button
+   fill: the menu is already the surface. */
+html body .more-actions > #mic-takeover {
+  order: 0;
+  margin: 0;
+  padding: var(--space-item) 0 0;
+  border-top: 0;
+  border-bottom: 1px solid #202227;
+  gap: 0;
+  font-size: var(--font-support);
+  line-height: var(--leading-text);
+  color: #b7b8bc;
+}
+html body .more-actions > #mic-takeover[hidden] { display: none; }
+html body .more-actions > #mic-takeover .inline-actions {
+  display: flex;
+  gap: var(--space-group);
+}
+html body .more-actions > #mic-takeover :is(#confirm-takeover, #cancel-takeover) {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--font-body);
+}
+html body .more-actions > #mic-takeover #confirm-takeover {
+  color: var(--text);
+  font-weight: var(--weight-strong);
+}
+html body .more-actions > #mic-takeover #cancel-takeover {
+  color: #9da0a7;
+  font-weight: var(--weight-regular);
+}
+html body .more-actions > #mic-takeover #confirm-takeover:disabled { color: #666970; }
+/* The row is already 44 px tall: Cancel's hit halo stays inside it, so it
+   cannot reach over the menu item below. Hover reads like the menu's. */
+html body .more-actions > #mic-takeover #cancel-takeover::before { inset: 0 -4px; }
+html body .more-actions > #mic-takeover :is(#confirm-takeover, #cancel-takeover):hover:not(:disabled) { color: #fff; }

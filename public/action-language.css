@@ -337,3 +337,32 @@ body #youtube-url:focus + #load-youtube {
 @media (prefers-reduced-motion: reduce) {
   body #load-youtube { transition: none; }
 }
+
+/* Mic actions in two looks only. The line is the one primary (Take Mic);
+   every other Mic action (Take over Mic, + second Mic, Take over second
+   Mic) is plain text in the same voice, set apart by space. */
+body .mic-actions {
+  column-gap: var(--space-section);
+}
+body #choir-invite-open {
+  position: relative;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--font-body);
+  font-weight: var(--weight-strong);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+body #choir-invite-open:hover:not(:disabled) {
+  background: transparent;
+  color: #fff;
+}
+body #choir-invite-open::before {
+  content: "";
+  position: absolute;
+  inset: -10px -4px;
+}

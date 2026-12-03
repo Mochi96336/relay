@@ -85,7 +85,7 @@ test('recording blocker uses the authoritative ProductIssue cause and rerenders 
 test('takeover, People, More and System use production DOM and presenter state', async ({ page }) => {
   await openState(page, 'takeover');
   await expect(page.locator('#mic-takeover')).toBeVisible();
-  await expect(page.locator('#mic-takeover-copy')).toHaveText('目前是 Mellow Rabbit 57 在使用 Mic。');
+  await expect(page.locator('#mic-takeover-copy')).toHaveText('接手後，Mellow Rabbit 57 的 Mic 會停止。');
 
   await openState(page, 'people');
   await expect(page.locator('.people-menu')).toHaveJSProperty('open', true);
@@ -164,12 +164,12 @@ test('Mic presenter keeps the same product copy when locale changes without a Li
   await openState(page, 'takeover');
 
   await page.evaluate(() => window.relayI18n.setLocale('en', { persist: false }));
-  await expect(page.locator('#mic-takeover-copy')).toHaveText('Mellow Rabbit 57 is using Mic.');
+  await expect(page.locator('#mic-takeover-copy')).toHaveText('Mellow Rabbit 57’s Mic stops when you take over.');
   await expect(page.locator('#confirm-takeover')).toHaveText('Take over Mic');
   await expect(page.locator('#cancel-takeover')).toHaveText('Cancel');
 
   await page.evaluate(() => window.relayI18n.setLocale('zh-Hant', { persist: false }));
-  await expect(page.locator('#mic-takeover-copy')).toHaveText('目前是 Mellow Rabbit 57 在使用 Mic。');
+  await expect(page.locator('#mic-takeover-copy')).toHaveText('接手後，Mellow Rabbit 57 的 Mic 會停止。');
   await expect(page.locator('#confirm-takeover')).toHaveText('接手 Mic');
 
   await openState(page, 'singer');

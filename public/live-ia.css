@@ -828,3 +828,43 @@ html body .performance-stage > .take-strip {
 html body #system-attention .attention-link {
   border-top: 0;
 }
+
+/* The two sound rails, read as one pair. Both values read in the same grey. */
+
+html :is(body[data-self-mic="live"], body[data-choir-guest="joined"]) .performance-stage > .mic-live-control > summary > output {
+  color: #9da0a7;
+}
+
+/* Mic gain rail: an icon in the word's place, coloured like the
+   speaker; the word is kept for screen readers only. */
+html :is(body[data-self-mic="live"], body[data-choir-guest="joined"]) .performance-stage > .mic-live-control > summary > .mic-rail-icon {
+  color: #e6e2db;
+}
+html :is(body[data-self-mic="live"], body[data-choir-guest="joined"]) .performance-stage > .mic-live-control > summary > .mic-rail-word {
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* With the Mic gain rail on screen the two sound rails are one group: the
+   second rule moves from over Room sound to under the Record row. Listeners
+   have no Mic rail and keep the rule over Room sound. */
+html :is(body[data-self-mic="live"], body[data-choir-guest="joined"]) .performance-stage > .take-strip {
+  border-bottom: 1px solid #202227;
+}
+html :is(body[data-self-mic="live"], body[data-choir-guest="joined"]) .performance-stage > .mic-live-control {
+  border-top: 0;
+  border-bottom: 0;
+}
+html :is(body[data-self-mic="live"], body[data-choir-guest="joined"]) .live-actions {
+  border-top: 0;
+}
+
+/* The Mic rail the same way, while its slider waits for the Mic to come up
+   (adjust.css dims a disabled slider to .42). */
+html :is(body[data-self-mic="live"], body[data-choir-guest="joined"]) .performance-stage > .mic-live-control:has(#mic-gain:disabled) > summary > :is(.mic-rail-icon, output) {
+  opacity: .42;
+}
+

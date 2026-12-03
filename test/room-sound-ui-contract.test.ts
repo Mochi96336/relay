@@ -2,6 +2,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
+/** Rules naming one of these ids in a paint layer change only how it looks. */
+function paintsOnly(css: string, ids: RegExp) {
+  return [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]*)\{([^}]*)\}/g)]
+    .filter(([, selector]) => ids.test(selector))
+    .every(([, , body]) => body.split(';').map((d) => d.trim()).filter(Boolean)
+      .every((d) => /^(opacity|color)\s*:/.test(d)));
+}
+
 const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
 const ui = readFileSync(new URL('../public/room-sound-ui.js', import.meta.url), 'utf8');
 const presentation = readFileSync(new URL('../public/room-sound-presentation.js', import.meta.url), 'utf8');
@@ -39,9 +47,11 @@ test('Room sound has one CSS geometry owner and no presenter geometry rewrite', 
   assert.doesNotMatch(ui, /\.style\.(?:gridTemplateColumns|gridColumn|gridRow|display|whiteSpace)/);
   assert.match(layoutCss, /grid-template-columns:\s*44px minmax\(0, 1fr\) auto/);
   assert.match(layoutCss, /#local-listen-label,[\s\S]*?#listen-note \{[\s\S]*?position:\s*absolute;/);
-  assert.match(layoutCss, /#listen-gain-value \{[\s\S]*?display:\s*block;[\s\S]*?width:\s*5ch;/);
+  assert.match(layoutCss, /#listen-gain-value \{[\s\S]*?display:\s*block;[\s\S]*?width:\s*44px;/);
   assert.doesNotMatch(layoutCss, /data-room-sound-value|data-room-sound-state/);
-  assert.doesNotMatch(css, /#local-listen-label|#listen-gain-value|#listen-adjust-state|#listen-note/,
+  assert.doesNotMatch(css, /#local-listen-label|#listen-adjust-state|#listen-note/,
+    'room-sound-ui.css may paint state but must not regain rail geometry ownership');
+  assert.ok(paintsOnly(css, /#listen-gain-value/),
     'room-sound-ui.css may paint state but must not regain rail geometry ownership');
 });
 

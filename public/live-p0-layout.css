@@ -176,9 +176,11 @@ html body .live-actions .local-sound-control #listen-gain-value {
   align-self: center;
   justify-self: end;
   display: block;
-  width: 5ch;
-  min-width: 5ch;
-  max-width: 5ch;
+  /* The Mic rail's value column: both sound rails end alike (5ch of
+     11 px type left the Mic slider ~12 px short). */
+  width: 44px;
+  min-width: 44px;
+  max-width: 44px;
   margin: 0;
   overflow: hidden;
   color: #9da0a7;

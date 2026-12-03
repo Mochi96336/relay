@@ -51,7 +51,7 @@ test('Live keeps Song then one performance task with Record before Mic adjustmen
   assert.equal(html.includes('id="youtube-player"'), true);
   assert.equal(css.includes('.performance-stage > .section-label'), true);
   assert.equal(css.includes('body[data-self-mic="live"] .mic-live-control'), true);
-  assert.match(html, /<details id="mic-live-control" class="mic-live-control">\s*<summary>\s*<span>Mic<\/span>/,
+  assert.match(html, /<details id="mic-live-control" class="mic-live-control">\s*<summary>\s*<span class="mic-rail-icon" aria-hidden="true">[\s\S]*?<\/span>\s*<span class="mic-rail-word">Mic<\/span>/,
     'the Mic adjustment reads Mic in the markup itself');
 });
 

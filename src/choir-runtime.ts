@@ -6,6 +6,7 @@ import { ChoirLead } from './choir-lead.js';
 import { ChoirMediaClaims } from './choir-media-claims.js';
 import { ChoirProbe, type ProbeLegConfig } from './choir-probe.js';
 import { ChoirSeat } from './choir-seat.js';
+import { parseSecondaryMicHealth, SECONDARY_HEALTH_FRESH_MS, type SecondaryMicHealth } from './choir-secondary-health.js';
 import type { ProductDuet } from './product-view-model.js';
 import type { RelaySocket } from './relay-socket-server.js';
 import { SampleSongFallback, type SongSampleAnchor } from './sample-song-fallback.js';
@@ -66,7 +67,7 @@ type SecondaryPlacement = {
 const MEDIA_MESSAGES = new Set(['choir-secondary-media-claim-request', 'choir-secondary-media-register']);
 const JOIN_MESSAGES = new Set(['choir-secondary-join', 'choir-secondary-withdraw']);
 const REPORT_MESSAGES = new Set([
-  'choir-secondary-song-anchor', 'choir-secondary-page', 'choir-secondary-gain',
+  'choir-secondary-song-anchor', 'choir-secondary-page', 'choir-secondary-gain', 'choir-secondary-health',
   'choir-probe-played', 'choir-probe-failed', 'choir-probe-request',
 ]);
 
@@ -152,6 +153,9 @@ export class ChoirRuntime {
   private loggedLag: { lagMs: number; appliedMs: number | null; atMs: number } | null = null;
   private lagHeld = false;
   private lastPageReport = '';
+  /** B's latest report of its own Mic, and whose and when. */
+  private health: (SecondaryMicHealth & { secondaryId: string; receivedAtMs: number }) | null = null;
+  private lastCaptureReport = '';
 
   constructor(private readonly deps: ChoirRuntimeDeps) {
     const { session } = deps;
@@ -384,6 +388,7 @@ export class ChoirRuntime {
     // Allowed to sound is not singing: B's PCM must also be reaching the mix.
     const singing = secondary?.audible === true && secondary.blend > 0 && secondary.recentlyHeard;
     const lag = secondary?.appliedLagMs ?? null;
+    const health = this.freshHealth(joined.secondaryId);
     return {
       secondaryId: joined.secondaryId,
       secondaryNickname: this.deps.nickname(joined.secondaryId),
@@ -392,7 +397,16 @@ export class ChoirRuntime {
       realigning: this.probe.running,
       realignBlockedReason: this.deps.audibleProbeBlockReason()
         ?? (hasCapture ? null : 'sources-not-streaming'),
+      ...(health?.inputClipping ? { inputClipping: true } : {}),
+      ...(health?.narrowbandHz ? { narrowbandHz: health.narrowbandHz } : {}),
     };
+  }
+
+  /** B's own report of its Mic, while it is this B's and recent. */
+  private freshHealth(secondaryId: string, nowMs = performance.now()) {
+    const health = this.health;
+    return health && health.secondaryId === secondaryId && nowMs - health.receivedAtMs <= SECONDARY_HEALTH_FRESH_MS
+      ? health : null;
   }
 
   /** The `/statusz` audio fields. */
@@ -404,6 +418,15 @@ export class ChoirRuntime {
       duetProbe: this.probe.status(),
       duetYoutube: { lagSource: this.lastLagSource, ...this.sampleSong.diagnostics(nowMs) },
       duetLead: this.seat.active() ? { leadMs: this.lead.leadMs, appliedMs: this.lead.appliedMs } : null,
+      duetCapture: (() => {
+        const joined = this.seat.active();
+        const health = joined ? this.freshHealth(joined.secondaryId, nowMs) : null;
+        return health ? {
+          capture: health.capture, captureLevel: health.captureLevel,
+          inputClipping: health.inputClipping, narrowbandHz: health.narrowbandHz,
+          ageMs: Math.round(nowMs - health.receivedAtMs),
+        } : null;
+      })(),
     };
   }
 
@@ -516,6 +539,9 @@ export class ChoirRuntime {
    *   state), logged on change, so a silent or songless B can be explained;
    * - choir-secondary-gain: B's own Mic gain, set on B's page as the main
    *   Mic's is on the owner's;
+   * - choir-secondary-health: what B's page sees of its own Mic (device,
+   *   applied processing, level, clipping, narrowband), as the main Mic's
+   *   uplink health; the device is logged on change;
    * - choir-probe-*: B's test tone played or failed, or B's own Realign.
    */
   private handleReport(socket: RelaySocket, payload: Record<string, unknown>) {
@@ -560,6 +586,20 @@ export class ChoirRuntime {
         deps.session.setSecondaryMicGainDb(gainDb);
         console.warn('[mic-gain]', JSON.stringify({ reason: 'second-mic',
           participant: deps.logLabel(joined.secondaryId), previousGainDb, gainDb }));
+        return;
+      }
+      case 'choir-secondary-health': {
+        const health = parseSecondaryMicHealth(payload);
+        if (!health) return;
+        const changed = this.health?.secondaryId !== joined.secondaryId
+          || this.health.inputClipping !== health.inputClipping || this.health.narrowbandHz !== health.narrowbandHz;
+        this.health = { ...health, secondaryId: joined.secondaryId, receivedAtMs: nowMs };
+        const capture = JSON.stringify(health.capture);
+        if (capture !== this.lastCaptureReport) {
+          this.lastCaptureReport = capture;
+          logChoir('b-capture', { participant: deps.logLabel(joined.secondaryId), capture: health.capture });
+        }
+        if (changed) deps.productStatusChanged();
         return;
       }
       case 'choir-secondary-page': {

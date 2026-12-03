@@ -61,6 +61,21 @@ describe('second Mic diagnostics', () => {
     assert.equal(rows.duetGaps.tone, 'ok');
   });
 
+  it("shows B's own device and input once B's page reports them, and nothing it has not", () => {
+    assert.equal(byKey(describeDuetMic(duetFacts())!.rows).duetDevice, undefined, 'no report, no rows');
+    const rows = byKey(describeDuetMic(duetFacts((f) => {
+      f.statusz.audio.duetCapture = {
+        capture: { echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+          audioSessionType: null, inputLabel: 'AirPods Pro', device: 'iPhone iOS 18.6' },
+        captureLevel: { peakDbfs: -0.4, rmsDbfs: -14 }, inputClipping: true, narrowbandHz: 8_000, ageMs: 500,
+      };
+    }))!.rows);
+    assert.equal(rows.duetDevice.value, 'AirPods Pro · iPhone iOS 18.6');
+    assert.equal(rows.duetDevice.tone, 'warn', 'a Bluetooth name is flagged as the main Mic\'s is');
+    assert.equal(rows.duetInput.value, '0 dBFS peak');
+    assert.equal(rows.duetInput.tone, 'warn');
+  });
+
   it('does not call a joined B normal before it is mixed', () => {
     const joined = byKey(describeDuetMic(duetFacts((f) => {
       f.product.room.duet.state = 'joined';

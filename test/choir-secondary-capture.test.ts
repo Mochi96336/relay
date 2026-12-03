@@ -77,7 +77,7 @@ test('secondary capture advances native cursor through WebSocket backlog without
       readyState: 1, bufferedAmount: 0,
       send: (packet: ArrayBuffer) => sent.push(packet),
     };
-    const graph = { returnBuffer: () => { returned++; }, dispose: () => {} };
+    const graph = { returnBuffer: () => { returned++; }, submitVisualAnalysis: () => {}, dispose: () => {} };
     let returned = 0;
     c.graph = graph;
     c.context = { state: 'running', currentTime: 1, close: async () => {} };
@@ -115,7 +115,7 @@ test('stale PCM never enters a newer capture generation and input-gap fails clos
     const sent: ArrayBuffer[] = [];
     const socket = { readyState: 1, bufferedAmount: 0,
       send: (p: ArrayBuffer) => sent.push(p) };
-    const graph = { returnBuffer: () => {}, dispose: () => {} };
+    const graph = { returnBuffer: () => {}, submitVisualAnalysis: () => {}, dispose: () => {} };
     c.graph = graph;
     c.context = { currentTime: 3, close: async () => {} };
     c.socket = socket;
@@ -169,7 +169,7 @@ test('a HyperX-style 66% AudioContext capture clock cannot pass as valid seconda
     const c = new ChoirSecondaryCapture(reason => failures.push(reason));
     const sent: ArrayBuffer[] = [];
     let returned = 0;
-    const graph = { returnBuffer: () => { returned++; }, dispose: () => {} };
+    const graph = { returnBuffer: () => { returned++; }, submitVisualAnalysis: () => {}, dispose: () => {} };
     c.graph = graph;
     c.context = { currentTime: 6, close: async () => {} };
     c.socket = { readyState: 1, bufferedAmount: 0,
@@ -206,7 +206,7 @@ test('an Opus chunk becomes the song anchor only once its encoded packet is sent
     const c = new ChoirSecondaryCapture();
     const sent: ArrayBuffer[] = [];
     const socket = { readyState: 1, bufferedAmount: 0, send: (packet: ArrayBuffer) => sent.push(packet) };
-    const graph = { returnBuffer: () => {}, dispose: () => {} };
+    const graph = { returnBuffer: () => {}, submitVisualAnalysis: () => {}, dispose: () => {} };
     const queued: number[] = [];
     c.graph = graph;
     c.context = { state: 'running', currentTime: 1, close: async () => {} };
@@ -243,4 +243,36 @@ test('an Opus chunk becomes the song anchor only once its encoded packet is sent
   } finally {
     Object.assign(globalThis, { WebSocket: previous });
   }
+});
+
+test("B's own Mic report: level, a flattened input since the last report, and the analysis Worker's narrowband verdict", () => {
+  const c = new ChoirSecondaryCapture();
+  assert.equal(c.healthReport(), null, 'nothing without a capture');
+  const analysed: ArrayBuffer[] = [];
+  const graph = {
+    returnBuffer: () => {}, dispose: () => {},
+    submitVisualAnalysis: (pcm: ArrayBuffer) => analysed.push(pcm),
+    visualAnalysis: { spectrumBands: [0, 0, 0, 0, 0], f0Hz: null, pitchConfidence: 0, narrowbandHz: 8_000 },
+  };
+  c.graph = graph;
+  c.context = { state: 'running', currentTime: 1, close: async () => {} };
+  c.rate = 48_000;
+  c.generation = 55;
+  c.captureSettings = { echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+    audioSessionType: null, inputLabel: 'AirPods Pro', device: 'iPhone' };
+  const epoch = c.epoch;
+  const level = (windowMaxConsecutiveRailSamples: number) => c.onCapture({ data: {
+    type: 'input-level', peakDbfs: -0.1, rmsDbfs: -12,
+    railSamples: 40, maxConsecutiveRailSamples: 8, windowMaxConsecutiveRailSamples,
+  } }, graph, epoch);
+  level(6);
+  level(0);
+  c.onCapture({ data: { type: 'pcm', buffer: new Int16Array(960).buffer, capturedAtContextTime: 0.98 } }, graph, epoch);
+  assert.equal(analysed.length, 1, 'its PCM goes to the analysis Worker, as the main Mic\'s does');
+  assert.deepEqual(c.healthReport(), {
+    generation: 55, capture: c.captureSettings, captureLevel: { peakDbfs: -0.1, rmsDbfs: -12 },
+    captureClippingRecent: true, captureNarrowbandHz: 8_000,
+  });
+  assert.equal(c.healthReport()?.captureClippingRecent, false, 'clipping restarts with each report');
+  c.stop();
 });

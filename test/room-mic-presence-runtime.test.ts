@@ -232,8 +232,8 @@ test('the band is drawn at its own size: a wider band shows more of the past, at
     const gaps = xs.slice(1).map((x, i) => x - xs[i]).sort((p, q) => p - q);
     return gaps[Math.floor(gaps.length / 2)];
   };
-  const bands: Record<string, { xs: number[]; viewBox?: string; baseline?: string; right: number }> = {};
-  for (const width of [350, 480]) {
+  const bands: Record<string, { xs: number[]; viewBox?: string; baseline?: string; right: number; points: number }> = {};
+  for (const width of [350, 480, 2560]) {
     const fakeWindow = new FakeWindow();
     const { meter, wave, svg, baseline } = fakeMeter({ width, height: 68 });
     fakeWindow.relayProductAuthority = authority('live', 'owner-a');
@@ -242,7 +242,7 @@ test('the band is drawn at its own size: a wider band shows more of the past, at
       sing(fakeWindow, 'owner-a', 1, { f0Hz: 523.3, pitchConfidence: 0.95 });
       for (let i = 0; i < 40; i += 1) fakeWindow.emit('relay-room-mic-presence', presenceFrame('owner-a', 1, { rmsDbfs: -20, f0Hz: 523.3, pitchConfidence: 0.95 }));
       const xs = [...(wave.attributes.get('d') ?? '').matchAll(/(?:M|L|Q -?[\d.]+ -?[\d.]+) (-?[\d.]+) -?[\d.]+/g)].map((m) => Number(m[1]));
-      bands[width] = { xs: tops(wave, 34), viewBox: svg.attributes.get('viewBox'), baseline: baseline.attributes.get('d'), right: Math.max(...xs) };
+      bands[width] = { xs: tops(wave, 34), viewBox: svg.attributes.get('viewBox'), baseline: baseline.attributes.get('d'), right: Math.max(...xs), points: xs.length };
     } finally {
       page.restore();
     }
@@ -252,6 +252,11 @@ test('the band is drawn at its own size: a wider band shows more of the past, at
   assert.equal(bands[480].baseline, 'M 0 34 L 480 34');
   assert.ok(bands[480].right > 470, `the band reaches its own edge (${bands[480].right})`);
   assert.ok(bands[480].xs.length > bands[350].xs.length, 'the wider band shows more ripples, not wider ones');
+  assert.ok(bands[2560].right > 2550, `a computer's full-width band is drawn to its edge (${bands[2560].right})`);
+  assert.ok(Math.abs(spacing(bands[2560].xs) - spacing(bands[350].xs)) <= 1.5, 'and ripples at the same spacing');
+  // One slot every 9 px on every band: the drawing's points per pixel do not thin out.
+  const density = (width: number) => bands[width].points / width;
+  assert.ok(Math.abs(density(2560) / density(350) - 1) < 0.05, `history is not stretched (${density(350)} vs ${density(2560)} points per px)`);
   const narrow = spacing(bands[350].xs);
   const wide = spacing(bands[480].xs);
   assert.ok(Math.abs(wide - narrow) <= 1.5, `one note, one spacing in pixels (${narrow} vs ${wide})`);

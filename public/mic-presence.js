@@ -54,7 +54,6 @@ if (meter && wave) {
   const AMPLITUDE_SHARE = 22 / 56; // of the band's height, each side of the line
   // A note's ripple count across this many pixels (a phone's half band).
   const RIPPLE_REFERENCE_PX = 175;
-  const MAX_SLOTS = 96;
   let width = 320;
   let height = 56;
   let centerX = width / 2;
@@ -96,7 +95,7 @@ if (meter && wave) {
   }
 
   const empty = () => ({ level: 0, density: 0, strength: 0 });
-  let slots = Array.from({ length: MAX_SLOTS }, empty); // oldest first; the last slotCount are drawn
+  let slots = Array.from({ length: slotCount }, empty); // oldest first; the last slotCount are drawn
   let sourceKey = null;
   let floorDb = null; // set by a voice's first sample
   let drawn = null;
@@ -134,7 +133,7 @@ if (meter && wave) {
   }
 
   function resetVoice(nextSource = null, { keepSlots = false } = {}) {
-    if (!keepSlots) slots = Array.from({ length: MAX_SLOTS }, empty);
+    if (!keepSlots) slots = Array.from({ length: slotCount }, empty);
     sourceKey = nextSource;
     floorDb = null;
     lastF0 = null;
@@ -394,7 +393,9 @@ if (meter && wave) {
     centerX = width / 2;
     centerY = height / 2;
     maxAmplitude = height * AMPLITUDE_SHARE;
-    slotCount = clamp(Math.round(centerX / PX_PER_SLOT), 2, MAX_SLOTS - 1) + 1;
+    // The band spans the window (100vw): on a computer that is the whole screen.
+    slotCount = Math.max(2, Math.round(centerX / PX_PER_SLOT)) + 1;
+    if (slots.length < slotCount) slots = [...Array.from({ length: slotCount - slots.length }, empty), ...slots];
     svg?.setAttribute('viewBox', `0 0 ${width} ${height}`);
     svg?.querySelector('.voice-presence-baseline')?.setAttribute('d', `M 0 ${centerY} L ${width} ${centerY}`);
     drawn = null;

@@ -49,6 +49,14 @@ test('with no song and someone else singing, the song card stays and says so', a
   await expect(page.locator('.youtube-form')).toBeHidden();
   const box = await card.boundingBox();
   expect(Math.round(box.height)).toBe(92);
+  // A status, not a box: no border, no fill, and its words start at the column's edge.
+  const look = await card.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return { border: style.borderTopColor, fill: style.backgroundColor };
+  });
+  expect(look).toEqual({ border: 'rgba(0, 0, 0, 0)', fill: 'rgba(0, 0, 0, 0)' });
+  const words = await page.locator('#room-song-state').boundingBox();
+  expect(Math.round(words.x)).toBe(Math.round(box.x));
 });
 
 test('recording reconnect stays distinct from stale room truth on an OPEN status transport', async ({ page }) => {

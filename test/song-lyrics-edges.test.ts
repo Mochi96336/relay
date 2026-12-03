@@ -13,5 +13,5 @@ test('lyrics scrolled past fade at the top as well as the bottom', () => {
 });
 
 test('a listener changing the song edits below the card, not against it', () => {
-  assert.match(css, /\.song-observer:not\(\[hidden\]\) ~ \.youtube-form \{\s*margin-top: 12px;/);
+  assert.match(css, /\.song-observer:not\(\[hidden\]\) ~ \.youtube-form \{\s*margin-top: var\(--space-related\);/);
 });

@@ -4,7 +4,8 @@ const state = params.get('state') || 'listener';
 const LISTENER_VARIANTS = new Set(['lyrics', 'sound-held', 'duet-invite', 'duet', 'replay', 'system-warning', 'system-progress']);
 // Design Lab only: a room that the Lab drives through a Mic's life (free,
 // starting, live, interrupted, handed to someone else; live with its audio
-// dropping out or delayed, its connection reconnecting, the room's state
+// dropping out or delayed (or stopped by the network, or live with its audio
+// called stopped), its connection reconnecting, the room's state
 // late) and feeds real takes' telemetry. `replay` watches someone else sing; `replay-singer` is the singer's
 // own phone, which gets its capture analysis at once and the room's copy of it
 // one control round trip later (the Lab can cut that copy off).
@@ -451,7 +452,7 @@ if (replay) {
   const mine = () => liveOwner.id === selfId;
   const roleState = () => (mine() ? 'singer' : 'listener');
   // Phases in which the Mic is up and its voice reaches the room.
-  const VOICE = new Set(['live', 'dropping', 'delayed']);
+  const VOICE = new Set(['live', 'dropping', 'delayed', 'live-stalled']);
   const MIC_PROBLEM = { code: 'mic-audio-stalled', scope: 'mic', severity: 'warning', affects: ['voice', 'recording'] };
   const withIssue = (micState, issue) => {
     const status = withOwner(productStatusFor(roleState()), micState);
@@ -484,6 +485,12 @@ if (replay) {
     // product-issues.ts files them: much of the audio missing, or late.
     dropping: () => withIssue('live', { ...MIC_PROBLEM, cause: 'mic-audio-intermittent', recovery: 'retry-mic' }),
     delayed: () => withIssue('live', { ...MIC_PROBLEM, cause: 'mic-uplink-delayed', recovery: 'automatic' }),
+    // The cause and the Mic's state are not one to one: audio held up in the
+    // network long enough stops the Mic (interrupted, cause still the
+    // network's), and this phone giving up on its media path leaves the Mic
+    // live with its audio called stopped (mediaRecoveryDegraded).
+    'interrupted-delayed': () => withIssue('interrupted', { ...MIC_PROBLEM, cause: 'mic-uplink-delayed', recovery: 'automatic' }),
+    'live-stalled': () => withIssue('live', { ...MIC_PROBLEM, cause: 'mic-audio-stalled', recovery: 'retry-mic' }),
     // The Mic's own connection drops; the room holds it for its owner.
     'mic-reconnecting': () => {
       const next = withIssue('reconnecting', {
@@ -519,7 +526,12 @@ if (replay) {
         return;
       }
       roomLate = false;
-      if (before === 'stale') {
+      if (name === 'live-stalled') {
+        // take-start-policy.ts: a given-up media path blocks a Take.
+        window.dispatchEvent(new CustomEvent('relay-recording-state', {
+          detail: { ...recordingStateFor(roomState), canStart: false, startBlockedReason: 'mic-audio-stalled' },
+        }));
+      } else if (before === 'stale' || before === 'live-stalled') {
         window.dispatchEvent(new CustomEvent('relay-recording-state', { detail: recordingStateFor(roomState) }));
       }
       const handedOff = name === 'handoff';

@@ -81,6 +81,7 @@ export function loadRelayConfig(env: Env = process.env) {
     port: envNumber(env, 'PORT', 3000, { min: 0, max: 65_535, integer: true }),
     relayKey: rawValue(env, 'RELAY_KEY') ?? null,
     takeDir: env.RELAY_TAKE_DIR ?? 'takes',
+    designLabVariantsDir: rawValue(env, 'RELAY_DESIGN_LAB_VARIANTS') ?? null,
     infrastructureKey: relayInfrastructureKey(env),
     monitorBacklogMs: legacyPositiveNumber(env, 'RELAY_MONITOR_BACKLOG_MS', 200),
     monitorUnacknowledgedMs: envNumber(env, 'RELAY_MONITOR_UNACKNOWLEDGED_MS', 1_000, { min: 1 }),

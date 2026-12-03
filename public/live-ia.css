@@ -566,3 +566,90 @@ html body[data-self-mic="live"] .performance-stage > .voice-copy > #live-state-d
     transition: padding-top 200ms cubic-bezier(.2, .7, .2, 1);
   }
 }
+
+/* Song row: one shape, one action, the link field's own arrow. */
+
+/* The Song row has one shape in every state: the Song label, then what the
+   row holds (the title, or the link field), then at most one action. It is
+   44 px whatever it holds, so opening Change song or emptying the room
+   moves nothing under it. Whenever the link field shows (an empty room, or
+   Change song open), the field takes the title's place in that row. */
+body .song-stage:not([data-local-file="on"]):has(> .youtube-form:not([hidden])):not(:is([data-playback-role="empty"], [data-playback-role="connecting"]):has(> .song-observer[hidden])) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: var(--space-item);
+  align-items: center;
+}
+body .song-stage:not([data-local-file="on"]):has(> .youtube-form:not([hidden])):not(:is([data-playback-role="empty"], [data-playback-role="connecting"]):has(> .song-observer[hidden])) > * {
+  grid-column: 1 / -1;
+}
+body .song-stage:not([data-local-file="on"]):has(> .youtube-form:not([hidden])):not(:is([data-playback-role="empty"], [data-playback-role="connecting"]):has(> .song-observer[hidden])) > .song-heading-row {
+  display: contents;
+}
+body .song-stage:not([data-local-file="on"]):has(> .youtube-form:not([hidden])):not(:is([data-playback-role="empty"], [data-playback-role="connecting"]):has(> .song-observer[hidden])) .song-heading-row > .section-label {
+  grid-row: 1;
+  grid-column: 1;
+  margin: 0 var(--space-tight) var(--space-related) 0;
+}
+body .song-stage:not([data-local-file="on"]):has(> .youtube-form:not([hidden])):not(:is([data-playback-role="empty"], [data-playback-role="connecting"]):has(> .song-observer[hidden])) #song-heading-title,
+body .song-stage:not([data-local-file="on"]):has(> .youtube-form:not([hidden])):not(:is([data-playback-role="empty"], [data-playback-role="connecting"]):has(> .song-observer[hidden])) #show-song-lyrics,
+body .song-stage[data-song-editing="true"] #song-device-note {
+  display: none;
+}
+body .song-stage:not([data-local-file="on"]):has(> .youtube-form:not([hidden])):not(:is([data-playback-role="empty"], [data-playback-role="connecting"]):has(> .song-observer[hidden])) .song-heading-actions {
+  grid-row: 1;
+  grid-column: 3;
+  margin-bottom: var(--space-related);
+}
+body .song-stage:not([data-local-file="on"]):has(> .youtube-form:not([hidden])):not(:is([data-playback-role="empty"], [data-playback-role="connecting"]):has(> .song-observer[hidden])) > .youtube-form {
+  grid-row: 1;
+  grid-column: 2;
+  min-height: 44px;
+  margin: 0 0 var(--space-related);
+}
+body .song-stage:not([data-local-file="on"]):has(> .youtube-form:not([hidden])):not(:is([data-playback-role="empty"], [data-playback-role="connecting"]):has(> .song-observer[hidden])) > .youtube-form input {
+  padding-block: var(--space-item);
+}
+
+/* Cancel is a word, like Lyrics in the same slot: no capsule. */
+body #change-youtube[aria-expanded="true"] {
+  position: relative;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-weight: var(--weight-strong);
+}
+
+/* The arrow and the field are the same 44 px box, both resting on the one
+   underline, so the arrow sits level with the text it sends. */
+body .youtube-form > #youtube-url,
+body .youtube-form > #load-youtube {
+  box-sizing: border-box;
+  height: 44px;
+  align-self: end;
+}
+/* The button still holds its spoken name ("Load") as text; even at size 0
+   that text is a second grid item, which pushed the arrow up off centre.
+   The arrow is pinned to the middle of the button instead. */
+body #load-youtube {
+  position: relative;
+  /* stylelint-disable-next-line declaration-property-value-allowed-list -- the hidden name takes no line; the arrow is drawn */
+  line-height: 0;
+}
+body #load-youtube::before {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+
+/* The speaker's glyph starts on the page's left edge, as Record's dot does;
+   its 44 px press area still reaches right from there. */
+html body .live-actions .local-sound-control #listen-toggle {
+  justify-items: start;
+}
+/* The speaker is drawn from x = 5 of its 24 grid; its view box starts at
+   x = 4 (index.html), so the stroke, not the empty margin, meets the edge,
+   and nothing is drawn outside the icon's own box. */

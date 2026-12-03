@@ -787,14 +787,14 @@ test('production DOM: one desktop Change song click survives a transient playbac
   await expect(change).toHaveText('Change song');
   await change.click();
   await expect(form).toBeVisible();
-  await expect(change).toHaveText('Done');
+  await expect(change).toHaveText('Cancel');
   await expect(page.locator('#youtube-url')).toBeFocused();
 
   await publishPlayback('preparing', 'abcdefghijk', 'preparing');
   await expect(form).toBeHidden();
   await publishPlayback('holder', 'abcdefghijk');
   await expect(form).toBeVisible();
-  await expect(change).toHaveText('Done');
+  await expect(change).toHaveText('Cancel');
 
   await publishPlayback('holder', 'lmnopqrstuv');
   await expect(form).toBeHidden();

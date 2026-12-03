@@ -136,6 +136,5 @@ The page does not meet these rules everywhere yet. Fix one, then remove it from 
 - **The name button in People** (`#identity-name`) measures 16 × 14 px, against §10.
 - **Release Mic is 29 px tall** while singing, against §10. Text actions keep their visible shape but still get a 44 px touch area.
 - **Record is 40 px wide**, against §10.
-- **The link field is 42 px tall** while changing the song, against §10.
-- **Done is a capsule**, both when changing the song and in System, against §3. In System it is also 34 px wide, against §10.
+- **Done in System is a capsule**, against §3, and 34 px wide, against §10.
 - **The People popover starts 2 px past the left edge of the screen.**

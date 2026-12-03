@@ -189,7 +189,7 @@ if (
     headingTitle.hidden = !(holderWithSong || choirLocalFollower);
     form.hidden = !canChange || (Boolean(videoId) && !editing);
     changeButton.hidden = !canChange || !videoId;
-    setText(changeButton, editing ? t('song.done') : t('song.change'));
+    setText(changeButton, editing ? t('song.cancel') : t('song.change'));
     changeButton.setAttribute('aria-expanded', editing ? 'true' : 'false');
 
     // Once the old playback transport disappears, resolvePlaybackRole returns
@@ -214,7 +214,7 @@ if (
     editingVideoId = editing ? lastVideoId : null;
     stage.dataset.songEditing = editing ? 'true' : 'false';
     form.hidden = !editing;
-    setText(changeButton, editing ? t('song.done') : t('song.change'));
+    setText(changeButton, editing ? t('song.cancel') : t('song.change'));
     changeButton.setAttribute('aria-expanded', editing ? 'true' : 'false');
     if (editing) input.focus();
   });
@@ -236,7 +236,7 @@ if (
   window.addEventListener('relay-locale-changed', () => {
     const recoverable = canRecoverPlayback({ role, timeline: lastRoom });
     renderDeviceNote(recoverable);
-    setText(changeButton, editing ? t('song.done') : t('song.change'));
+    setText(changeButton, editing ? t('song.cancel') : t('song.change'));
     if (
       role === 'observer'
       || (Boolean(lastVideoId) && (role === 'holder' || role === 'empty'))

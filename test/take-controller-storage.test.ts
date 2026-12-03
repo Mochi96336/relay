@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { TakeController } from '../src/take-controller.js';
+import { TakeController, takeVoiced } from '../src/take-controller.js';
+import { takeSongSnapshotFromRoom } from '../src/take-song-snapshot.js';
 
 const ORPHAN_TAKE = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const BOUNDARY = { generation: 1, firstSampleIndex: 0 } as const;
@@ -107,7 +108,7 @@ test('TakeController publishes product-shaped finalized history beside lifecycle
     assert.equal(productEntry.songVideoId, null);
     assert.deepEqual(
       Object.keys(productEntry).sort(),
-      ['artifact', 'endedAtMs', 'localFileTitle', 'qualityVerdict', 'recovered', 'songVideoId', 'takeId'].sort(),
+      ['artifact', 'endedAtMs', 'localFileTitle', 'qualityVerdict', 'recovered', 'songTitle', 'songVideoId', 'takeId', 'voiced'].sort(),
       'browser history must be a deliberate product DTO rather than the durable metadata schema',
     );
     assert.deepEqual(Object.keys(productEntry.artifact).sort(), ['durationMs', 'url'].sort());
@@ -285,6 +286,56 @@ test('the first local file actually heard names the Take, not the one waiting at
     const reread = new Map(library.list().map((entry) => [entry.takeId, entry]));
     assert.deepEqual(reread.get(swapped)?.song?.localFile, { title: 'on-air', heard: true });
     assert.deepEqual(reread.get(secondAfterFirst)?.song?.localFile, { title: 'audit', heard: true });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('history says a Take was the song alone only when the Mic count says so', () => {
+  const quality = (evidence: Record<string, unknown>) => ({ evidence } as unknown as Parameters<typeof takeVoiced>[0]);
+  assert.equal(takeVoiced(quality({ micExpectedSamples: 0 })), false);
+  assert.equal(takeVoiced(quality({ micExpectedSamples: 0, secondaryAudibleSamples: 960 })), true);
+  assert.equal(takeVoiced(quality({ micExpectedSamples: 960 })), true);
+  assert.equal(takeVoiced(quality({})), null, 'a Take from before the count');
+  assert.equal(takeVoiced(null), null);
+});
+
+test('the Take snapshot keeps the room video title, and none without a video', () => {
+  const room = { videoId: 'paecvB1-uPE', revision: 3, state: 1, serverTime: 1, playbackRate: 1 };
+  assert.equal(takeSongSnapshotFromRoom({ ...room, videoTitle: 'Song A' }).title, 'Song A');
+  assert.equal(takeSongSnapshotFromRoom({ ...room, videoTitle: null }).title, null);
+  assert.equal('title' in takeSongSnapshotFromRoom({ videoId: null, videoTitle: 'stale' }), false);
+});
+
+test('a Take keeps its song title and Mic count through a restart', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'relay-take-controller-labels-'));
+  try {
+    let resolveReady: (() => void) | null = null;
+    const ready = new Promise<void>((resolve) => { resolveReady = resolve; });
+    const options = {
+      directory,
+      sampleRate: 48_000,
+      storagePolicy: { maxBytes: 0, maxAgeMs: 0, minFreeBytes: 0 },
+      onStorageError: (error: unknown) => { throw error; },
+    };
+    const controller = new TakeController({
+      ...options,
+      onChange: (status) => { if (status.lifecycle === 'ready') resolveReady?.(); },
+    });
+    const song = { videoId: 'paecvB1-uPE', revision: 3, state: 1, serverTime: 1, playbackRate: 1, title: 'Song A' };
+    // No frame had a Mic up: the song alone.
+    const started = controller.start('participant-a', song, BOUNDARY, 1_000);
+    assert.equal(started.ok, true);
+    if (!started.ok) return;
+    controller.stop(started.takeId, 'participant-a', BOUNDARY, 'user', 1_100);
+    await ready;
+    await settleStorageMaintenance(controller);
+
+    const restarted = new TakeController(options);
+    const entry = restarted.statusPayload().history.find((item) => item.takeId === started.takeId);
+    assert.equal(entry?.songTitle, 'Song A');
+    assert.equal(entry?.voiced, false);
+    await settleStorageMaintenance(restarted);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

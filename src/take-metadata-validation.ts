@@ -147,6 +147,7 @@ function isTakeSongSnapshot(value: unknown): value is TakeSongSnapshot {
   if (!nullableFinite(song.state)) return false;
   if (!nullableFinite(song.serverTime)) return false;
   if (!nullableFinite(song.playbackRate)) return false;
+  if (song.title !== undefined && song.title !== null && typeof song.title !== 'string') return false;
   if (song.localFile === undefined || song.localFile === null) return true;
   const localFile = recordValue(song.localFile);
   return Boolean(localFile)
@@ -228,6 +229,8 @@ const OPTIONAL_DURATION_PAIRS = [
   ['secondaryAudibleSamples', 'secondaryAudibleMs'],
   ['secondaryGapSamples', 'secondaryGapMs'],
   ['secondaryStarvedSamples', 'secondaryStarvedMs'],
+  // How much of the Take had a Mic up; absent on older Takes.
+  ['micExpectedSamples', 'micExpectedMs'],
 ] as const;
 const TIMING_KINDS = new Set(['none', 'content', 'boot-probe']);
 const ESTIMATE_SOURCES = new Set(['sample-song', 'transport']);

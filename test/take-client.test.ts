@@ -110,8 +110,8 @@ test('Take History panel uses recording language while the compact entry keeps L
   assert.match(copy, /'takeHistory\.panelAria': '錄音紀錄'/);
   assert.match(copy, /'takeHistory\.selectedPlaybackAria': 'Selected recording playback'/);
   assert.match(copy, /'takeHistory\.selectedPlaybackAria': '所選錄音播放'/);
-  assert.match(copy, /'takeHistory\.notice\.release': 'Release mic before playing a recording\.'/);
-  assert.match(copy, /'takeHistory\.notice\.release': '請先放 Mic，再播放錄音。'/);
+  assert.match(copy, /'takeHistory\.notice\.release': 'Recordings don’t play while you hold the mic\.'/);
+  assert.match(copy, /'takeHistory\.notice\.release': '拿著 Mic 時不能播放錄音。'/);
   assert.match(copy, /'takeHistory\.download': 'Download recording'/);
   assert.match(copy, /'takeHistory\.download': '下載錄音'/);
   assert.match(copy, /'takeHistory\.last': 'Last take · \{duration\}'/);

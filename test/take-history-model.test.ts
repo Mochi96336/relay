@@ -61,7 +61,9 @@ test('a ready lifecycle Take overlays lossy recovery without leaking the full Ta
     takeId,
     endedAtMs: 3_000,
     songVideoId: 'video-b',
+    songTitle: null,
     localFileTitle: null,
+    voiced: null,
     artifact: { url: `/takes/${takeId}.wav`, durationMs: 1_500 },
     qualityVerdict: 'review',
     recovered: false,
@@ -129,4 +131,35 @@ test('Take history ignores malformed status entries and preserves the last valid
     lifecycle: 'idle',
     history: [{ takeId: 'broken', artifact: null }],
   }, previous), []);
+});
+
+test('a song group takes its title from its newest Take that knew it', async () => {
+  const { groupHistory, validHistoryEntry } = await import(modelUrl.href);
+  const groups = groupHistory([
+    historyItem({ takeId: 'a-new', songVideoId: 'video-a', songTitle: null, endedAtMs: 3_000 }),
+    historyItem({ takeId: 'a-mid', songVideoId: 'video-a', songTitle: 'Song A', endedAtMs: 2_000 }),
+    historyItem({ takeId: 'a-old', songVideoId: 'video-a', songTitle: 'Song A (old title)', endedAtMs: 1_000 }),
+    historyItem({ takeId: 'b-1', songVideoId: 'video-b' }),
+  ]);
+  assert.deepEqual(groups.map((group: { songTitle: string | null }) => group.songTitle), ['Song A', null]);
+  assert.equal(validHistoryEntry(historyItem({ songTitle: 7 })), false);
+});
+
+test('a Take with no Mic up is the song alone; one before the count says nothing', async () => {
+  const { historyFromStatus, validHistoryEntry } = await import(modelUrl.href);
+  const ready = (evidence: unknown) => historyFromStatus({
+    lifecycle: 'ready',
+    take: {
+      takeId: 'ready', endedAtMs: 5_000,
+      song: { videoId: 'video-a', title: 'Song A' },
+      artifact: { url: '/takes/ready.wav', durationMs: 900 },
+      quality: { verdict: 'review', evidence },
+    },
+  }, [])[0];
+  assert.equal(ready({ micExpectedSamples: 0 }).voiced, false);
+  assert.equal(ready({ micExpectedSamples: 0, secondaryAudibleSamples: 480 }).voiced, true);
+  assert.equal(ready({ micExpectedSamples: 480 }).voiced, true);
+  assert.equal(ready({}).voiced, null);
+  assert.equal(ready({}).songTitle, 'Song A');
+  assert.equal(validHistoryEntry(historyItem({ voiced: 'no' })), false);
 });

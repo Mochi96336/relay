@@ -16,6 +16,11 @@ export type TakeSongSnapshot = {
   serverTime: number | null;
   playbackRate: number | null;
   /**
+   * The YouTube video's title as the room knew it at Start, null when the
+   * player had not reported it yet. Absent on older metadata.
+   */
+  title?: string | null;
+  /**
    * Local file mode: the song the singer's phone mixed into the Mic. `heard`
    * says it was playing at Start or started during the recording; a file
    * only loaded (silent) leaves it false. Absent on older metadata and when

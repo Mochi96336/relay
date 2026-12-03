@@ -90,21 +90,28 @@ test('recording reconnect stays distinct from stale room truth on an OPEN status
   await expect(page.locator('#recording-status')).toContainText('● 0:18');
 
   await openState(page, 'reconnecting');
-  await expect(page.locator('#live-state-title')).toHaveText('未知');
-  await expect(page.locator('#live-state-detail')).toHaveText('已連線');
+  // The sentence says what a closed connection says; the System panel keeps
+  // the transport fact. Record waits, dimmed, without words of its own.
+  await expect(page.locator('#live-state-title')).toHaveText('連線中…');
+  await expect(page.locator('#live-state-detail')).toHaveText('');
   await expect(page.locator('#system-relay')).toHaveText('已連線');
-  await expect(page.locator('#recording-status')).toHaveText('重新連線中…');
+  await expect(page.locator('#start-recording')).toBeVisible();
+  await expect(page.locator('#start-recording')).toBeDisabled();
+  await expect(page.locator('#recording-status')).toBeHidden();
 });
 
 test('recording blocker uses the authoritative ProductIssue cause and rerenders locale', async ({ page }) => {
   await openState(page, 'recording-blocked');
 
-  await expect(page.locator('#start-recording')).toBeHidden();
-  await expect(page.locator('#recording-status')).toHaveText('伴奏音訊中斷');
-  await expect(page.locator('#recording-status')).not.toHaveText('目前無法錄音');
+  // The System line names the cause and turns red: Record can't start
+  // because of it. The Record row is the dimmed button, without words.
+  await expect(page.locator('#start-recording')).toBeVisible();
+  await expect(page.locator('#start-recording')).toBeDisabled();
+  await expect(page.locator('#recording-status')).toBeHidden();
+  await expect(page.locator('body')).toHaveAttribute('data-record-blocked-by', 'room-blocked');
 
   await page.evaluate(() => window.relayI18n.setLocale('en', { persist: false }));
-  await expect(page.locator('#recording-status')).toHaveText('Backing track interrupted');
+  await expect(page.locator('#start-recording')).toHaveText('Record');
 });
 
 test('takeover, People, More and System use production DOM and presenter state', async ({ page }) => {

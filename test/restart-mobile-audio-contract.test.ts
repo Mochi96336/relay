@@ -255,7 +255,7 @@ test('a lost connection stops the page claiming the singer is live', () => {
     /function renderStaleHero\(\) \{[\s\S]*?\n  \}/,
   )?.[0] ?? '';
   assert.notEqual(staleHero, '', 'live-status must centralize stale hero withdrawal');
-  assert.match(staleHero, /transportOpen \? t\('system\.unknown'\) : t\('voice\.connecting'\)/);
+  assert.match(staleHero, /title\.textContent = t\('voice\.connecting'\);/);
   assert.match(staleHero, /document\.body\.dataset\.roomMic = 'off'/);
   assert.doesNotMatch(staleHero, /document\.body\.dataset\.selfMic/,
     'a late room state keeps the singer\'s layout; only the Mic changing hands changes it');

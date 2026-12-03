@@ -770,3 +770,61 @@ html body .more-actions > #mic-takeover #confirm-takeover:disabled { color: #666
    cannot reach over the menu item below. Hover reads like the menu's. */
 html body .more-actions > #mic-takeover #cancel-takeover::before { inset: 0 -4px; }
 html body .more-actions > #mic-takeover :is(#confirm-takeover, #cancel-takeover):hover:not(:disabled) { color: #fff; }
+
+/* System line and Record row: each thing said once, and the line's colour
+   is what it costs. */
+
+/* Record can't start for a reason said elsewhere (recording-ui.js): the row
+   is the Record button, dimmed as the rails are (.42; a disabled button is
+   .32), without words. The row never turns into words or goes, so the
+   floor holds still while problems come and go. */
+html body .performance-stage > .take-strip[data-recording-slot="blocked"] > #recording-status {
+  display: none;
+}
+html body .performance-stage > .take-strip[data-recording-slot="blocked"] #start-recording:disabled {
+  opacity: .42;
+}
+/* Record keeps its dot when it can't start, grey instead of red
+   (live-composition.css drew it only on an enabled button). */
+html body .performance-stage > .take-strip #start-recording:disabled::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: var(--space-item);
+  border-radius: var(--radius-round);
+  background: #9da0a7;
+  vertical-align: 1px;
+}
+/* Colour is what the line costs, read from the line's own problem, not the
+   room's health: red, Record can't start because of it; yellow, Record goes
+   on but the voice suffers; grey, a step the room finishes by itself. */
+html body #system-attention[data-severity="warning"] .attention-link {
+  color: #d8c8a9;
+}
+html body #system-attention[data-severity="critical"] .attention-link,
+html body:is([data-record-blocked-by="room-blocked"], [data-record-blocked-by="mic-audio-stalled"]) #system-attention .attention-link {
+  color: #ffaaa3;
+}
+html body #system-attention[data-progress] .attention-link {
+  color: var(--muted);
+}
+
+/* The line states the cause, so it sits above what it affects: after the
+   performance (band, lyrics), before the controls (Mic gain, Record). The
+   bottom-anchored controls then never move when it appears. */
+html body .performance-stage > #system-attention {
+  order: 5;
+  margin: var(--space-item) 0 0;
+}
+
+/* Two rules on the floor, each a boundary: above the Record row (the
+   performance / its controls) and over Room sound (the room / this phone).
+   The Record row's lower rule and the system line's own rule go; they only
+   doubled those two. */
+html body .performance-stage > .take-strip {
+  border-bottom: 0;
+}
+html body #system-attention .attention-link {
+  border-top: 0;
+}

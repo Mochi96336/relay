@@ -185,8 +185,8 @@ test('OPEN status socket expires stale ProductStatus truth and a fresh snapshot 
     assert.equal(socket.readyState, FakeWebSocket.OPEN);
     assert.equal(fakeWindow.relayProductAuthority.authorityFresh, false,
       'OPEN transport alone is not room-state authority');
-    assert.equal(nodes.get('#live-state-title')?.textContent, 'system.unknown');
-    assert.equal(nodes.get('#live-state-detail')?.textContent, 'system.connected');
+    assert.equal(nodes.get('#live-state-title')?.textContent, 'voice.connecting');
+    assert.equal(nodes.get('#live-state-detail')?.textContent, '');
     assert.ok(sentTypes(socket).includes('product-status-request'), 'status is requested immediately');
 
     socket.emit(productStatus());
@@ -248,10 +248,10 @@ test('OPEN status socket expires stale ProductStatus truth and a fresh snapshot 
       'the transport stays OPEN for this silent-status failure proof');
     assert.equal(fakeWindow.relayProductAuthority.authorityFresh, false);
     assert.equal(fakeWindow.relayProductAuthority.stale, true);
-    assert.equal(nodes.get('#live-state-title')?.textContent, 'system.unknown',
+    assert.equal(nodes.get('#live-state-title')?.textContent, 'voice.connecting',
       'stale room truth must stop claiming the singer is live');
-    assert.equal(nodes.get('#live-state-detail')?.textContent, 'system.connected',
-      'transport reachability remains a separate fact');
+    assert.equal(nodes.get('#live-state-detail')?.textContent, '',
+      'the Mic sentence does not borrow the System panel\'s words');
     assert.equal(nodes.get('#system-relay')?.textContent, 'system.connected');
     assert.equal(nodes.get('#system-audio')?.textContent, 'system.unknown');
     assert.equal(body.dataset.lifecycle, 'unknown');

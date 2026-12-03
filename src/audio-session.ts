@@ -25,6 +25,7 @@ import { MicTrack, type AlignmentState, type MicReadPlan } from './mic-track.js'
 import { SourceOutputEdge } from './source-output-edge.js';
 import { declickSourceGap } from './pcm-source-edge-taper.js';
 import { LoudnessMeter } from '../shared/loudness-meter.js';
+import { MixOutputLoudness, type MixOutputLoudnessOptions } from './mix-output-loudness.js';
 
 /**
  * Owns the live mix: both PCM timelines, the session clock, the alignment the
@@ -73,12 +74,13 @@ export type MixFrameEvidence = {
   secondaryStarvedSamples?: number;
 };
 
-/** Authoritative position of one emitted frame on the shared mix timeline. */
 /**
  * Each source's share of one mixed frame, as 16-bit PCM: the voice (both Mics)
  * after gain and limiter, and the song after its gain, both after the summing
  * headroom. Their sum is the frame, except while a source joins (the
- * join-safety crossfade) and where the backstop clamp cut a sample.
+ * join-safety crossfade) and where the backstop clamp cut a sample. With the
+ * output level on, they are taken before it: the frame is theirs 3 ms later
+ * and scaled by its gain.
  */
 export type MixFrameStems = {
   voice: Buffer;
@@ -100,11 +102,14 @@ export type MixLoudness = {
   voice: MixLoudnessPoint;
   /** The voice after gain and limiter, before the summing headroom: what the song's balance is judged against. */
   voiceSource: MixLoudnessPoint;
+  /** The owner's own Mic alone, before a second singer joins it: what that owner's memory learns from. */
+  ownVoice: MixLoudnessPoint;
   backing: MixLoudnessPoint;
   backingSource: MixLoudnessPoint;
   mix: MixLoudnessPoint;
 };
 
+/** Authoritative position of one emitted frame on the shared mix timeline. */
 export type MixFramePosition = {
   generation: number;
   firstSampleIndex: number;
@@ -220,6 +225,13 @@ export type AudioSessionOptions = {
    * `MIC_LOW_CUT_HZ`; omitted or 0, Mic PCM is placed exactly as it arrived.
    */
   micLowCutHz?: number | null;
+  /** Compress each voice ahead of its limiter (`voice-compressor.ts`); the live room passes `RELAY_VOICE_COMPRESSOR`. */
+  voiceCompressor?: boolean;
+  /**
+   * Hold the output at one loudness while a voice sings (`mix-output-loudness.ts`);
+   * omitted or null, the mix is emitted as summed. Adds 3 ms of output delay.
+   */
+  mixOutputLoudness?: MixOutputLoudnessOptions | null;
 };
 
 export class AudioSession {
@@ -234,6 +246,7 @@ export class AudioSession {
   private readonly bus: MixBus;
   /** Measurement only: nothing reads these to change the audio. */
   private readonly loudness: Record<keyof MixLoudness, LoudnessMeter>;
+  private readonly outputLoudness: MixOutputLoudness | null;
   private readonly retentionSamples: number;
   private readonly backingRetentionSamples: number;
 
@@ -318,6 +331,7 @@ export class AudioSession {
       walkLimitMs: this.micWalkLimitMs,
       frontierPromptReleaseMs: Math.min(MIC_FRONTIER_PROMPT_RELEASE_MS, this.micWalkLimitMs),
       lowCutHz: options.micLowCutHz ?? null,
+      voiceCompressor: options.voiceCompressor ?? false,
     };
     this.micTrack = new MicTrack(this.micTrackOptions);
     // Keep the existing single-Mic methods literally unchanged: their fields
@@ -338,9 +352,13 @@ export class AudioSession {
       backingGain: options.backingGain,
       voiceCeiling: this.micLimiter.ceiling,
     });
+    this.outputLoudness = options.mixOutputLoudness
+      ? new MixOutputLoudness(options.sampleRate, options.mixOutputLoudness)
+      : null;
     this.loudness = {
       voice: new LoudnessMeter(options.sampleRate),
       voiceSource: new LoudnessMeter(options.sampleRate),
+      ownVoice: new LoudnessMeter(options.sampleRate),
       backing: new LoudnessMeter(options.sampleRate),
       backingSource: new LoudnessMeter(options.sampleRate),
       mix: new LoudnessMeter(options.sampleRate),
@@ -469,6 +487,7 @@ export class AudioSession {
     this.clearTimeline(this.mic);
     this.clearTimeline(this.backing);
     if (this.secondary) this.resetSecondary(this.secondary, true);
+    this.outputLoudness?.reset();
     this.resetHealth();
   }
 
@@ -487,6 +506,7 @@ export class AudioSession {
     this.bus.reset();
     this.micGain.reset();
     if (this.secondary) this.resetSecondary(this.secondary, false);
+    this.outputLoudness?.reset();
     this.resetHealth();
   }
 
@@ -526,11 +546,13 @@ export class AudioSession {
    * phone mixed them before sending. Raising it by the room's voice gain would
    * clip it, so it is mixed at unity while the room setting is kept for the
    * next ordinary capture. The low cut is for breath on a capsule; the song's
-   * bass in a premixed capture is music, so that capture skips it.
+   * bass in a premixed capture is music, so that capture skips it, and the
+   * compressor too: compressing the song with the voice would pump it.
    */
   setMicPremixed(premixed: boolean) {
     this.micPremixedValue = premixed;
     this.micTrack.lowCut?.setEnabled(!premixed);
+    this.micTrack.compressor?.setEnabled(!premixed);
     this.applyMicGain();
   }
 
@@ -1039,6 +1061,24 @@ export class AudioSession {
     return this.bus.balanceDb;
   }
 
+  /** Another singer or input device holds the Mic: the output level forgets the last voice. */
+  micVoiceChanged() {
+    this.outputLoudness?.voiceChanged();
+  }
+
+  /** The voice compressor and output level, for the room's balance log; null where off. */
+  dynamicsStatus() {
+    return {
+      compressor: this.micTrack.compressor
+        ? { ...this.micTrack.compressor.status(), ...this.micTrack.bleed!.status() }
+        : null,
+      secondaryCompressor: this.secondary?.track.compressor
+        ? { ...this.secondary.track.compressor.status(), ...this.secondary.track.bleed!.status() }
+        : null,
+      output: this.outputLoudness?.status() ?? null,
+    };
+  }
+
   /** Current loudness at each measured point of the mix. */
   mixLoudness(): MixLoudness {
     const point = (meter: LoudnessMeter): MixLoudnessPoint => ({
@@ -1048,6 +1088,7 @@ export class AudioSession {
     return {
       voice: point(this.loudness.voice),
       voiceSource: point(this.loudness.voiceSource),
+      ownVoice: point(this.loudness.ownVoice),
       backing: point(this.loudness.backing),
       backingSource: point(this.loudness.backingSource),
       mix: point(this.loudness.mix),
@@ -1287,7 +1328,11 @@ export class AudioSession {
         evidenceMissing: micEvidenceMissing,
         audibleMissing: micAudibleMissing,
       });
-      const voice = duet ? this.withSecondaryVoice(duet, i, processedVoice.voice) : processedVoice.voice;
+      const voice = duet ? this.withSecondaryVoice(duet, i, processedVoice.voice, song[i] / 32768, songGain) : processedVoice.voice;
+      const bleed = this.micTrack.bleed;
+      if (bleed && bleed.push(processedVoice.voice, song[i] / 32768, songGain)) {
+        this.micTrack.compressor?.setAllowed(!bleed.bleedingSong);
+      }
       if (processedVoice.limited) this.limitedSamples += 1;
       if (processedVoice.heavilyLimited) this.heavyLimitedSamples += 1;
       // Release only once the departing source has run out: silent at the
@@ -1320,13 +1365,14 @@ export class AudioSession {
       ) {
         this.bus.releaseBackingHold();
       }
-      const value = this.bus.mixSample(
+      const summed = this.bus.mixSample(
         voice,
         songContribution,
         effectiveTwoSourceOwnership,
         micAudibleMissing,
         backingSourceMissing,
       );
+      const value = this.outputLoudness ? this.outputLoudness.process(summed, this.bus.duckAmount) : summed;
 
       // Normal two-source peaks have already had deterministic summing headroom
       // reserved. Keep this clamp as an invariant/backstop for unexpected future
@@ -1341,8 +1387,9 @@ export class AudioSession {
       const backingShare = songContribution * headroomGain;
       voiceStem.writeInt16LE(pcm16(voiceShare), i * 2);
       backingStem.writeInt16LE(pcm16(backingShare), i * 2);
-      loudness.voice.push(voiceShare);
+      if (loudness.voice.push(voiceShare)) this.outputLoudness?.observeVoice(loudness.voice.momentaryLufs);
       loudness.voiceSource.push(voice);
+      loudness.ownVoice.push(processedVoice.voice);
       loudness.backing.push(backingShare);
       loudness.backingSource.push(song[i] / 32768);
       loudness.mix.push(clamped);
@@ -1420,7 +1467,7 @@ export class AudioSession {
    * ceiling, and a singer alone is untouched. B fades in and out over
    * SECONDARY_BLEND_MS, so joining is not a click.
    */
-  private withSecondaryVoice(duet: SecondaryFrame, i: number, primaryVoice: number) {
+  private withSecondaryVoice(duet: SecondaryFrame, i: number, primaryVoice: number, song: number, songGain: number) {
     const { secondary, plan, read } = duet;
     const sourceSample = read.slew ? read.slew.firstPosition + i * read.slew.rate : plan.micReadStart + i;
     const evidenceMissing = read.slew
@@ -1436,6 +1483,11 @@ export class AudioSession {
       evidenceMissing,
       audibleMissing: sourceSample < 0 || evidenceMissing,
     });
+    // B's own voice decides whether B may be compressed, as A's does for A.
+    const bleed = secondary.track.bleed;
+    if (bleed && bleed.push(processed.voice, song, songGain)) {
+      secondary.track.compressor?.setAllowed(!bleed.bleedingSong);
+    }
     const target = secondary.audible && secondary.pendingLagMs === null ? 1 : 0;
     secondary.blend = secondary.blend < target
       ? Math.min(target, secondary.blend + duet.blendStep)

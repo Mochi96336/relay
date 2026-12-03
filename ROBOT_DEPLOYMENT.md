@@ -563,6 +563,35 @@ whoever sings whatever song, instead of the fixed song gain alone:
 balance the room hears. `RELAY_BACKING_FOLLOW_YOUTUBE_LOUDNESS=0` starts every
 song without a YouTube prediction.
 
+### Voice compressor and output level (opt-in)
+
+Two more stages around that balance, each off by default:
+
+- `RELAY_VOICE_COMPRESSOR=1` compresses each voice 3:1 ahead of its peak
+  limiter, with its threshold 6 dB under that voice's own singing level and
+  make-up that restores the singing energy it took. Loud lines come down,
+  soft ones come up, the voice stays as loud as the Mic gain set it, and the
+  limiter has less to do. A premixed local-file capture skips it.
+  It compresses only a Mic shown not to carry the song: the room correlates
+  voice and song (from 100 ms early to 200 ms late, per 2 s), and a copy over -24 dB of the song in the
+  mix at a steady lag keeps it at unity, since moving that copy's gain makes
+  the song's own instruments waver. A new capture is unproven until 6 s read
+  clean; after a copy, 40 s.
+- `RELAY_MIX_OUTPUT_LOUDNESS=1` holds the room's output near
+  `RELAY_MIX_OUTPUT_TARGET_LUFS` (-18, where a YouTube-normalized song
+  arrives on its own) while a voice sings over a song: one gain on the whole
+  mix, so the balance is kept, moving at most `RELAY_MIX_OUTPUT_RATE_DB_PER_S`
+  (1) within `-RELAY_MIX_OUTPUT_MAX_CUT_DB` (6) and
+  `+RELAY_MIX_OUTPUT_MAX_BOOST_DB` (6: at 10 two of the 2026-11-28 Takes sat
+  at the cap, and the Mic's own hiss rose with them). It holds between
+  phrases and leaves
+  with the duck when the singer does. A peak limiter at -1 dBFS follows it,
+  which delays the whole output by 3 ms. Take stems are measured before it.
+
+`[mix-loudness]` carries `compressor` (singing level, reduction, make-up,
+amount, and the copy's level and lag) and
+`output` (gain, target, limited samples) while each is on.
+
 
 ### Bounded recovery for late microphone audio
 

@@ -305,3 +305,54 @@ describe('AudioSession second singer', () => {
     assert.equal(session.secondaryMic!.bufferedSamples, 0);
   });
 });
+
+describe('AudioSession second singer, compressed on its own evidence', () => {
+  const seconds = 12;
+  const tone = (hz: number, level: number, phase = 0) => {
+    const pcm = silence(seconds * 1_000);
+    for (let i = 0; i < pcm.length / 2; i += 1) pcm.writeInt16LE(Math.round(level * Math.sin((2 * Math.PI * hz * (i + phase)) / RATE)), i * 2);
+    return pcm;
+  };
+  /** Song: two tones, so a copy of it is a copy and not just any sine. */
+  const song = () => {
+    const a = tone(997, 6_000);
+    const b = tone(311, 6_000);
+    for (let i = 0; i < a.length / 2; i += 1) a.writeInt16LE(a.readInt16LE(i * 2) + b.readInt16LE(i * 2), i * 2);
+    return a;
+  };
+  const run = (bPcm: Buffer) => {
+    const session = new AudioSession({
+      sampleRate: RATE, frameMs: 20, prebufferMs: 0, backingGain: 0.65, retentionMs: 15_000, voiceCompressor: true,
+    });
+    session.setMicGainDb(0);
+    session.setMicExpected(true);
+    session.setBackingExpected(true);
+    session.start(0);
+    session.ingestBacking(frame(song()), RATE, 0);
+    session.ingestMic(frame(tone(440, 8_000)), RATE, 0);
+    session.setAlignment({ calibratedMicLagMs: 0 });
+    session.attachSecondaryMic();
+    session.setSecondaryMicGainDb(0);
+    session.ingestSecondaryMic(frame(bPcm), RATE, 0);
+    session.setSecondaryMicLag(0);
+    drainAll(session, (seconds - 1) * 1_000);
+    return session.dynamicsStatus();
+  };
+
+  test('a clean B is compressed like a clean A', () => {
+    const status = run(tone(660, 8_000));
+    assert.equal(status.compressor!.bleeding, false, 'A is clean');
+    assert.equal(status.secondaryCompressor!.bleeding, false, 'B is judged by its own voice, and clean');
+    assert.ok(status.secondaryCompressor!.amount > 0, 'so B is compressed');
+  });
+
+  test('a B carrying the song is left uncompressed while A is', () => {
+    const copy = song();
+    const voice = tone(660, 4_000);
+    for (let i = 0; i < copy.length / 2; i += 1) copy.writeInt16LE(Math.round(copy.readInt16LE(i * 2) * 0.4) + voice.readInt16LE(i * 2), i * 2);
+    const status = run(copy);
+    assert.equal(status.compressor!.bleeding, false);
+    assert.equal(status.secondaryCompressor!.bleeding, true, `B carries the song (${JSON.stringify(status.secondaryCompressor)})`);
+    assert.equal(status.secondaryCompressor!.amount, 0);
+  });
+});

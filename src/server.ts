@@ -267,6 +267,15 @@ const session = new AudioSession({
   backingRetentionMs: BACKING_RETENTION_MS,
   // Browser voice processing is off, and its high-pass with it.
   micLowCutHz: relayConfig.micLowCutHz,
+  voiceCompressor: relayConfig.voiceCompressor,
+  mixOutputLoudness: relayConfig.mixOutputLoudness
+    ? {
+        targetLufs: relayConfig.mixOutputTargetLufs,
+        maxBoostDb: relayConfig.mixOutputMaxBoostDb,
+        maxCutDb: relayConfig.mixOutputMaxCutDb,
+        rateDbPerSecond: relayConfig.mixOutputRateDbPerSecond,
+      }
+    : null,
 });
 
 /**
@@ -2310,9 +2319,11 @@ const mixerTimer = setInterval(() => {
   session.drain((frame, evidence, position, stems) => {
     const nowMs = performance.now();
     // The stems take exactly the frames the Take accepted, so they line up
-    // with it sample for sample.
+    // with it sample for sample (before the output level, when that is on:
+    // 3 ms earlier than the Take and without its gain).
     const recordingTakeId = takeController.recordingTakeId;
     const song = noteRoomSong(nowMs);
+    noteMicOwnerForOutput();
     noteBackingFollow(song, frame.byteLength / 2, nowMs);
     if (takeController.append(frame, takeQualityFrameState(nowMs), evidence, position) && recordingTakeId !== null) {
       takeStems.append(recordingTakeId, frame, stems, song);
@@ -2341,6 +2352,8 @@ const mixerTimer = setInterval(() => {
 let backingFollowSong: string | null | undefined;
 let backingFollowVoiceKey: string | null = null;
 let backingFollowSinceRememberMs = 0;
+/** The Mic gain what the follow has learned so far was measured at. */
+let backingFollowMemoryGainDb: number | null = null;
 const BACKING_FOLLOW_REMEMBER_MS = 30_000;
 const roundDb = (value: number | null) => (value === null || !Number.isFinite(value) ? null : Math.round(value * 10) / 10);
 
@@ -2361,20 +2374,47 @@ function predictedVoiceLufs() {
 function rememberFollowedVoice() {
   if (!backingFollow || !voiceLoudnessMemory || backingFollowVoiceKey === null) return;
   const lufs = backingFollow.singingVoiceLufs();
-  if (lufs !== null) voiceLoudnessMemory.remember(backingFollowVoiceKey, lufs, session.effectiveMicGainDb);
+  const gainDb = backingFollowMemoryGainDb ?? session.effectiveMicGainDb;
+  if (lufs !== null) voiceLoudnessMemory.remember(backingFollowVoiceKey, lufs, gainDb, backingFollow.ownFloorLufs());
 }
 
 /** A new singer or input device: keep the last one's voice, start from this one's. */
+let micVoiceKey: string | null = null;
+let micVoiceOwnerId: string | null = null;
+let outputOwnerId: string | null = null;
+
+/**
+ * The Mic's owner changed. Taken at the claim, before the new singer's first
+ * audio has travelled, so the last singer's output level is gone by then;
+ * the device report below catches a new input device on the same owner.
+ */
+function noteMicOwnerForOutput() {
+  const ownerId = participants.micOwnerId;
+  if (ownerId === outputOwnerId) return;
+  outputOwnerId = ownerId;
+  session.micVoiceChanged();
+}
+
 function noteBackingFollowOwner(ownerId: string | null, inputLabel: string | null) {
-  if (!backingFollow) return;
   const key = ownerId ? VoiceLoudnessMemory.key(ownerId, inputLabel) : null;
+  if (key !== micVoiceKey) {
+    // The output level is per voice too, follow or not. A new owner was
+    // handled at the claim; only a new device on the same owner is news here.
+    const sameOwner = micVoiceOwnerId !== null && micVoiceOwnerId === ownerId;
+    micVoiceKey = key;
+    micVoiceOwnerId = ownerId;
+    if (sameOwner) session.micVoiceChanged();
+  }
+  if (!backingFollow) return;
   if (key === backingFollowVoiceKey) return;
   rememberFollowedVoice();
   backingFollowVoiceKey = key;
+  backingFollowMemoryGainDb = session.effectiveMicGainDb;
   if (key === null) return;
   const voiceLufs = voiceLoudnessMemory?.predict(key, session.effectiveMicGainDb) ?? null;
-  const startGainDb = backingFollow.ownerChanged(predictedSongLufs(backingFollowSong ?? null), voiceLufs);
-  logBackingFollow({ event: 'owner', voiceLufs: roundDb(voiceLufs), startGainDb: roundDb(startGainDb) });
+  const floorLufs = voiceLoudnessMemory?.predictFloor(key, session.effectiveMicGainDb) ?? null;
+  const startGainDb = backingFollow.ownerChanged(predictedSongLufs(backingFollowSong ?? null), voiceLufs, floorLufs);
+  logBackingFollow({ event: 'owner', voiceLufs: roundDb(voiceLufs), floorLufs: roundDb(floorLufs), startGainDb: roundDb(startGainDb) });
 }
 
 /**
@@ -2399,12 +2439,21 @@ function noteBackingFollow(song: string | null, frameSamples: number, nowMs: num
       });
     }
   }
+  const gainDb = session.effectiveMicGainDb;
+  if (backingFollowMemoryGainDb !== null && gainDb !== backingFollowMemoryGainDb) {
+    // Keep what was sung at the old gain under the old gain, then learn anew.
+    rememberFollowedVoice();
+    backingFollow.micGainChanged(gainDb - backingFollowMemoryGainDb);
+    logBackingFollow({ event: 'mic-gain', fromDb: backingFollowMemoryGainDb, toDb: gainDb });
+  }
+  backingFollowMemoryGainDb = gainDb;
   const loudness = session.mixLoudness();
   const elapsedMs = (frameSamples * 1000) / MIX_SAMPLE_RATE;
   backingFollow.observe({
     elapsedMs,
     voiceMomentaryLufs: loudness.voiceSource.momentaryLufs,
     voiceShortTermLufs: loudness.voiceSource.shortTermLufs,
+    ownVoiceMomentaryLufs: loudness.ownVoice.momentaryLufs,
     songShortTermLufs: loudness.backingSource.shortTermLufs,
     // A local file's song is inside the Mic itself: there is no song here to move.
     active: micPlayable(nowMs) && roomSongPlaying(nowMs) && !session.micPremixed,
@@ -2442,6 +2491,15 @@ function noteRoomSong(nowMs: number) {
  * voice and the song as they sit in the mix, the song as the Robot delivered
  * it, and the mix. Measurement only (see AudioSession.mixLoudness).
  */
+function dynamicsLog() {
+  const { compressor, secondaryCompressor, output } = session.dynamicsStatus();
+  return {
+    ...(compressor ? { compressor } : {}),
+    ...(secondaryCompressor ? { secondaryCompressor } : {}),
+    ...(output ? { output } : {}),
+  };
+}
+
 function noteMixLoudness(frameSamples: number, nowMs: number) {
   mixLoudnessSamples += frameSamples;
   if (mixLoudnessSamples < MIX_LOUDNESS_REPORT_SAMPLES) return;
@@ -2467,6 +2525,7 @@ function noteMixLoudness(frameSamples: number, nowMs: number) {
       ? Math.round((voice - backing) * 10) / 10
       : null,
     ...(backingFollow ? { backingFollow: backingFollow.status() } : {}),
+    ...dynamicsLog(),
   }));
 }
 

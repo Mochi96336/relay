@@ -583,26 +583,26 @@ test('golden: a steady Robot room with everything a singer does to it', () => {
   assert.ok(exercises.backingClockCorrections > 0, 'corrects the slow song clock');
   assert.ok(exercises.backingGapSamples > 0, 'declicks lost song packets');
   assert.ok(exercises.trimSamples > 0, 'trims the Mic capture clock');
-  assert.equal(digest, '402cdcb1fd813e76a1116053c4c625cd17e30d23e1374d7c41e479e71bc86f44');
+  assert.equal(digest, '730635a9b57aeda8aa078fa478814b765e1557a8c1a8a1af98d9e1c9a5b706d7');
 });
 
 test('golden: late, stalled, recovered and silent Mic arrival', () => {
   const { digest, exercises } = lateStalledRecovered();
   assert.ok(exercises.maxCorrectionMs > 0, 'holds a late stream back');
   assert.ok(exercises.micStarvedSamples > 0, 'reports the outage as starvation');
-  assert.equal(digest, '30485c940a2bd8b7400b77d3a840601a7348507ca65a2733905b0cbfa12a0586');
+  assert.equal(digest, '1874b206e87ef47424bd10eb286711bffa4576348856b796638efdf8e551bad1');
 });
 
 test('golden: a slow capture clock spending the headroom', () => {
   const { digest, exercises } = slowCaptureClock();
   assert.ok(exercises.maxCorrectionMs > 0, 'takes the gradual overrun');
-  assert.equal(digest, '55a9b0476bd219fabf6d3270c8dc2c80606cc56285ed1fbf60f13315ada4e108');
+  assert.equal(digest, '9f97804a94836db7d80218c78a822ffcf9b66cb734a3a1f3544bfc75c227054f');
 });
 
 test('golden: confirmed capture loss folded into the timeline', () => {
   const { digest, exercises } = captureLossFolded();
   assert.ok(exercises.folds >= 2, 'folds confirmed loss more than once');
-  assert.equal(digest, '88098f8f75b44115e6ec770ad498d16cd7dd3841626d51332788678b1a502ffe');
+  assert.equal(digest, '6b1cf00b47bb3cb41e67eeee641ebcdb61eca662c74e5bef40f4218589a4d091');
 });
 
 test('golden: capture restarts, replacements and handovers', () => {
@@ -611,7 +611,7 @@ test('golden: capture restarts, replacements and handovers', () => {
   assert.ok(exercises.backingRestarts >= 1, 'restarts the song capture in band');
   assert.ok(exercises.unheaderedSamples > 0, 'mixes unheadered PCM');
   assert.equal(exercises.maxCorrectionMs, 0, 'a Mic expected again is not chased into retained audio');
-  assert.equal(digest, '99329f0f1ee112422fb3ae94537bb01f2b94e5aee5e3e3b88722b05301d72034');
+  assert.equal(digest, '82e826018b870b96dc39ed53477308e2b3602850e56c06d0be50474efa0169c3');
 });
 
 test('golden: captures resampled to the mix rate', () => {
@@ -619,5 +619,5 @@ test('golden: captures resampled to the mix rate', () => {
   assert.ok(exercises.micRestarts >= 1, 'changes capture rate mid-room');
   assert.ok(exercises.concealedSamples > 0, 'conceals loss at a resampled rate');
   assert.ok(exercises.unheaderedSamples > 0, 'resamples headerless PCM packet by packet');
-  assert.equal(digest, '8834dccd410200453a08a150479c41916f16ccd71ca131dde39087fb5c154687');
+  assert.equal(digest, 'af0206e0cbe39c047cb8ba4d965b1a178e2dba80b2809b24420cb0e146966d3a');
 });

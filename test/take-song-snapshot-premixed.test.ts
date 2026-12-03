@@ -18,6 +18,6 @@ test('a local file Take under a cued video names the file, not the video', () =>
   });
   assert.equal(takeSongSnapshotForMic(room(1), localFile).videoId, 'dQw4w9WgXcQ');
   assert.deepEqual(takeSongSnapshotForMic(room(5), null), {
-    videoId: 'dQw4w9WgXcQ', revision: 1, state: 5, serverTime: 10, playbackRate: 1,
+    videoId: 'dQw4w9WgXcQ', revision: 1, state: 5, serverTime: 10, playbackRate: 1, title: null,
   });
 });

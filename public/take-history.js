@@ -33,11 +33,13 @@ function takeCount(count) {
   return t(count === 1 ? 'takeHistory.count.one' : 'takeHistory.count.many', { count });
 }
 
-// A Take recorded while no one held the Mic is the song alone; say so beside
-// its length, the one thing that sets it apart from a sung Take of that song.
+// A song Take recorded while no one held the Mic is the song alone; say so
+// beside its length, the one thing that sets it apart from a sung Take of that
+// song. A Take with neither a song nor a Mic has no song to name.
 function takeMeta(entry) {
   const duration = formatDuration(entry.artifact.durationMs);
-  return entry.voiced === false ? `${duration} · ${t('takeHistory.songOnly')}` : duration;
+  const hasSong = Boolean(entry.songVideoId) || typeof entry.localFileTitle === 'string';
+  return entry.voiced === false && hasSong ? `${duration} · ${t('takeHistory.songOnly')}` : duration;
 }
 
 function shortTakeId(takeId) {

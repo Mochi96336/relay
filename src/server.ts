@@ -268,6 +268,7 @@ const session = new AudioSession({
   // Browser voice processing is off, and its high-pass with it.
   micLowCutHz: relayConfig.micLowCutHz,
   voiceCompressor: relayConfig.voiceCompressor,
+  voiceReverb: relayConfig.voiceReverb,
   mixOutputLoudness: relayConfig.mixOutputLoudness
     ? {
         targetLufs: relayConfig.mixOutputTargetLufs,

@@ -586,6 +586,12 @@ Two more stages around that balance, each off by default:
   with the duck when the singer does. A peak limiter at -1 dBFS follows it,
   which delays the whole output by 3 ms. Take stems are measured before it.
 
+- `RELAY_VOICE_REVERB=1` adds a little room to the voice in the mix: about
+  14 dB under the voice, decaying in about 1.2 s, after a 25 ms pre-delay,
+  sending only 300 Hz-6 kHz (`voice-reverb.ts`). Chosen by ear on 2026-11-30
+  from none, 20, 14 and 8 dB under. Take stems keep the dry voice, and a
+  premixed local-file capture gets none.
+
 `[mix-loudness]` carries `compressor` (singing level, reduction, make-up) and
 `output` (gain, target, limited samples) while each is on.
 

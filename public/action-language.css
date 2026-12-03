@@ -227,25 +227,22 @@ body #start-publisher:not([data-presence-label]):active:not(:disabled)::after {
 /* The band's own line is the free line's ink: swapping one for the other
    (a Mic taken or put down) leaves the line as it was. */
 .voice-presence-baseline { stroke: rgba(238, 234, 226, .22); }
-/* Starting and draining keep the band on screen while the room's Mic is not
-   live yet, or no longer; the free line steps aside for it. */
-.performance-stage:has(.voice-input-meter:is([data-phase="starting"], [data-phase="draining"])) > .voice-input-evidence {
+/* The band alone decides which line the stage shows. mic-presence.js puts
+   its phase on body[data-mic-line], and whether Take Mic is on offer on
+   body[data-take-line]. Plain attributes: Safari did not re-match the
+   :has() rules that used to read them off the meter and the button.
+   - Starting, live, draining: the band; the free line steps aside.
+   - The buttons hear the room on another connection, up to 250 ms apart
+     from the band. Put down, Take Mic waits until the band lets the Mic go
+     (it opened as a second line under a band still live). Taken by someone
+     else, the band's dim line keeps the place until the band lights (the
+     place was empty, and the page closed up over it). */
+body:is([data-mic-line="starting"], [data-mic-line="live"], [data-mic-line="draining"]) .performance-stage > .voice-input-evidence,
+body[data-mic-line="free"][data-take-line="off"] .performance-stage > .voice-input-evidence {
   display: flex;
 }
-.performance-stage:has(.voice-input-meter:is([data-phase="starting"], [data-phase="draining"])) #start-publisher:not([data-presence-label]) {
+body:is([data-mic-line="starting"], [data-mic-line="live"], [data-mic-line="draining"]) #start-publisher:not([data-presence-label]) {
   display: none !important;
-}
-/* The band alone decides which line the stage shows. The page's buttons
-   hear the room on another connection, up to 250 ms apart from the band:
-   - put down, Take Mic waits until the band lets the Mic go (it showed as a
-     second line under the band that was still live);
-   - taken by someone else, the band's dim line keeps the place until the
-     band lights (the place was empty, and the page closed up over it). */
-.performance-stage:has(.voice-input-meter[data-phase="live"]) #start-publisher:not([data-presence-label]) {
-  display: none !important;
-}
-.performance-stage:has(.voice-input-meter[data-phase="free"]):not(:has(#start-publisher:not([data-presence-label]):not([hidden]):not(:disabled))) > .voice-input-evidence {
-  display: flex;
 }
 /* When the Mic comes free, "Take Mic" opens out of the centre of the line:
    the line's halves start joined under the label (mic-presence.js measures

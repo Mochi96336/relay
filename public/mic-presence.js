@@ -129,6 +129,7 @@ if (meter && wave) {
     const before = meter.dataset.phase;
     if (before === name) return;
     meter.dataset.phase = name;
+    if (document.body?.dataset) document.body.dataset.micLine = name;
     if (name === 'starting' || name === 'live') {
       if (ignitedAt === null) {
         ignitedAt = now();
@@ -517,6 +518,18 @@ if (meter && wave) {
     };
     new ResizeObserver(reach).observe(takeButton);
     window.addEventListener('relay-locale-changed', reach);
+  }
+
+  // Whether Take Mic is on offer, for the stage to fall back on the band's
+  // dim line while the band has not yet heard that the Mic was taken.
+  if (takeButton && typeof MutationObserver === 'function') {
+    const offered = () => {
+      if (!document.body?.dataset) return;
+      const on = !takeButton.hidden && !takeButton.disabled && !takeButton.dataset.presenceLabel;
+      document.body.dataset.takeLine = on ? 'on' : 'off';
+    };
+    new MutationObserver(offered).observe(takeButton, { attributes: true, attributeFilter: ['hidden', 'disabled', 'data-presence-label'] });
+    offered();
   }
 
   // Pressing the free line starts the light at once, before the room answers;

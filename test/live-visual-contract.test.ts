@@ -99,12 +99,16 @@ test('frequency evidence remains truthful timbre data and is not painted as fake
   const actions = readFileSync(new URL('../public/action-language.css', import.meta.url), 'utf8');
   assert.match(actions, /\.voice-presence-baseline \{ stroke: rgba\(238, 234, 226, \.22\); \}/);
   assert.match(actions, /background: rgba\(238, 234, 226, \.22\);/, 'the free line uses the same ink');
-  // The band alone decides which line the stage shows: the buttons hear the
-  // room on another connection, up to 250 ms apart. Take Mic waits while the
-  // band is still live, and the band's dim line holds the place while it is
-  // still free but Take Mic has gone.
-  assert.match(actions, /\.performance-stage:has\(\.voice-input-meter\[data-phase="live"\]\) #start-publisher:not\(\[data-presence-label\]\) \{\s*display: none !important;/);
-  assert.match(actions, /\.performance-stage:has\(\.voice-input-meter\[data-phase="free"\]\):not\(:has\(#start-publisher:not\(\[data-presence-label\]\):not\(\[hidden\]\):not\(:disabled\)\)\) > \.voice-input-evidence \{\s*display: flex;/);
+  // The band alone decides which line the stage shows, through plain body
+  // attributes (Safari did not re-match the :has() rules): the buttons hear
+  // the room on another connection, up to 250 ms apart. Take Mic waits while
+  // the band is still live, and the band's dim line holds the place while it
+  // is still free but Take Mic has gone.
+  assert.match(presence, /document\.body\.dataset\.micLine = name;/);
+  assert.match(presence, /document\.body\.dataset\.takeLine = on \? 'on' : 'off';/);
+  assert.match(actions, /body:is\(\[data-mic-line="starting"\], \[data-mic-line="live"\], \[data-mic-line="draining"\]\) #start-publisher:not\(\[data-presence-label\]\) \{\s*display: none !important;/);
+  assert.match(actions, /body\[data-mic-line="free"\]\[data-take-line="off"\] \.performance-stage > \.voice-input-evidence \{\s*display: flex;/);
+  assert.doesNotMatch(actions, /:has\(\.voice-input-meter\[data-phase="(?:starting|live|draining|free)"\]\)|:has\(\.voice-input-meter:is/);
   assert.equal(presence.match(/animationFrame\(draw\)/g)?.length, 1);
   assert.doesNotMatch(state, /@keyframes|voice-breathe|preparing-pulse/);
   assert.doesNotMatch(composition, /@keyframes|voice-breathe|preparing-pulse/);

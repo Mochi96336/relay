@@ -39,13 +39,19 @@ class FakeSvgNode {
   }
 }
 
-/** The meter as index.html paints it: an svg holding the waveform path. */
-function fakeMeter() {
-  const meter = new FakeSvgNode() as FakeSvgNode & { querySelector(selector: string): FakeSvgNode | null };
-  const svg = new FakeSvgNode();
+/** The meter as index.html paints it: an svg holding the waveform path. With a size, it is laid out at that size. */
+function fakeMeter(size?: { width: number; height: number }) {
+  const meter = new FakeSvgNode() as FakeSvgNode & {
+    querySelector(selector: string): FakeSvgNode | null;
+    getBoundingClientRect?: () => { width: number; height: number };
+  };
+  const svg = new FakeSvgNode() as FakeSvgNode & { querySelector(selector: string): FakeSvgNode | null };
   const wave = new FakeSvgNode();
+  const baseline = new FakeSvgNode();
   meter.querySelector = (selector: string) => (selector === 'svg' ? svg : selector === '.voice-presence-wave' ? wave : null);
-  return { meter, wave, svg };
+  svg.querySelector = (selector: string) => (selector === '.voice-presence-baseline' ? baseline : null);
+  if (size) meter.getBoundingClientRect = () => size;
+  return { meter, wave, svg, baseline };
 }
 
 function authority(state: string, ownerId: string | null, authorityFresh = true) {
@@ -200,4 +206,53 @@ test('a higher note draws denser ripples along the band; an unpitched one draws 
   } finally {
     page.restore();
   }
+});
+
+test('the band is drawn at its own size: a wider band shows more of the past, at the same ripple spacing', async () => {
+  // Upper-edge tops of the path, as x positions in the band's own pixels.
+  const tops = (wave: FakeSvgNode, centerY: number) => {
+    const d = wave.attributes.get('d') ?? '';
+    const points = [...d.matchAll(/(?:M|Q -?[\d.]+ -?[\d.]+) (-?[\d.]+) (-?[\d.]+)/g)]
+      .map((match) => ({ x: Number(match[1]), y: Number(match[2]) }))
+      .filter((point) => point.y < centerY - 0.5);
+    // Same hysteresis as the ripple count above: a top is where a real rise turns.
+    const out: number[] = [];
+    let rising: boolean | null = null;
+    let anchor = points[0];
+    for (const point of points.slice(1)) {
+      if (Math.abs(point.y - anchor.y) < 0.15) continue;
+      const nowRising = point.y < anchor.y;
+      if (rising === true && !nowRising) out.push(anchor.x);
+      rising = nowRising;
+      anchor = point;
+    }
+    return out;
+  };
+  const spacing = (xs: number[]) => {
+    const gaps = xs.slice(1).map((x, i) => x - xs[i]).sort((p, q) => p - q);
+    return gaps[Math.floor(gaps.length / 2)];
+  };
+  const bands: Record<string, { xs: number[]; viewBox?: string; baseline?: string; right: number }> = {};
+  for (const width of [350, 480]) {
+    const fakeWindow = new FakeWindow();
+    const { meter, wave, svg, baseline } = fakeMeter({ width, height: 68 });
+    fakeWindow.relayProductAuthority = authority('live', 'owner-a');
+    const page = await loadPresence(fakeWindow, meter);
+    try {
+      sing(fakeWindow, 'owner-a', 1, { f0Hz: 523.3, pitchConfidence: 0.95 });
+      for (let i = 0; i < 40; i += 1) fakeWindow.emit('relay-room-mic-presence', presenceFrame('owner-a', 1, { rmsDbfs: -20, f0Hz: 523.3, pitchConfidence: 0.95 }));
+      const xs = [...(wave.attributes.get('d') ?? '').matchAll(/(?:M|L|Q -?[\d.]+ -?[\d.]+) (-?[\d.]+) -?[\d.]+/g)].map((m) => Number(m[1]));
+      bands[width] = { xs: tops(wave, 34), viewBox: svg.attributes.get('viewBox'), baseline: baseline.attributes.get('d'), right: Math.max(...xs) };
+    } finally {
+      page.restore();
+    }
+  }
+  assert.equal(bands[350].viewBox, '0 0 350 68');
+  assert.equal(bands[480].viewBox, '0 0 480 68', 'drawn in the band\'s own pixels, not stretched from 320');
+  assert.equal(bands[480].baseline, 'M 0 34 L 480 34');
+  assert.ok(bands[480].right > 470, `the band reaches its own edge (${bands[480].right})`);
+  assert.ok(bands[480].xs.length > bands[350].xs.length, 'the wider band shows more ripples, not wider ones');
+  const narrow = spacing(bands[350].xs);
+  const wide = spacing(bands[480].xs);
+  assert.ok(Math.abs(wide - narrow) <= 1.5, `one note, one spacing in pixels (${narrow} vs ${wide})`);
 });

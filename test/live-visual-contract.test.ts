@@ -41,7 +41,7 @@ test('holder Change song is visible as a real phone touch target instead of tiny
   assert.match(song, /data-playback-role="holder"\]\[data-song-editing="false"\] \.youtube-form[\s\S]*?display: none;/);
 });
 
-test('Room Mic is one centered full-bleed envelope backed by one 20-sample measured history', () => {
+test('Room Mic is one centered full-bleed envelope drawn at its own size from a measured history', () => {
   assert.match(composition, /\.voice-input-evidence \{[\s\S]*?width: 100vw;[\s\S]*?margin: var\(--space-related\) calc\(50% - 50vw\) 2px;/);
   assert.match(composition, /\.voice-input-meter \{[\s\S]*?width: 100%;[\s\S]*?max-width: none;[\s\S]*?height: 56px;/);
   assert.match(composition, /-webkit-mask-image: linear-gradient\(to right, transparent 0%, #000 6%, #000 94%, transparent 100%\);/);
@@ -52,8 +52,14 @@ test('Room Mic is one centered full-bleed envelope backed by one 20-sample measu
   assert.match(model, /MIC_PRESENCE_SLICE_COUNT = 20/);
   assert.match(model, /MIC_PRESENCE_BAND_COUNT = 5/);
   assert.match(model, /export function centerOriginX/);
-  assert.match(presence, /const SLOTS = 20;/);
-  assert.match(presence, /CENTER_Y = HEIGHT \/ 2/);
+  // Drawn in pixels at the band's measured size, never stretched: a slot
+  // every 9 px (20 on a phone), more of the past on a wider band.
+  assert.match(presence, /const PX_PER_SLOT = 9;/);
+  assert.match(presence, /centerY = height \/ 2;/);
+  assert.match(presence, /svg\?\.setAttribute\('viewBox', `0 0 \$\{width\} \$\{height\}`\);/);
+  assert.match(presence, /new ResizeObserver\(measure\)\.observe\(meter\)/);
+  assert.match(presence, /const wavelength = density > 0 \? RIPPLE_REFERENCE_PX \/ density : 0;/,
+    'a note ripples at one spacing in pixels on every screen');
   assert.match(presence, /smooth\(upper\)/);
   assert.match(liveStatus, /MIC_PRESENCE_TELEMETRY_INTERVAL_MS = 80/);
   assert.match(presence, /bands\.length !== MIC_PRESENCE_BAND_COUNT/);

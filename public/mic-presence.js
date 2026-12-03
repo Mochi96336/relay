@@ -1,6 +1,10 @@
 // The Room Mic as one line: free, starting, live, draining, stopped.
 //
-// Motion: twenty fixed slots whose heights ease to each new
+// Drawn at the band's own size, never stretched: a slot every 9 px and a
+// ripple wavelength in pixels, so a note looks the same on a phone and on a
+// computer, and a wider band shows more of the past (20 slots on a phone).
+//
+// Motion: fixed slots whose heights ease to each new
 // sample, so the band's shape flows outward while the pitch ripples, anchored
 // at the centre, stand still and only stretch or tighten with the note. Two
 // motions with two causes; carrying the ripples along with the band moved
@@ -45,12 +49,18 @@ const svg = meter?.querySelector('svg') ?? null;
 const wave = meter?.querySelector('.voice-presence-wave') ?? null;
 
 if (meter && wave) {
-  const WIDTH = 320;
-  const HEIGHT = 56;
-  const CENTER_X = WIDTH / 2;
-  const CENTER_Y = HEIGHT / 2;
-  const MAX_AMPLITUDE = 22;
-  const SLOTS = 20;
+  // Geometry, in pixels; measured from the band (index.html's 320 × 56 until then).
+  const PX_PER_SLOT = 9;
+  const AMPLITUDE_SHARE = 22 / 56; // of the band's height, each side of the line
+  // A note's ripple count across this many pixels (a phone's half band).
+  const RIPPLE_REFERENCE_PX = 175;
+  const MAX_SLOTS = 96;
+  let width = 320;
+  let height = 56;
+  let centerX = width / 2;
+  let centerY = height / 2;
+  let maxAmplitude = height * AMPLITUDE_SHARE;
+  let slotCount = 20;
   const SLOT_MS = 80;
   const POINTS_PER_SLOT = 8;
   const EASE_MS = 70;
@@ -86,7 +96,7 @@ if (meter && wave) {
   }
 
   const empty = () => ({ level: 0, density: 0, strength: 0 });
-  let slots = Array.from({ length: SLOTS }, empty); // oldest first
+  let slots = Array.from({ length: MAX_SLOTS }, empty); // oldest first; the last slotCount are drawn
   let sourceKey = null;
   let floorDb = null; // set by a voice's first sample
   let drawn = null;
@@ -124,7 +134,7 @@ if (meter && wave) {
   }
 
   function resetVoice(nextSource = null, { keepSlots = false } = {}) {
-    if (!keepSlots) slots = Array.from({ length: SLOTS }, empty);
+    if (!keepSlots) slots = Array.from({ length: MAX_SLOTS }, empty);
     sourceKey = nextSource;
     floorDb = null;
     lastF0 = null;
@@ -178,11 +188,13 @@ if (meter && wave) {
   /** Heights for one half, from the centre (newest) out to the edge (oldest). */
   function half(sign) {
     const out = [];
-    const last = SLOTS - 1;
+    const last = slotCount - 1;
+    const first = slots.length - 1;
+    const dx = centerX / (last * POINTS_PER_SLOT); // one point to the next
     let phase = 0;
     for (let index = 0; index <= last; index += 1) {
-      const here = slots[last - index];
-      const next = index < last ? slots[last - index - 1] : here;
+      const here = slots[first - index];
+      const next = index < last ? slots[first - index - 1] : here;
       const steps = index < last ? POINTS_PER_SLOT : 1;
       for (let step = 0; step < steps; step += 1) {
         const u = step / POINTS_PER_SLOT;
@@ -198,16 +210,16 @@ if (meter && wave) {
         const nd = next.density || here.density;
         const density = hd + (nd - hd) * u;
         const strength = here.strength + (next.strength - here.strength) * u;
-        const body = Math.pow(level, 1.15) * MAX_AMPLITUDE;
-        const wavelength = density > 0 ? CENTER_X / density : 0;
+        const body = Math.pow(level, 1.15) * maxAmplitude;
+        const wavelength = density > 0 ? RIPPLE_REFERENCE_PX / density : 0;
         const ripple = density > 0
           ? strength * Math.min(RIPPLE_STEEPNESS * wavelength, RIPPLE_SHARE * body) * Math.cos(phase)
           : 0;
         out.push({
-          x: CENTER_X + sign * ((index + u) / last) * CENTER_X,
-          amplitude: clamp(body + ripple, 0, CENTER_Y - 1),
+          x: centerX + sign * ((index + u) / last) * centerX,
+          amplitude: clamp(body + ripple, 0, centerY - 1),
         });
-        phase += (2 * Math.PI * density) / (last * POINTS_PER_SLOT);
+        phase += density > 0 ? (2 * Math.PI * dx) / wavelength : 0;
       }
     }
     return out;
@@ -243,15 +255,15 @@ if (meter && wave) {
       return target;
     });
 
-    const upper = drawn.map((p) => ({ x: p.x, y: CENTER_Y - p.amplitude }));
-    const lower = drawn.map((p) => ({ x: p.x, y: CENTER_Y + p.amplitude })).reverse();
+    const upper = drawn.map((p) => ({ x: p.x, y: centerY - p.amplitude }));
+    const lower = drawn.map((p) => ({ x: p.x, y: centerY + p.amplitude })).reverse();
     const anything = drawn.some((p) => p.amplitude > 0.05);
     wave.setAttribute('d', anything ? `${smooth(upper)} L ${lower[0].x} ${lower[0].y} ${smooth(lower).replace(/^M [^Q]+/, '')} Z` : '');
 
     // Without animation frames there is no light-up to show: draw it lit.
     const lighting = ignitedAt === null ? 0 : animationFrame ? clamp((now() - ignitedAt) / IGNITE_MS, 0, 1) : 1;
-    const reach = (1 - Math.pow(1 - lighting, 3)) * CENTER_X;
-    lit?.setAttribute('d', reach > 0 ? `M ${(CENTER_X - reach).toFixed(2)} ${CENTER_Y} L ${(CENTER_X + reach).toFixed(2)} ${CENTER_Y}` : '');
+    const reach = (1 - Math.pow(1 - lighting, 3)) * centerX;
+    lit?.setAttribute('d', reach > 0 ? `M ${(centerX - reach).toFixed(2)} ${centerY} L ${(centerX + reach).toFixed(2)} ${centerY}` : '');
 
     if (animationFrame && (easing || (lighting > 0 && lighting < 1))) schedule();
     else lastFrameAt = null;
@@ -267,7 +279,7 @@ if (meter && wave) {
   function drain(thenFree = true) {
     clearTimeout(staleTimer);
     clearInterval(drainTimer);
-    let left = SLOTS;
+    let left = slotCount;
     drainTimer = setInterval(() => {
       push(empty());
       left -= 1;
@@ -370,6 +382,26 @@ if (meter && wave) {
     }
     schedule();
   }
+
+  /** The band's real size: the drawing is in pixels, so it is never stretched. */
+  function measure() {
+    const box = meter.getBoundingClientRect?.();
+    const w = Math.round(box?.width ?? 0);
+    const h = Math.round(box?.height ?? 0);
+    if (w <= 0 || h <= 0 || (w === width && h === height)) return;
+    width = w;
+    height = h;
+    centerX = width / 2;
+    centerY = height / 2;
+    maxAmplitude = height * AMPLITUDE_SHARE;
+    slotCount = clamp(Math.round(centerX / PX_PER_SLOT), 2, MAX_SLOTS - 1) + 1;
+    svg?.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    svg?.querySelector('.voice-presence-baseline')?.setAttribute('d', `M 0 ${centerY} L ${width} ${centerY}`);
+    drawn = null;
+    schedule();
+  }
+  measure();
+  if (typeof ResizeObserver === 'function') new ResizeObserver(measure).observe(meter);
 
   window.addEventListener('relay-product-authority', (event) => adoptAuthority(event.detail));
 

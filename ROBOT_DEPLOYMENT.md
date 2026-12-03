@@ -537,6 +537,32 @@ Stems leave with their Take, and on their own after
 `RELAY_TAKE_STEM_MIN_FREE_GIB` (default 2) free. `RELAY_TAKE_STEMS=0` turns them
 off.
 
+### The song follows the voice (opt-in)
+
+`RELAY_BACKING_FOLLOWS_VOICE=1` holds the voice a target above the song,
+whoever sings whatever song, instead of the fixed song gain alone:
+
+- At a song change the song's gain starts from a prediction: YouTube's own
+  loudness for the video (read once from its watch page and cached in
+  `<takeDir>/balance/`; the player plays it no louder than -14 LKFS, and the
+  mono capture reads it about `RELAY_BACKING_FOLLOW_YOUTUBE_OFFSET_DB`, -4,
+  below that), against the singing loudness remembered for this participant
+  and input device (`<takeDir>/balance/voices.json`).
+- While the voice sings over the song, the gain moves at most
+  `RELAY_BACKING_FOLLOW_RATE_DB_PER_S` (1) toward the voice
+  `RELAY_BACKING_FOLLOW_TARGET_DB` (7) above the song, within
+  `-RELAY_BACKING_FOLLOW_MAX_CUT_DB` (12) and `+RELAY_BACKING_FOLLOW_MAX_BOOST_DB`
+  (6). Between phrases, through instrumentals and with no live Mic it holds.
+  Singing is judged against the voice's own floor.
+- It acts only under a voice (it scales the ducked song) and never on a
+  local file's premixed song. The summing headroom follows the song gain in
+  use, so a raised song cannot clip the sum.
+
+`[backing-follow]` journals each song and owner change with its prediction;
+`[mix-loudness]` carries the gain, whether the voice is singing and the
+balance the room hears. `RELAY_BACKING_FOLLOW_YOUTUBE_LOUDNESS=0` starts every
+song without a YouTube prediction.
+
 
 ### Bounded recovery for late microphone audio
 

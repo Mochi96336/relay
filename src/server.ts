@@ -96,6 +96,9 @@ import {
 import { takeFrameBoundaryAtOrAfter } from './take-boundary.js';
 import { TakeController, type TakeSongSnapshot } from './take-controller.js';
 import { TakeStemRecorder } from './take-stems.js';
+import { BackingFollow } from './backing-follow.js';
+import { VoiceLoudnessMemory } from './voice-loudness-memory.js';
+import { YoutubeLoudness, playedLoudnessLkfs } from './youtube-loudness.js';
 import { createTakeCommandHandlers } from './take-command-handlers.js';
 import { takeSongSnapshotForMic } from './take-song-snapshot.js';
 import { SERVER_INCARNATION } from './server-incarnation.js';
@@ -306,6 +309,24 @@ const takeController = new TakeController({
 });
 /** Voice and song stems beside each Take, for balance analysis; `RELAY_TAKE_STEMS=0` turns them off. */
 const takeStems = new TakeStemRecorder({ takeDir, sampleRate: MIX_SAMPLE_RATE });
+
+const logBackingFollow = (event: Record<string, unknown>) => console.log('[backing-follow]', JSON.stringify(event));
+/** The song's gain follows the voice (`RELAY_BACKING_FOLLOWS_VOICE=1`); null leaves the fixed song gain alone. */
+const backingFollow = relayConfig.backingFollowsVoice
+  ? new BackingFollow({
+      targetDb: relayConfig.backingFollowTargetDb,
+      maxCutDb: relayConfig.backingFollowMaxCutDb,
+      maxBoostDb: relayConfig.backingFollowMaxBoostDb,
+      rateDbPerSecond: relayConfig.backingFollowRateDbPerSecond,
+      baseSongGainDb: 20 * Math.log10(LIVE_BACKING_GAIN),
+    })
+  : null;
+const youtubeLoudness = backingFollow && relayConfig.backingFollowYoutubeLoudness
+  ? new YoutubeLoudness({ cacheFile: path.join(takeDir, 'balance', 'youtube-loudness.json'), log: logBackingFollow })
+  : null;
+const voiceLoudnessMemory = backingFollow
+  ? new VoiceLoudnessMemory({ file: path.join(takeDir, 'balance', 'voices.json'), log: logBackingFollow })
+  : null;
 
 const sourceRuntime = new SourceRuntime<RelaySocket>({
   isConnected: (socket) => socket.readyState === WebSocket.OPEN,
@@ -2292,6 +2313,7 @@ const mixerTimer = setInterval(() => {
     // with it sample for sample.
     const recordingTakeId = takeController.recordingTakeId;
     const song = noteRoomSong(nowMs);
+    noteBackingFollow(song, frame.byteLength / 2, nowMs);
     if (takeController.append(frame, takeQualityFrameState(nowMs), evidence, position) && recordingTakeId !== null) {
       takeStems.append(recordingTakeId, frame, stems, song);
     }
@@ -2315,6 +2337,85 @@ const mixerTimer = setInterval(() => {
   reportMicTimelineFolds();
   choir?.afterMixFrame(performance.now());
 }, 5);
+
+let backingFollowSong: string | null | undefined;
+let backingFollowVoiceKey: string | null = null;
+let backingFollowSinceRememberMs = 0;
+const BACKING_FOLLOW_REMEMBER_MS = 30_000;
+const roundDb = (value: number | null) => (value === null || !Number.isFinite(value) ? null : Math.round(value * 10) / 10);
+
+/** A song's level as the Robot will play it, from YouTube's own loudness; null when unknown. */
+function predictedSongLufs(song: string | null) {
+  if (!youtubeLoudness || !song || song.startsWith('local:')) return null;
+  const lkfs = youtubeLoudness.known(song);
+  return typeof lkfs === 'number' ? playedLoudnessLkfs(lkfs) + relayConfig.backingFollowYoutubeOffsetDb : null;
+}
+
+/** The voice this Mic is expected to sing at: remembered for its device, else as heard this turn. */
+function predictedVoiceLufs() {
+  return voiceLoudnessMemory?.predict(backingFollowVoiceKey, session.effectiveMicGainDb)
+    ?? backingFollow?.singingVoiceLufs()
+    ?? null;
+}
+
+function rememberFollowedVoice() {
+  if (!backingFollow || !voiceLoudnessMemory || backingFollowVoiceKey === null) return;
+  const lufs = backingFollow.singingVoiceLufs();
+  if (lufs !== null) voiceLoudnessMemory.remember(backingFollowVoiceKey, lufs, session.effectiveMicGainDb);
+}
+
+/** A new singer or input device: keep the last one's voice, start from this one's. */
+function noteBackingFollowOwner(ownerId: string | null, inputLabel: string | null) {
+  if (!backingFollow) return;
+  const key = ownerId ? VoiceLoudnessMemory.key(ownerId, inputLabel) : null;
+  if (key === backingFollowVoiceKey) return;
+  rememberFollowedVoice();
+  backingFollowVoiceKey = key;
+  if (key === null) return;
+  const voiceLufs = voiceLoudnessMemory?.predict(key, session.effectiveMicGainDb) ?? null;
+  const startGainDb = backingFollow.ownerChanged(predictedSongLufs(backingFollowSong ?? null), voiceLufs);
+  logBackingFollow({ event: 'owner', voiceLufs: roundDb(voiceLufs), startGainDb: roundDb(startGainDb) });
+}
+
+/**
+ * Per mixed frame: a song change starts the gain from a prediction (fetching
+ * YouTube's loudness the first time a song is seen), then the gain follows
+ * the voice. Measurement before the song gain, so it never hears itself.
+ */
+function noteBackingFollow(song: string | null, frameSamples: number, nowMs: number) {
+  if (!backingFollow) return;
+  if (song !== backingFollowSong) {
+    backingFollowSong = song;
+    const songLufs = predictedSongLufs(song);
+    const voiceLufs = predictedVoiceLufs();
+    const startGainDb = backingFollow.songChanged(songLufs, voiceLufs);
+    logBackingFollow({ event: 'song', song, songLufs: roundDb(songLufs), voiceLufs: roundDb(voiceLufs), startGainDb: roundDb(startGainDb) });
+    if (songLufs === null && youtubeLoudness && song && !song.startsWith('local:')) {
+      void youtubeLoudness.lookup(song).then(() => {
+        if (backingFollowSong !== song) return;
+        const lateSongLufs = predictedSongLufs(song);
+        const lateGainDb = backingFollow.predictionArrived(lateSongLufs, predictedVoiceLufs());
+        logBackingFollow({ event: 'prediction', song, songLufs: roundDb(lateSongLufs), startGainDb: roundDb(lateGainDb) });
+      });
+    }
+  }
+  const loudness = session.mixLoudness();
+  const elapsedMs = (frameSamples * 1000) / MIX_SAMPLE_RATE;
+  backingFollow.observe({
+    elapsedMs,
+    voiceMomentaryLufs: loudness.voiceSource.momentaryLufs,
+    voiceShortTermLufs: loudness.voiceSource.shortTermLufs,
+    songShortTermLufs: loudness.backingSource.shortTermLufs,
+    // A local file's song is inside the Mic itself: there is no song here to move.
+    active: micPlayable(nowMs) && roomSongPlaying(nowMs) && !session.micPremixed,
+  });
+  session.setBackingBalanceDb(backingFollow.gainDb);
+  backingFollowSinceRememberMs += elapsedMs;
+  if (backingFollowSinceRememberMs >= BACKING_FOLLOW_REMEMBER_MS) {
+    backingFollowSinceRememberMs = 0;
+    rememberFollowedVoice();
+  }
+}
 
 const MIX_LOUDNESS_REPORT_SAMPLES = MIX_SAMPLE_RATE * 3;
 let mixLoudnessSamples = 0;
@@ -2365,6 +2466,7 @@ function noteMixLoudness(frameSamples: number, nowMs: number) {
     vocalToBackingDb: voice !== null && backing !== null && Number.isFinite(voice) && Number.isFinite(backing)
       ? Math.round((voice - backing) * 10) / 10
       : null,
+    ...(backingFollow ? { backingFollow: backingFollow.status() } : {}),
   }));
 }
 
@@ -2534,6 +2636,7 @@ function reportMicDevice(health: AudioUplinkHealth) {
   const key = JSON.stringify([ownerId, health.captureGeneration, health.captureGenerationReason, health.capture]);
   if (key === lastMicDeviceReportKey) return;
   lastMicDeviceReportKey = key;
+  noteBackingFollowOwner(ownerId, health.capture?.inputLabel ?? null);
   console.log('[mic-device]', JSON.stringify({
     participant: ownerId ? participantLogLabel(ownerId) : null,
     captureGeneration: health.captureGeneration,
@@ -4237,6 +4340,7 @@ async function gracefulShutdown(signal: NodeJS.Signals) {
 
     await takeController.shutdown(Date.now());
     await takeStems.shutdown();
+    rememberFollowedVoice();
     await webTransportMedia.stop();
 
     for (const client of wss.clients) client.terminate();

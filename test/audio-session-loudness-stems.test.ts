@@ -60,3 +60,47 @@ test('mix loudness reads the song as delivered and as it sits under the voice', 
   assert.notEqual(loudness.voice.shortTermLufs, null);
   assert.notEqual(loudness.mix.shortTermLufs, null);
 });
+
+function balancedRoom(balanceDb: number, songDbfs = -20, voiceDbfs = -12) {
+  const session = new AudioSession({
+    sampleRate: RATE, frameMs: 20, prebufferMs: 0, backingGain: 0.65, retentionMs: 5_000,
+  });
+  session.setMicGainDb(0);
+  session.setMicExpected(true);
+  session.setBackingExpected(true);
+  session.setBackingBalanceDb(balanceDb);
+  session.start(0);
+  for (let first = 0; first < RATE * SECONDS; first += FRAME_SAMPLES) {
+    session.ingestMic(tone(first, 440, voiceDbfs), RATE, 0);
+    session.ingestBacking(tone(first, 997, songDbfs), RATE, 0);
+  }
+  const frames: { frame: Buffer; stems: MixFrameStems }[] = [];
+  for (let ms = 0; ms < (SECONDS - 0.2) * 1000; ms += 20) {
+    session.drain((frame, _evidence, _position, stems) => frames.push({ frame, stems }), ms, 1);
+  }
+  return { session, frames };
+}
+
+test('the song-follows-voice gain moves only the song against the voice; 0 dB changes nothing', () => {
+  const neutral = room();
+  const zero = balancedRoom(0);
+  assert.deepEqual(zero.frames.map(({ frame }) => frame), neutral.frames.map(({ frame }) => frame), '0 dB is byte-identical');
+
+  const cut = balancedRoom(-6).session.mixLoudness();
+  const base = neutral.session.mixLoudness();
+  const balance = (l: typeof base) => l.voice.shortTermLufs! - l.backing.shortTermLufs!;
+  assert.ok(Math.abs(balance(cut) - balance(base) - 6) < 0.2, `6 dB more voice over the song (${balance(cut) - balance(base)})`);
+  assert.ok(Math.abs(cut.voiceSource.shortTermLufs! - base.voiceSource.shortTermLufs!) < 0.01, 'the voice before headroom is untouched');
+});
+
+test('a song raised under the voice never clips the sum: the headroom follows the song gain in use', () => {
+  // A voice at the limiter ceiling and a full-scale song raised 6 dB.
+  const { frames, session } = balancedRoom(6, -0.1, 0);
+  assert.ok(Math.abs(session.backingBalanceDb - 6) < 0.01, 'the glide reaches its target');
+  for (const { frame } of frames.slice(50)) {
+    for (let i = 0; i < FRAME_SAMPLES; i += 1) {
+      const value = frame.readInt16LE(i * 2);
+      assert.ok(value > -32768 && value < 32767, `sample ${i} = ${value}`);
+    }
+  }
+});

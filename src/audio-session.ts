@@ -98,6 +98,8 @@ export type MixLoudnessPoint = {
  */
 export type MixLoudness = {
   voice: MixLoudnessPoint;
+  /** The voice after gain and limiter, before the summing headroom: what the song's balance is judged against. */
+  voiceSource: MixLoudnessPoint;
   backing: MixLoudnessPoint;
   backingSource: MixLoudnessPoint;
   mix: MixLoudnessPoint;
@@ -338,6 +340,7 @@ export class AudioSession {
     });
     this.loudness = {
       voice: new LoudnessMeter(options.sampleRate),
+      voiceSource: new LoudnessMeter(options.sampleRate),
       backing: new LoudnessMeter(options.sampleRate),
       backingSource: new LoudnessMeter(options.sampleRate),
       mix: new LoudnessMeter(options.sampleRate),
@@ -1024,6 +1027,18 @@ export class AudioSession {
     return sent;
   }
 
+  /**
+   * The song-follows-voice gain, dB, on top of the fixed song gain under a
+   * voice. 0 leaves the mix exactly as without it.
+   */
+  setBackingBalanceDb(gainDb: number) {
+    this.bus.setBalanceDb(gainDb);
+  }
+
+  get backingBalanceDb() {
+    return this.bus.balanceDb;
+  }
+
   /** Current loudness at each measured point of the mix. */
   mixLoudness(): MixLoudness {
     const point = (meter: LoudnessMeter): MixLoudnessPoint => ({
@@ -1032,6 +1047,7 @@ export class AudioSession {
     });
     return {
       voice: point(this.loudness.voice),
+      voiceSource: point(this.loudness.voiceSource),
       backing: point(this.loudness.backing),
       backingSource: point(this.loudness.backingSource),
       mix: point(this.loudness.mix),
@@ -1326,6 +1342,7 @@ export class AudioSession {
       voiceStem.writeInt16LE(pcm16(voiceShare), i * 2);
       backingStem.writeInt16LE(pcm16(backingShare), i * 2);
       loudness.voice.push(voiceShare);
+      loudness.voiceSource.push(voice);
       loudness.backing.push(backingShare);
       loudness.backingSource.push(song[i] / 32768);
       loudness.mix.push(clamped);

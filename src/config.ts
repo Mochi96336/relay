@@ -164,6 +164,16 @@ export function loadRelayConfig(env: Env = process.env) {
       { min: 0, max: 1 },
     ),
     calibrationMaxLagMs: envNumber(env, 'RELAY_CALIBRATION_MAX_LAG_MS', 2_500, { min: 1 }),
+    // The song's gain follows the singer's voice (backing-follow.ts). Off by default.
+    backingFollowsVoice: envBoolean(env, 'RELAY_BACKING_FOLLOWS_VOICE', false),
+    backingFollowTargetDb: envNumber(env, 'RELAY_BACKING_FOLLOW_TARGET_DB', 7, { min: -6, max: 20 }),
+    backingFollowMaxCutDb: envNumber(env, 'RELAY_BACKING_FOLLOW_MAX_CUT_DB', 12, { min: 0, max: 30 }),
+    backingFollowMaxBoostDb: envNumber(env, 'RELAY_BACKING_FOLLOW_MAX_BOOST_DB', 6, { min: 0, max: 12 }),
+    backingFollowRateDbPerSecond: envNumber(env, 'RELAY_BACKING_FOLLOW_RATE_DB_PER_S', 1, { min: 0.1, max: 10 }),
+    // Predict a song's level from YouTube's own loudness before it plays.
+    backingFollowYoutubeLoudness: envBoolean(env, 'RELAY_BACKING_FOLLOW_YOUTUBE_LOUDNESS', true),
+    // YouTube's stereo loudness against the mono song the Robot captures.
+    backingFollowYoutubeOffsetDb: envNumber(env, 'RELAY_BACKING_FOLLOW_YOUTUBE_OFFSET_DB', -4, { min: -20, max: 10 }),
   } as const;
 }
 

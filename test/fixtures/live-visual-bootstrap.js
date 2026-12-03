@@ -504,9 +504,11 @@ if (replay) {
         // The room's state stops arriving: the socket drops, the page
         // reconnects (live-status.js, 1 s) and asks again, and the room does
         // not answer until the next phase. This phone's own Mic, Room sound and
-        // Mic gain stay as they were; only the room's word on them is late.
+        // Mic gain stay as they were; only the room's word on them is late,
+        // and so is the Take's (recorder.js reads the same status).
         roomLate = true;
         for (const socket of fixtureSockets) socket.close();
+        window.dispatchEvent(new CustomEvent('relay-recording-state', { detail: recordingStateFor('reconnecting') }));
         window.dispatchEvent(new CustomEvent('relay-presence-state', {
           detail: { ...presenceStateFor(roleState()), authorityFresh: false },
         }));
@@ -517,6 +519,9 @@ if (replay) {
         return;
       }
       roomLate = false;
+      if (before === 'stale') {
+        window.dispatchEvent(new CustomEvent('relay-recording-state', { detail: recordingStateFor(roomState) }));
+      }
       const handedOff = name === 'handoff';
       if (name === 'handoff') {
         // Someone else takes the Mic while it is live.
@@ -549,7 +554,9 @@ if (replay) {
       if (!holding) {
         window.dispatchEvent(new CustomEvent('relay-microphone-local-state', { detail: { active: false } }));
         micGain?.setAttribute('disabled', '');
-      } else if (name === 'starting') {
+      } else if (name === 'starting' || name === 'mic-reconnecting') {
+        // Mic gain is a command on this phone's own Mic connection
+        // (app.js publisherCommandAuthority): unusable until it is up again.
         micGain?.setAttribute('disabled', '');
       } else if (VOICE.has(name)) {
         window.dispatchEvent(new CustomEvent('relay-microphone-local-state', { detail: { active: true } }));

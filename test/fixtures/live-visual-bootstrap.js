@@ -18,12 +18,15 @@ const ROOM_ROUND_TRIP_MS = 310;
 // The moment after pressing Take Mic in an empty room: the server has given
 // this page the Mic and waits for its first audio.
 const micStarting = state === 'mic-starting';
+// This phone still holds the Mic, but its capture stopped and its connection
+// dropped: the room holds the place (reconnecting) and offers Retry Mic.
+const micRetry = state === 'mic-retry';
 // Lyrics open while the song plays with no one on the Mic, or while this
 // phone sings.
 const lyricsFree = state === 'lyrics-free';
 const lyricsSinger = state === 'lyrics-singer';
 const lyricsOpen = state === 'lyrics' || lyricsFree || lyricsSinger;
-const roomState = LISTENER_VARIANTS.has(state) ? 'listener' : micStarting ? 'empty' : replaySinger || lyricsSinger ? 'singer' : lyricsFree ? 'change-song' : state;
+const roomState = LISTENER_VARIANTS.has(state) ? 'listener' : micStarting ? 'empty' : replaySinger || lyricsSinger || micRetry ? 'singer' : lyricsFree ? 'change-song' : state;
 const duetState = state === 'duet-invite' || state === 'duet';
 const selfId = 'visual-self';
 const ownerId = roomState === 'singer' || state === 'recording' ? selfId : 'visual-owner';
@@ -146,6 +149,15 @@ function productStatusFor(nextState) {
 
 let productStatus = productStatusFor(roomState);
 if (micStarting) productStatus.room.mic = { state: 'starting', ownerId: selfId, ownerNickname: SELF_SINGER_NAME };
+if (micRetry) {
+  productStatus.room.mic = { state: 'reconnecting', ownerId: selfId, ownerNickname: SELF_SINGER_NAME };
+  productStatus.issues = [{
+    code: 'mic-reconnecting', scope: 'mic', severity: 'warning', cause: 'mic-transport-disconnected',
+    affects: ['voice', 'recording'], recovery: 'automatic',
+  }];
+  productStatus.attention = { code: 'mic-reconnecting', scope: 'mic', severity: 'warning' };
+  productStatus.health = 'degraded';
+}
 // Replay `stale`: the connection comes back but the room's state does not
 // (the page keeps its last snapshot and marks it stale).
 let roomLate = false;
@@ -358,6 +370,10 @@ if (micStarting) {
     owner: { id: selfId, nickname: SELF_SINGER_NAME }, mine: true, primaryActionable: false,
   });
 }
+if (micRetry) {
+  window.relayPresenceState.session.micConnected = false;
+  Object.assign(window.relayMicActionState, { localPublisherActive: false, primaryMode: 'retry', primaryActionable: true });
+}
 window.relayRecordingState = recordingStateFor(roomState);
 window.relayListenState = roomSoundStateFor(roomState === 'singer' ? 'singer' : state);
 
@@ -397,7 +413,7 @@ if (duetState || state === 'replay') {
 // On the holder's phone the live publisher (app.js) says its Mic is on, which
 // opens the Mic gain rail, and mix-controls.js makes the slider usable. Neither
 // runs here, so the fixture does both.
-if (ownerId === selfId) {
+if (ownerId === selfId && !micRetry) {
   window.dispatchEvent(new CustomEvent('relay-microphone-local-state', { detail: { active: true } }));
   document.querySelector('#mic-gain')?.removeAttribute('disabled');
 }

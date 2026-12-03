@@ -401,6 +401,21 @@ body[data-listen="review-muted"] #listen-note {
 .performance-stage:has(.voice-input-meter[data-phase="stopped"]) #start-publisher:not([data-presence-label]) {
   display: none !important;
 }
+/* Retry Mic is the line in the band's place (action-language.css), with
+   Release Mic under it where it sits while singing. Until the room answers
+   (disabled), the band's dim line shows alone. */
+.performance-stage:has(#start-publisher[data-presence-label="retry"]:not([hidden]):not(:disabled)) > .voice-input-evidence,
+body #start-publisher[data-presence-label="retry"]:disabled {
+  display: none !important;
+}
+body .performance-stage > .mic-actions:has(> #start-publisher[data-presence-label="retry"]:not([hidden]):not(:disabled)) {
+  margin-inline: 0;
+}
+body #start-publisher[data-presence-label="retry"]:not([hidden]):not(:disabled) {
+  flex: none;
+  width: 100vw;
+  margin-inline: calc(50% - 50vw);
+}
 
 /* The band, a little lower and a little larger: 16 px under the sentence
    (still well inside the Mic group: the step from the song card is 32 px)
@@ -408,16 +423,16 @@ body[data-listen="review-muted"] #listen-note {
    and margin, so taking the Mic still moves nothing. The wave's stroke does
    not thicken with the stretch. */
 body .performance-stage > .voice-input-evidence,
-body .performance-stage > .mic-actions:has(> #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)) {
+body .performance-stage > .mic-actions:has(> #start-publisher:not([data-presence-label="takeover"]):not([hidden]):not(:disabled)) {
   margin-top: var(--space-group);
 }
 body .performance-stage > .voice-input-evidence { min-height: 72px; }
 body .voice-input-meter { height: 68px; }
-body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled) { min-height: 72px; }
+body #start-publisher:not([data-presence-label="takeover"]):not([hidden]):not(:disabled) { min-height: 72px; }
 body .voice-presence-wave { vector-effect: non-scaling-stroke; }
 @media (max-height: 760px) {
   body .performance-stage > .voice-input-evidence,
-  body .performance-stage > .mic-actions:has(> #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)) {
+  body .performance-stage > .mic-actions:has(> #start-publisher:not([data-presence-label="takeover"]):not([hidden]):not(:disabled)) {
     margin-top: var(--space-related);
   }
 }

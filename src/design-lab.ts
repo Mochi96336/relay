@@ -73,6 +73,7 @@ export const DESIGN_LAB_STATES = [
   { state: 'empty', zh: '空房間', en: 'Empty room' },
   { state: 'mic-starting', zh: '剛按下拿 Mic（啟動中）', en: 'Just pressed Take Mic, starting' },
   { state: 'singer', zh: '自己在唱', en: 'Singing' },
+  { state: 'mic-retry', zh: '自己的 Mic 斷了（重試 Mic）', en: 'Own Mic dropped, Retry Mic' },
   { state: 'replay', zh: '重播真實唱歌（聽眾）', en: 'Replay of real singing, listener' },
   { state: 'replay-singer', zh: '重播真實唱歌（自己唱）', en: 'Replay of real singing, singer' },
   { state: 'recording', zh: '錄音中', en: 'Recording' },

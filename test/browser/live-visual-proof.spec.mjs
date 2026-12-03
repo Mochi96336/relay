@@ -59,6 +59,31 @@ test('with no song and someone else singing, the song card stays and says so', a
   expect(Math.round(words.x)).toBe(Math.round(box.x));
 });
 
+test('Retry Mic is the Mic line in the band\'s place, with Release Mic under it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openState(page, 'mic-retry');
+
+  const retry = page.locator('#start-publisher');
+  await expect(retry).toHaveText('重試 Mic');
+  await expect(retry).toHaveAttribute('data-presence-label', 'retry');
+  await expect(page.locator('.voice-input-evidence')).toBeHidden();
+  await expect(page.locator('#release-mic')).toBeVisible();
+  const look = await retry.evaluate((button) => {
+    const style = getComputedStyle(button);
+    const line = getComputedStyle(button, '::before');
+    return { radius: style.borderTopLeftRadius, fill: style.backgroundColor, line: line.height };
+  });
+  expect(look).toEqual({ radius: '0px', fill: 'rgba(0, 0, 0, 0)', line: '1px' });
+  const box = await retry.boundingBox();
+  const release = await page.locator('#release-mic').boundingBox();
+  const title = await page.locator('#live-state-title').boundingBox();
+  expect(Math.round(box.x)).toBe(0);
+  expect(Math.round(box.width)).toBe(390);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(release.y).toBeGreaterThanOrEqual(box.y + box.height);
+  expect(Math.round(release.x)).toBe(Math.round(title.x));
+});
+
 test('recording reconnect stays distinct from stale room truth on an OPEN status transport', async ({ page }) => {
   await openState(page, 'recording');
   await expect(page.locator('#stop-recording')).toBeVisible();

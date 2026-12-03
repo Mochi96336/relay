@@ -277,6 +277,7 @@ const session = new AudioSession({
         rateDbPerSecond: relayConfig.mixOutputRateDbPerSecond,
       }
     : null,
+  duetAutoBalance: relayConfig.duetAutoBalance,
 });
 
 /**

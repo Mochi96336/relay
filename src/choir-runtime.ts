@@ -158,7 +158,7 @@ export class ChoirRuntime {
   /** B's gain advice, judged as the main Mic's is (mic-level-monitor.ts), on B's own track. */
   private readonly level: MicLevelMonitor;
   /** Whether A and B sit near each other in the mix. */
-  private readonly balance = new DuetBalanceMonitor();
+  private readonly balance: DuetBalanceMonitor;
   /** B's track counters at the last mix frame, to take each frame's share by difference. */
   private lastSecondaryCounters: {
     mixedFrames: number; heavyLimitedSamples: number;
@@ -166,12 +166,15 @@ export class ChoirRuntime {
   } | null = null;
   /** Energies since the current balance window began. */
   private balanceWindow = { primaryEnergy: 0, secondaryEnergy: 0, samples: 0 };
+  /** The duet correction last journaled, dB. */
+  private loggedCorrectionDb = 0;
   /** B's latest report of its own Mic, and whose and when. */
   private health: (SecondaryMicHealth & { secondaryId: string; receivedAtMs: number }) | null = null;
   private lastCaptureReport = '';
 
   constructor(private readonly deps: ChoirRuntimeDeps) {
     this.level = new MicLevelMonitor({ sampleRate: deps.session.sampleRate });
+    this.balance = new DuetBalanceMonitor({ autoBalance: deps.session.duetAutoBalance });
     const { session } = deps;
     const open = (socket: object) => (socket as RelaySocket).readyState === WebSocket.OPEN;
     this.seat = new ChoirSeat({
@@ -387,15 +390,27 @@ export class ChoirRuntime {
     const dbfs = (energy: number) => energy > 0 ? 10 * Math.log10(energy / window.samples) : null;
     const balanceChanged = this.balance.observeWindow(dbfs(window.primaryEnergy), dbfs(window.secondaryEnergy));
     this.balanceWindow = { primaryEnergy: 0, secondaryEnergy: 0, samples: 0 };
+    this.setCorrection(this.balance.correctionDb);
     if (balanceChanged) {
       logChoir('b-balance', this.balance.status());
       this.deps.productStatusChanged();
     }
   }
 
+  /** Hands the mix a new duet correction, journaling each settled change. */
+  private setCorrection(correctionDb: number) {
+    if (!this.deps.session.duetAutoBalance) return;
+    this.deps.session.setDuetBalanceCorrectionDb(correctionDb);
+    if (Math.abs(correctionDb - this.loggedCorrectionDb) >= 1 || (correctionDb === 0) !== (this.loggedCorrectionDb === 0)) {
+      this.loggedCorrectionDb = correctionDb;
+      logChoir('b-auto-balance', { ...this.balance.status(), applied: this.deps.session.duetBalanceStatus });
+    }
+  }
+
   private resetLevels() {
     this.level.reset();
     this.balance.reset();
+    this.setCorrection(0);
     this.lastSecondaryCounters = null;
     this.balanceWindow = { primaryEnergy: 0, secondaryEnergy: 0, samples: 0 };
   }
@@ -495,7 +510,9 @@ export class ChoirRuntime {
       duetYoutube: { lagSource: this.lastLagSource, ...this.sampleSong.diagnostics(nowMs) },
       duetLead: this.seat.active() ? { leadMs: this.lead.leadMs, appliedMs: this.lead.appliedMs } : null,
       duetLevel: this.deps.session.secondaryMic ? this.level.status() : null,
-      duetBalance: this.deps.session.secondaryMic ? this.balance.status() : null,
+      duetBalance: this.deps.session.secondaryMic
+        ? { ...this.balance.status(), applied: this.deps.session.duetBalanceStatus }
+        : null,
       duetCapture: (() => {
         const joined = this.seat.active();
         const health = joined ? this.freshHealth(joined.secondaryId, nowMs) : null;

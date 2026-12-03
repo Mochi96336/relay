@@ -86,6 +86,8 @@ export type ProductViewModelInput = {
   micAudioInTransit?: boolean;
   /** Recent raw-input flat-top evidence from the active Mic capture. */
   micInputClipping?: boolean;
+  /** The active Mic's highest carried frequency when it is narrowband, Hz; null when full band or unknown. */
+  micNarrowbandHz?: number | null;
   /** Relay's sustained verdict that the live Mic gain is too high or too low. */
   micLevelWarning?: MicLevelWarning | null;
   roomSong: ProductRoomSongInput;
@@ -331,6 +333,7 @@ export function buildProductViewModel(input: ProductViewModelInput): ProductStat
       mediaRecoveryDegraded: micMediaRecoveryDegraded,
       arriving: input.readiness.components.mic.arriving === true,
       inputClipping: mic === 'live' && input.micInputClipping === true,
+      narrowband: mic === 'live' && typeof input.micNarrowbandHz === 'number',
       audibilityDegraded: mic === 'live' && input.micAudibilityDegraded === true,
       inTransit: input.micAudioInTransit === true,
       levelWarning: mic === 'live' ? input.micLevelWarning ?? null : null,

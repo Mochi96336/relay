@@ -222,6 +222,27 @@ describe('product issue contract', () => {
     );
   });
 
+  test('a narrowband Mic is reported for what it is, after the gain advice and without a recovery', () => {
+    const issues = buildProductIssues({
+      ...HEALTHY_ISSUES,
+      mic: { ownerId: 'participant-a', state: 'live', narrowband: true, levelWarning: 'too-quiet' },
+    });
+    assert.deepEqual(issues.map(({ code, recovery }) => ({ code, recovery })), [
+      { code: 'mic-too-quiet', recovery: 'raise-mic-gain' },
+      { code: 'mic-narrowband', recovery: 'none' },
+    ]);
+    assert.deepEqual(buildProductIssues({
+      ...HEALTHY_ISSUES,
+      mic: { ownerId: 'participant-a', state: 'interrupted', narrowband: true },
+    }).map(({ code }) => code).includes('mic-narrowband'), false, 'only while the Mic is live');
+
+    const input = productInput();
+    input.micNarrowbandHz = 8_000;
+    const model = buildProductViewModel(input);
+    assert.ok(model.issues.some((issue) => issue.code === 'mic-narrowband'));
+    assert.equal(model.actions.canStartTake, true, 'it does not block a recording');
+  });
+
   test('surfaces Mic level as a non-blocking gain warning', () => {
     for (const [levelWarning, code, recovery] of [
       ['too-loud', 'mic-too-loud', 'lower-mic-gain'],

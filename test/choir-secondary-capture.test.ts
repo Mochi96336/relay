@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { decodeAudioPacket } from '../src/audio-packet.js';
 import {
   ChoirSecondaryCapture, encodeChoirMicV2,
@@ -106,9 +106,10 @@ test('secondary capture advances native cursor through WebSocket backlog without
   }
 });
 
-test('stale PCM never enters a newer capture generation and input-gap fails closed', () => {
+test('stale PCM never enters a newer capture generation, and an input gap that does not recover fails closed', () => {
   const previous = globalThis.WebSocket;
   Object.assign(globalThis, { WebSocket: { OPEN: 1 } });
+  mock.timers.enable({ apis: ['setTimeout'] });
   try {
     const stopped: string[] = [];
     const c = new ChoirSecondaryCapture(reason => stopped.push(reason));
@@ -131,14 +132,130 @@ test('stale PCM never enters a newer capture generation and input-gap fails clos
     c.onCapture({ data: { type: 'input-gap', recovered: true, quanta: 1, samples: 128 } }, graph, epoch);
     assert.deepEqual(stopped, [], 'a padded quantum already recovered must not eject the singer');
     c.onCapture({ data: { type: 'input-gap', quanta: 2, samples: 256 } }, graph, epoch);
-    assert.deepEqual(stopped, ['input-gap']);
+    mock.timers.tick(2_999);
+    assert.deepEqual(stopped, [], 'a gap gets 3 s to recover');
+    mock.timers.tick(1);
+    assert.deepEqual(stopped, ['input-gap'], 'without a way to reopen, it fails as before');
     assert.equal(c.context, null);
     c.onCapture({ data: { type: 'pcm', buffer: new Int16Array(882).buffer,
       capturedAtContextTime: 2.98 } }, graph, epoch);
     assert.equal(sent.length, 0, 'late Worklet callback cannot revive a stopped capture');
   } finally {
+    mock.timers.reset();
     Object.assign(globalThis, { WebSocket: previous });
   }
+});
+
+test('a gap or a mute that comes back by itself is left alone; one that stays asks to reopen the Mic', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const troubles: string[] = [];
+    const failures: string[] = [];
+    const c = new ChoirSecondaryCapture(reason => failures.push(reason), reason => troubles.push(reason));
+    const graph = { returnBuffer: () => {}, submitVisualAnalysis: () => {}, dispose: () => {} };
+    c.graph = graph;
+    c.context = { state: 'running', currentTime: 3, close: async () => {} };
+    c.rate = 48_000;
+    c.generation = 9;
+    let epoch = c.epoch;
+    c.onCapture({ data: { type: 'input-gap', quanta: 2, samples: 256 } }, graph, epoch);
+    mock.timers.tick(2_000);
+    c.onCapture({ data: { type: 'input-gap', recovered: true, quanta: 0, samples: 0 } }, graph, epoch);
+    mock.timers.tick(5_000);
+    assert.deepEqual(troubles, [], 'the Worklet reporting the input back ends the gap');
+
+    c.noteMuted(epoch);
+    mock.timers.tick(7_000);
+    c.clearMuted();
+    mock.timers.tick(5_000);
+    assert.deepEqual(troubles, [], 'an input unmuted within 8 s is left alone');
+
+    c.noteMuted(epoch);
+    mock.timers.tick(8_000);
+    assert.deepEqual(troubles, ['input-muted']);
+    assert.notEqual(c.epoch, epoch, 'nothing more from that capture until it is reopened');
+    assert.notEqual(c.graph, null, 'and it is not torn down here: reopening keeps the running context');
+
+    epoch = c.epoch;
+    c.onCapture({ data: { type: 'input-gap', quanta: 2, samples: 256 } }, graph, epoch);
+    mock.timers.tick(3_000);
+    assert.deepEqual(troubles, ['input-muted', 'input-gap']);
+    assert.deepEqual(failures, [], 'trouble is not failure when the Mic can be reopened');
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('the silence the Worklet pads a gap with does not end it', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const troubles: string[] = [];
+    const c = new ChoirSecondaryCapture(() => {}, reason => troubles.push(reason));
+    const graph = { returnBuffer: () => {}, submitVisualAnalysis: () => {}, dispose: () => {} };
+    c.graph = graph;
+    c.context = { state: 'running', currentTime: 3, close: async () => {} };
+    c.rate = 48_000;
+    c.generation = 9;
+    const epoch = c.epoch;
+    c.onCapture({ data: { type: 'input-gap', quanta: 2, samples: 256 } }, graph, epoch);
+    // The input stays missing: a padded 20 ms chunk keeps arriving.
+    for (let ms = 0; ms < 3_000; ms += 20) {
+      c.onCapture({ data: { type: 'pcm', buffer: new Int16Array(960).buffer, capturedAtContextTime: 3 } }, graph, c.epoch);
+      mock.timers.tick(20);
+    }
+    assert.deepEqual(troubles, ['input-gap']);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('a reopen whose microphone never comes gives up in 10 s, and a late one is stopped', async () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  let grant: (stream: unknown) => void = () => {};
+  let stoppedTracks = 0;
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { mediaDevices: {
+    getUserMedia: () => new Promise((resolve) => { grant = resolve; }),
+  } } });
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const c = new ChoirSecondaryCapture(() => {}, () => {});
+    const context = { state: 'running', close: async () => {}, removeEventListener: () => {} };
+    c.context = context;
+    c.claimedAudio = true;
+    let outcome: unknown = 'pending';
+    const reopening = c.reopen().then((value: unknown) => { outcome = value; }, (error: Error) => { outcome = error.message; });
+    await Promise.resolve();
+    mock.timers.tick(9_999);
+    await Promise.resolve();
+    assert.equal(outcome, 'pending');
+    mock.timers.tick(1);
+    await reopening;
+    assert.equal(outcome, 'Microphone did not open in time');
+    assert.equal(c.context, context, 'the context is kept for the next try');
+    grant({ getTracks: () => [{ stop: () => { stoppedTracks += 1; } }] });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(stoppedTracks, 1, 'a microphone granted after the deadline is stopped');
+    assert.equal(c.stream, null);
+  } finally {
+    mock.timers.reset();
+    if (previous) Object.defineProperty(globalThis, 'navigator', previous);
+  }
+});
+
+test("a kept context does not keep each reopened capture's statechange listener", () => {
+  const c = new ChoirSecondaryCapture(() => {}, () => {});
+  const removed: unknown[] = [];
+  const context = { state: 'running', close: async () => {}, removeEventListener: (type: string, listener: unknown) => {
+    assert.equal(type, 'statechange');
+    removed.push(listener);
+  } };
+  const listener = () => {};
+  c.context = context;
+  c.contextStateListener = { context, listener };
+  c.release({ keepContext: true });
+  assert.deepEqual(removed, [listener]);
+  assert.equal(c.context, context, 'the context itself is kept for the reopen');
+  assert.equal(c.contextStateListener, null);
 });
 
 test('a newly claimed B socket starts matching codec history without replacing the capture clock', () => {

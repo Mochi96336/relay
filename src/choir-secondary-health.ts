@@ -17,6 +17,9 @@ export type SecondaryMicHealth = {
   captureLevel: AudioCaptureLevel | null;
   inputClipping: boolean;
   narrowbandHz: number | null;
+  /** Times B's page reopened its Mic by itself since B's own tap, and why it last did. */
+  recoveries: number;
+  lastRecoveryReason: string | null;
 };
 
 /** A report older than this (three missed) says nothing about B now. */
@@ -25,6 +28,10 @@ export const SECONDARY_HEALTH_FRESH_MS = 6_000;
 /** A report from B's page, or null when any field is malformed. */
 export function parseSecondaryMicHealth(payload: Record<string, unknown>): SecondaryMicHealth | null {
   const { generation, captureClippingRecent, captureNarrowbandHz } = payload;
+  // Added with B's own recovery; an older page sends neither.
+  const recoveries = payload.recoveries === undefined ? 0 : payload.recoveries;
+  const lastRecoveryReason = payload.lastRecoveryReason === undefined || payload.lastRecoveryReason === null
+    ? null : payload.lastRecoveryReason;
   const capture = payload.capture === undefined ? null : parseCaptureAppliedSettings(payload.capture);
   const captureLevel = payload.captureLevel === undefined ? null : parseCaptureLevel(payload.captureLevel);
   const narrowbandHz = captureNarrowbandHz === undefined || captureNarrowbandHz === null
@@ -39,6 +46,11 @@ export function parseSecondaryMicHealth(payload: Record<string, unknown>): Secon
     || captureLevel === undefined
     || typeof captureClippingRecent !== 'boolean'
     || narrowbandHz === undefined
+    || typeof recoveries !== 'number' || !Number.isSafeInteger(recoveries) || recoveries < 0
+    || (lastRecoveryReason !== null && (typeof lastRecoveryReason !== 'string' || lastRecoveryReason.length > 80))
   ) return null;
-  return { generation, capture, captureLevel, inputClipping: captureClippingRecent, narrowbandHz };
+  return {
+    generation, capture, captureLevel, inputClipping: captureClippingRecent, narrowbandHz,
+    recoveries, lastRecoveryReason,
+  };
 }

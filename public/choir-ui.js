@@ -16,6 +16,8 @@ const leaveButton = document.querySelector('#choir-withdraw');
 
 const captureNotice = document.querySelector('#choir-capture-notice');
 let noticeKey = null;
+/** B's page is reopening its own Mic (choir-media-client.js), until its audio is registered again. */
+let captureRecovering = false;
 let available = false;
 let session = null;
 let authorityFresh = false;
@@ -54,6 +56,7 @@ function render() {
     const offlineTimeout = available && !authorityFresh && noticeKey === 'choir.recoveryTimedOut';
     let notice = '';
     if (recoveryTimer !== null) notice = t('choir.reconnectingMic');
+    else if (captureRecovering && joined) notice = t('choir.reopeningMic');
     else if (noticeKey && (canJoin() || offlineTimeout)) notice = t(noticeKey);
     captureNotice.hidden = !notice;
     if (captureNotice.textContent !== notice) captureNotice.textContent = notice;
@@ -217,9 +220,16 @@ window.addEventListener('relay-choir-media-connection', (event) => {
     render();
     return;
   }
-  // Media reconnects on its own for each room; only a microphone that will
-  // not open needs the singer. Leave rather than sit joined but silent.
+  if (event.detail?.state === 'recovering' || event.detail?.state === 'registered') {
+    captureRecovering = event.detail.state === 'recovering';
+    render();
+    return;
+  }
+  // Media reconnects on its own for each room, and the Mic reopens on its own
+  // where it can; only a microphone that will not open needs the singer.
+  // Leave rather than sit joined but silent.
   if (event.detail?.state !== 'capture-failed') return;
+  captureRecovering = false;
   noticeKey = event.detail.reason === 'permission-denied' ? 'voice.permissionRequired' : 'choir.captureFailed';
   if (!joinScope.waitingForCapture) publishCommand('choir-secondary-withdraw', { reason: `capture-failed:${event.detail?.reason ?? 'unknown'}` });
   resetJoin();

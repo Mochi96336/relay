@@ -38,7 +38,11 @@ function sideBox(minHeight) {
   if (width < SIDE_MIN_WIDTH) return null;
   const said = sentence.getBoundingClientRect();
   if (said.height === 0) return null;
-  const top = heading.getBoundingClientRect().top;
+  // The song section's first line is the top of its content box: the heading
+  // row has no box of its own while Change song is open (display: contents).
+  const stage = songStage.getBoundingClientRect();
+  const stageStyle = getComputedStyle(songStage);
+  const top = stage.top + parseFloat(stageStyle.borderTopWidth) + parseFloat(stageStyle.paddingTop);
   const height = said.bottom - top;
   if (height < minHeight) return null;
   return { left: room.width + SIDE_GAP, top: top - room.top, width, height };
@@ -163,7 +167,7 @@ new ResizeObserver(render).observe(slot);
 // which moves when the Mic's state changes the stage's padding.
 {
   const follow = new ResizeObserver(render);
-  for (const node of [shell, sentence, heading]) if (node) follow.observe(node);
+  for (const node of [shell, sentence, songStage, heading]) if (node) follow.observe(node);
   window.addEventListener('resize', render);
   new MutationObserver(render).observe(document.body, { attributeFilter: ['data-self-mic', 'data-room-mic', 'data-choir-guest'] });
 }

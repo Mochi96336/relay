@@ -24,6 +24,9 @@ test('cramped lyrics move beside the room only when the column is short and the 
   assert.match(script, /document\.documentElement\.clientWidth - room\.right/,
     'measured without the scrollbar, or the right margin shrinks by its width');
   assert.match(script, /if \(width < SIDE_MIN_WIDTH\) return null;/);
+  assert.match(script, /const top = stage\.top \+ parseFloat\(stageStyle\.borderTopWidth\) \+ parseFloat\(stageStyle\.paddingTop\);/,
+    'measured from the song section, not the heading row, which has no box while Change song is open');
+  assert.doesNotMatch(script, /heading\.getBoundingClientRect\(\)/);
   assert.match(layout, /#song-lyrics-slot\[data-side="true"\] \{\s*overflow: visible;/,
     'the slot clips, so lyrics placed outside it would vanish');
 });

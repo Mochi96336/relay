@@ -14,7 +14,7 @@ test('People consumes a replayable projection over Presence authority', () => {
   assert.match(people, /relay-request-presence-state/);
   assert.match(presence, /window\.relayPresenceState = detail/);
   assert.match(presence, /relay-request-presence-state/);
-  assert.match(presence, /new WebSocket\(wsUrl\(\)\)/);
+  assert.match(presence, /openRelaySocket\(\)/);
   assert.match(presence, /type: 'session-status-request'/);
 
   for (const forbidden of ['WebSocket', 'session-status-request', 'release-mic', 'acquire-mic', 'relay-request-microphone']) {

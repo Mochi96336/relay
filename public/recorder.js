@@ -1,7 +1,7 @@
 import './take-history.js';
 import { authorityState } from './authority-freshness.js';
 import { sendParticipantAuthentication } from './participant-auth.js';
-import { wsUrl } from './ws-url.js';
+import { openRelaySocket } from './relay-socket.js';
 await window.relayIdentityReady;
 const recordButton = document.querySelector('#start-recording');
 const stopButton = document.querySelector('#stop-recording');
@@ -207,15 +207,9 @@ function scheduleReconnect() {
 
 async function connect() {
   if (socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
-  const url = wsUrl();
-  if (!url) {
-    scheduleReconnect();
-    return;
-  }
-
   clearReconnect();
   resetSocketAuthority();
-  const next = new WebSocket(url);
+  const next = openRelaySocket();
   socket = next;
   publishRecordingState();
 

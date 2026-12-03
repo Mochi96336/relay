@@ -3,7 +3,7 @@ await window.relayIdentityReady;
 import { resolvePlaybackRole } from './song-role.js';
 import { createPlaybackHandoffReconnectRecovery } from './playback-handoff-reconnect-recovery.js';
 import { reduceSessionOwnership } from './session-status-projection.js';
-import { wsUrl } from './ws-url.js';
+import { openRelaySocket } from './relay-socket.js';
 
 let socket = null;
 let reconnectTimer = null;
@@ -429,7 +429,7 @@ const YOUTUBE_SYNC_BROADCAST_TYPES = [
 
 function connect() {
   clearTimeout(reconnectTimer);
-  const next = new WebSocket(wsUrl());
+  const next = openRelaySocket();
   socket = next;
 
   next.addEventListener('open', () => {

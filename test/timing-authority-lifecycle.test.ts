@@ -5,7 +5,10 @@ import test from 'node:test';
 
 // The page's socket URL reads the page's location, so it runs inside the context too.
 const wsUrlSource = readFileSync(new URL('../public/ws-url.js', import.meta.url), 'utf8')
-  .replace(/^export /m, '');
+  .replace(/^export /m, '')
+  + readFileSync(new URL('../public/relay-socket.js', import.meta.url), 'utf8')
+    .replace(/^import .*;\s*$/gm, '')
+    .replace(/^export /gm, '');
 const source = wsUrlSource
   + readFileSync(new URL('../public/timing-authority.js', import.meta.url), 'utf8')
     .replace(/^import .*;\s*$/gm, '');

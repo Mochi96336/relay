@@ -48,7 +48,7 @@ async function recorderPage() {
     CustomEvent: class { constructor(public type: string, public init: any) {} },
     authorityState,
     sendParticipantAuthentication() { return true; },
-    wsUrl: () => 'ws://relay.test',
+    openRelaySocket: () => new FakeSocket(),
     Date: { now: () => now },
     setTimeout: (run: () => void, delay: number) => { timers.set(++timerId, { at: now + delay, run }); return timerId; },
     clearTimeout: (id: number) => timers.delete(id),

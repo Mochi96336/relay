@@ -585,9 +585,10 @@ test('production DOM: recording stays one row through blocked readiness and morp
   await expect(strip).toBeVisible();
   await expect(record).toBeHidden();
   await expect(status).toBeVisible();
+  // The singer's layout arrives with the press (the Mic gain rail opens),
+  // so the floor settles here and the first audio moves nothing.
   const startingSlot = await strip.boundingBox();
   expect(startingSlot).not.toBeNull();
-  expect(Math.abs(startingSlot.y - blockedSlot.y)).toBeLessThan(1);
   expect(Math.abs(startingSlot.height - blockedSlot.height)).toBeLessThan(1);
 
   await page.evaluate(() => window.__relayInteractionHarness.emitSilentPcm());
@@ -621,6 +622,7 @@ test('production DOM: recording stays one row through blocked readiness and morp
   expect(slotBefore).not.toBeNull();
   expect(slotBefore.height).toBeLessThan(50);
   expect(Math.abs(slotBefore.height - blockedSlot.height)).toBeLessThan(1);
+  expect(Math.abs(slotBefore.y - startingSlot.y)).toBeLessThan(1);
 
   await record.click();
   await page.waitForFunction(() => window.__relayInteractionHarness.commands.some(

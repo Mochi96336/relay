@@ -174,6 +174,8 @@ export function loadRelayConfig(env: Env = process.env) {
     backingFollowYoutubeLoudness: envBoolean(env, 'RELAY_BACKING_FOLLOW_YOUTUBE_LOUDNESS', true),
     // YouTube's stereo loudness against the mono song the Robot captures.
     backingFollowYoutubeOffsetDb: envNumber(env, 'RELAY_BACKING_FOLLOW_YOUTUBE_OFFSET_DB', -4, { min: -20, max: 10 }),
+    // A little room around the voice, in the mix only (voice-reverb.ts). Off by default.
+    voiceReverb: envBoolean(env, 'RELAY_VOICE_REVERB', false),
     // Compress each voice ahead of its limiter (voice-compressor.ts). Off by default.
     voiceCompressor: envBoolean(env, 'RELAY_VOICE_COMPRESSOR', false),
     // Hold the output at one loudness while someone sings (mix-output-loudness.ts). Off by default.

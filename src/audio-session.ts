@@ -26,6 +26,7 @@ import { SourceOutputEdge } from './source-output-edge.js';
 import { declickSourceGap } from './pcm-source-edge-taper.js';
 import { LoudnessMeter } from '../shared/loudness-meter.js';
 import { MixOutputLoudness, type MixOutputLoudnessOptions } from './mix-output-loudness.js';
+import { VoiceReverb } from './voice-reverb.js';
 
 /**
  * Owns the live mix: both PCM timelines, the session clock, the alignment the
@@ -227,6 +228,8 @@ export type AudioSessionOptions = {
   micLowCutHz?: number | null;
   /** Compress each voice ahead of its limiter (`voice-compressor.ts`); the live room passes `RELAY_VOICE_COMPRESSOR`. */
   voiceCompressor?: boolean;
+  /** Add a little room to the voice in the mix (`voice-reverb.ts`); the live room passes `RELAY_VOICE_REVERB`. Stems stay dry. */
+  voiceReverb?: boolean;
   /**
    * Hold the output at one loudness while a voice sings (`mix-output-loudness.ts`);
    * omitted or null, the mix is emitted as summed. Adds 3 ms of output delay.
@@ -247,6 +250,8 @@ export class AudioSession {
   /** Measurement only: nothing reads these to change the audio. */
   private readonly loudness: Record<keyof MixLoudness, LoudnessMeter>;
   private readonly outputLoudness: MixOutputLoudness | null;
+  /** Null unless `voiceReverb`: the voice's room, in the mix only. */
+  private readonly reverb: VoiceReverb | null;
   private readonly retentionSamples: number;
   private readonly backingRetentionSamples: number;
 
@@ -357,6 +362,7 @@ export class AudioSession {
     this.outputLoudness = options.mixOutputLoudness
       ? new MixOutputLoudness(options.sampleRate, options.mixOutputLoudness)
       : null;
+    this.reverb = options.voiceReverb ? new VoiceReverb(options.sampleRate) : null;
     this.loudness = {
       voice: new LoudnessMeter(options.sampleRate),
       voiceSource: new LoudnessMeter(options.sampleRate),
@@ -490,6 +496,7 @@ export class AudioSession {
     this.clearTimeline(this.backing);
     if (this.secondary) this.resetSecondary(this.secondary, true);
     this.outputLoudness?.reset();
+    this.reverb?.reset();
     this.resetHealth();
   }
 
@@ -509,6 +516,7 @@ export class AudioSession {
     this.micGain.reset();
     if (this.secondary) this.resetSecondary(this.secondary, false);
     this.outputLoudness?.reset();
+    this.reverb?.reset();
     this.resetHealth();
   }
 
@@ -1360,8 +1368,11 @@ export class AudioSession {
       ) {
         this.bus.releaseBackingHold();
       }
+      // A premixed capture carries the song: it gets no room of its own, but
+      // a tail already started rings out.
+      const reverb = this.reverb ? this.reverb.wetFor(this.micPremixedValue ? 0 : voice) : 0;
       const summed = this.bus.mixSample(
-        voice,
+        voice + reverb,
         songContribution,
         effectiveTwoSourceOwnership,
         micAudibleMissing,

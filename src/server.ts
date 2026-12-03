@@ -202,6 +202,12 @@ const server = createRelayHttpServer({
   observationStatusV1: () => observationStatusV1Payload(),
   readiness: () => readinessPayload(),
   micOpusTrial: relayConfig.micOpusTrial,
+  // The same state driver CI screenshots the Live page with. Drafts to
+  // compare live outside the repository, in RELAY_DESIGN_LAB_VARIANTS.
+  designLab: {
+    bootstrapPath: path.resolve(publicDir, '../test/fixtures/live-visual-bootstrap.js'),
+    variantsDir: relayConfig.designLabVariantsDir,
+  },
   songLyrics: {
     currentVideoId: () => {
       const { videoId } = youtubeTimeline.roomStatusPayload();

@@ -100,28 +100,36 @@ test('late Room Mic telemetry cannot poison live-status owner cache and clear th
     assert.ok(socket, 'live-status should open its ProductStatus socket');
 
     socket.emit(productStatus('owner-b'));
-    socket.emit(presence('owner-b', 2));
-    assert.equal(meter.dataset.active, 'true', 'current owner B evidence starts the waveform');
+    const wave = meter.querySelector('.voice-presence-wave')!;
+    for (let i = 0; i < 4; i += 1) socket.emit(presence('owner-b', 2));
+    socket.emit({ ...presence('owner-b', 2), rmsDbfs: -6 });
+    assert.equal(meter.dataset.phase, 'live', 'current owner B is live');
     assert.equal(body.dataset.roomMic, 'live');
+    const drawnB = wave.attributes.get('d');
+    assert.ok(drawnB, 'current owner B evidence draws the band');
 
-    socket.emit(presence('owner-a', 1));
+    socket.emit({ ...presence('owner-a', 1), rmsDbfs: 0 });
     assert.equal(
-      meter.dataset.active,
-      'true',
+      wave.attributes.get('d'),
+      drawnB,
       'late owner A telemetry is rejected without disturbing current owner B evidence',
     );
 
     socket.emit(productStatus('owner-b'));
     assert.equal(
-      meter.dataset.active,
-      'true',
+      meter.dataset.phase,
+      'live',
       'replaying owner B ProductStatus must not falsely look like an owner change after late A telemetry',
     );
+    assert.equal(wave.attributes.get('d'), drawnB);
     assert.equal(body.dataset.roomMic, 'live');
 
     socket.emit(productStatus(null));
-    assert.equal(meter.dataset.active, 'false');
+    assert.equal(meter.dataset.phase, 'draining', 'put down: the last phrase flows out, then the line is free');
     assert.equal(body.dataset.roomMic, 'off');
+    // Let the 1.6 s drain finish while the page's globals still exist.
+    await new Promise((resolve) => setTimeout(resolve, 1_700));
+    assert.equal(meter.dataset.phase, 'free');
   } finally {
     globals.window = previous.window;
     globals.document = previous.document;

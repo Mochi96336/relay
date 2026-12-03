@@ -156,3 +156,112 @@
 @media (prefers-reduced-motion: reduce) {
   .text-action { transition: none; }
 }
+
+/* The Mic is one line through every state.
+   - free: a dim full-width line with "Take Mic" set into it. The whole band
+     is the touch target. It sits where the waveform band sits (16 px under
+     the state line, 60 px tall), so nothing moves when the Mic goes live.
+   - pressed: line and label light up under the finger at once.
+   - starting: the waveform band itself appears with its baseline lit at
+     full strength: the Mic is yours, no audio yet. The words are in the
+     state line above (mic-presence.js sets meter[data-phase]).
+   - live: the same lit baseline; your first sound grows out of its centre,
+     where you pressed. */
+.performance-stage > .mic-actions:has(> #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)) {
+  margin-top: var(--space-group);
+  margin-inline: calc(50% - 50vw);
+}
+body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-group);
+  width: 100%;
+  min-width: 0;
+  min-height: 60px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  transition: color 120ms ease;
+}
+/* The line fades out at both screen edges, as the waveform does. */
+body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)::before,
+body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: rgba(238, 234, 226, .22);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 13%);
+  mask-image: linear-gradient(to right, transparent, #000 13%);
+  transition: background-color 120ms ease;
+}
+body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)::after {
+  -webkit-mask-image: linear-gradient(to left, transparent, #000 13%);
+  mask-image: linear-gradient(to left, transparent, #000 13%);
+}
+#start-publisher:not([data-presence-label]):hover:not(:disabled) {
+  border: 0;
+  background: transparent;
+  color: #fff;
+}
+body #start-publisher:not([data-presence-label]):active:not(:disabled) {
+  color: #fff;
+}
+body #start-publisher:not([data-presence-label]):active:not(:disabled)::before,
+body #start-publisher:not([data-presence-label]):active:not(:disabled)::after {
+  background: rgba(247, 244, 237, .82);
+}
+/* The Mic's life, drawn by mic-presence.js on the
+   waveform band through meter[data-phase]: free, starting, live, draining,
+   stopped. */
+.voice-presence-wave { filter: none; }
+.voice-presence-lit {
+  fill: none;
+  stroke: rgba(247, 244, 237, .58);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.voice-input-meter[data-owner="self"] .voice-presence-lit { stroke: rgba(247, 244, 237, .82); }
+.voice-input-meter:is([data-phase="free"], [data-phase="stopped"]) .voice-presence-lit { stroke: transparent; }
+/* Starting and draining keep the band on screen while the room's Mic is not
+   live yet, or no longer; the free line steps aside for it. */
+.performance-stage:has(.voice-input-meter:is([data-phase="starting"], [data-phase="draining"])) > .voice-input-evidence {
+  display: flex;
+}
+.performance-stage:has(.voice-input-meter:is([data-phase="starting"], [data-phase="draining"])) #start-publisher:not([data-presence-label]) {
+  display: none !important;
+}
+/* When the Mic comes free, "Take Mic" opens out of the centre of the line. */
+@keyframes mic-line-open {
+  from {
+    gap: 0;
+    /* stylelint-disable-next-line declaration-property-value-allowed-list -- the label grows out of nothing; not a type size */
+    font-size: 0;
+  }
+}
+body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled) {
+  animation: mic-line-open 280ms cubic-bezier(.2, .7, .2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled) { animation: none; }
+}
+
+/* Someone else's Mic starting reads as the same room sentence it becomes
+   once live, so the line does not jump when their first sound arrives. */
+body[data-self-mic="off"] .performance-stage:has(.voice-input-meter[data-phase="starting"][data-owner="room"]) > .voice-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-tight);
+  row-gap: 3px;
+}
+body[data-self-mic="off"] .performance-stage:has(.voice-input-meter[data-phase="starting"][data-owner="room"]) > .voice-copy strong {
+  font-size: var(--font-title);
+  line-height: var(--leading-tight);
+  font-weight: var(--weight-strong);
+}
+body[data-self-mic="off"] .performance-stage:has(.voice-input-meter[data-phase="starting"][data-owner="room"]) > .voice-copy span {
+  margin-top: 0;
+  font-size: var(--font-support);
+}

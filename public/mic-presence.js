@@ -123,6 +123,8 @@ if (meter && wave) {
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const now = () => performance.now();
 
+  const takeLineShown = () => (document.querySelector?.('#start-publisher')?.getClientRects?.().length ?? 0) > 0;
+
   function setPhase(name) {
     const before = meter.dataset.phase;
     if (before === name) return;
@@ -131,8 +133,11 @@ if (meter && wave) {
       if (ignitedAt === null) {
         ignitedAt = now();
         // From the free line, the label becomes the light: it starts as wide
-        // as the label and its gaps, so the line never has a hole in it.
-        igniteFrom = before === 'free' ? Math.min(labelReach, centerX) : 0;
+        // as the label and its gaps, so the line never has a hole in it. If
+        // Take Mic had already gone (taken elsewhere, heard first by the
+        // buttons), the band's dim line was there instead: from the centre.
+        const label = before === 'free' && takeLineShown();
+        igniteFrom = label ? Math.min(labelReach, centerX) : 0;
       }
       dousedAt = null;
     } else {

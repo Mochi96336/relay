@@ -235,6 +235,18 @@ body #start-publisher:not([data-presence-label]):active:not(:disabled)::after {
 .performance-stage:has(.voice-input-meter:is([data-phase="starting"], [data-phase="draining"])) #start-publisher:not([data-presence-label]) {
   display: none !important;
 }
+/* The band alone decides which line the stage shows. The page's buttons
+   hear the room on another connection, up to 250 ms apart from the band:
+   - put down, Take Mic waits until the band lets the Mic go (it showed as a
+     second line under the band that was still live);
+   - taken by someone else, the band's dim line keeps the place until the
+     band lights (the place was empty, and the page closed up over it). */
+.performance-stage:has(.voice-input-meter[data-phase="live"]) #start-publisher:not([data-presence-label]) {
+  display: none !important;
+}
+.performance-stage:has(.voice-input-meter[data-phase="free"]):not(:has(#start-publisher:not([data-presence-label]):not([hidden]):not(:disabled))) > .voice-input-evidence {
+  display: flex;
+}
 /* When the Mic comes free, "Take Mic" opens out of the centre of the line:
    the line's halves start joined under the label (mic-presence.js measures
    how far each reaches) and part while the label fades in. Transform and

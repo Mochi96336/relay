@@ -93,12 +93,18 @@ test('frequency evidence remains truthful timbre data and is not painted as fake
   // The line is continuous through the Mic's life: the light starts as wide
   // as Take Mic's label, withdraws to the centre when the Mic is put down, and
   // Take Mic opens only after; the band's line has the free line's ink.
-  assert.match(presence, /igniteFrom = before === 'free' \? Math\.min\(labelReach, centerX\) : 0;/);
+  assert.match(presence, /const label = before === 'free' && takeLineShown\(\);\s+igniteFrom = label \? Math\.min\(labelReach, centerX\) : 0;/);
   assert.match(presence, /dousedAt = name === 'draining' && ignitedAt !== null \? now\(\) : null;/);
   assert.match(presence, /&& tick \* SLOT_MS >= IGNITE_MS;/);
   const actions = readFileSync(new URL('../public/action-language.css', import.meta.url), 'utf8');
   assert.match(actions, /\.voice-presence-baseline \{ stroke: rgba\(238, 234, 226, \.22\); \}/);
   assert.match(actions, /background: rgba\(238, 234, 226, \.22\);/, 'the free line uses the same ink');
+  // The band alone decides which line the stage shows: the buttons hear the
+  // room on another connection, up to 250 ms apart. Take Mic waits while the
+  // band is still live, and the band's dim line holds the place while it is
+  // still free but Take Mic has gone.
+  assert.match(actions, /\.performance-stage:has\(\.voice-input-meter\[data-phase="live"\]\) #start-publisher:not\(\[data-presence-label\]\) \{\s*display: none !important;/);
+  assert.match(actions, /\.performance-stage:has\(\.voice-input-meter\[data-phase="free"\]\):not\(:has\(#start-publisher:not\(\[data-presence-label\]\):not\(\[hidden\]\):not\(:disabled\)\)\) > \.voice-input-evidence \{\s*display: flex;/);
   assert.equal(presence.match(/animationFrame\(draw\)/g)?.length, 1);
   assert.doesNotMatch(state, /@keyframes|voice-breathe|preparing-pulse/);
   assert.doesNotMatch(composition, /@keyframes|voice-breathe|preparing-pulse/);

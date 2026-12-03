@@ -121,8 +121,18 @@ export function createRelayHttpServer(options: RelayHttpServerOptions): Server {
       relayKey: options.relayKey,
     });
   }
-  app.use('/shared', express.static(path.resolve(options.publicDir, '../shared')));
-  app.use(express.static(options.publicDir));
+  // The page's code is never kept by the browser. Safari reuses a cached
+  // script or stylesheet without revalidating it when the page loads it late
+  // (a dynamic import(), or one it preloaded), whatever max-age says: an
+  // iPhone ran the band's old mic-presence.js beside the new stylesheet. A
+  // whole page of code is ~400 kB compressed; each load fetches it fresh.
+  const staticOptions = {
+    setHeaders: (res: express.Response, filePath: string) => {
+      if (/\.(?:m?js|css)$/.test(filePath)) res.setHeader('Cache-Control', 'no-store');
+    },
+  };
+  app.use('/shared', express.static(path.resolve(options.publicDir, '../shared'), staticOptions));
+  app.use(express.static(options.publicDir, staticOptions));
   // Live status must never be served from a cache. Behind Cloudflare a
   // response without Cache-Control can be held at the edge, and the System
   // panel then showed a Mic that had long since connected as absent.

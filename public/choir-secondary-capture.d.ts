@@ -8,10 +8,17 @@ export function encodeChoirMicV2(
 
 /** This is NOT the primary/production Mic and does not manage Song authority. */
 export class ChoirSecondaryCapture {
-  constructor(onFailure?: (reason: string) => void);
+  constructor(onFailure?: (reason: string) => void, onTrouble?: ((reason: string) => void) | null);
   epoch: number;
   graph: any;
   context: any;
+  /** This capture's statechange listener on `context`, removed on release. */
+  contextStateListener: { context: any; listener: () => void } | null;
+  /** Whether this capture holds the page's microphone audio claim. */
+  claimedAudio: boolean;
+  stream: MediaStream | null;
+  /** Everything of this capture but, with `keepContext`, its AudioContext and iOS audio claim. */
+  release(options: { keepContext: boolean }): void;
   socket: any;
   transport: any;
   rate: number | null;
@@ -25,6 +32,8 @@ export class ChoirSecondaryCapture {
   captureSettings: Record<string, unknown> | null;
   readonly packetVersion: 2 | 3;
   prepare(): Promise<number | null>;
+  /** Reopens B's Mic without a tap after its input stopped or changed; throws when it cannot. */
+  reopen(): Promise<number | null>;
   anchorFor(sampledAtPerformanceMs: number): {
     generation: number | null;
     sampleRate: number;
@@ -40,6 +49,9 @@ export class ChoirSecondaryCapture {
     captureClippingRecent: boolean;
     captureNarrowbandHz: number | null;
   } | null;
+  /** The input went quiet: ask to reopen it only if it stays muted for 8 s. */
+  noteMuted(epoch: number): void;
+  clearMuted(): void;
   attach(socket: any, sampleRate: number): boolean;
   onCapture(event: { data: unknown }, graph: any, epoch: number): void;
   sendPacket(packet: ArrayBuffer): boolean;

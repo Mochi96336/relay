@@ -5,7 +5,9 @@ import vm from 'node:vm';
 
 const CLAIM = 'c'.repeat(64);
 
-async function fixture({ direct = false, denyMicrophone = false } = {}) {
+async function fixture({ direct = false, denyMicrophone = false, reopenResults = [] as boolean[] } = {}) {
+  let captureInstance: any = null;
+  let reopens = 0;
   let now = 0;
   let timerId = 0;
   const timers = new Map<number, { at: number; run: () => void }>();
@@ -38,6 +40,16 @@ async function fixture({ direct = false, denyMicrophone = false } = {}) {
   }
   class Capture {
     rate: number | null = null;
+    constructor(public onFailure: (reason: string) => void, public onTrouble: (reason: string) => void) {
+      captureInstance = this;
+    }
+    async reopen() {
+      reopens += 1;
+      this.socket = null;
+      if (!(reopenResults.shift() ?? true)) { this.rate = null; throw new Error('will not open'); }
+      this.rate = 48_000;
+      return this.rate;
+    }
     async prepare() {
       if (denyMicrophone) throw new DOMException('Microphone denied', 'NotAllowedError');
       this.rate = 48_000;
@@ -88,6 +100,8 @@ async function fixture({ direct = false, denyMicrophone = false } = {}) {
   const connection = () => events.filter((e) => e.type === 'relay-choir-media-connection').map((e) => e.detail);
   return {
     sockets, emit, claims, connection, events, probeRetires,
+    trouble(reason: string) { captureInstance.onTrouble(reason); },
+    get reopens() { return reopens; },
     hide() {
       pageDocument.visibilityState = 'hidden';
       for (const fn of documentListeners.get('visibilitychange') ?? []) fn();
@@ -296,4 +310,52 @@ test('a direct endpoint closing before registration sends the next fresh claim t
   f.emit('relay-choir-media-message', { type: 'choir-media-ready' });
   f.emit('relay-choir-media-message', { type: 'choir-secondary-media-claim', claimToken: 'e'.repeat(64) });
   assert.equal(f.sockets.at(-1)!.url, 'wss://relay.test/ws');
+});
+
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+test("B's Mic that stops is reopened without a tap, and B claims media again for it", async () => {
+  const f = await fixture();
+  await f.join();
+  const first = f.sockets.at(-1)!;
+  first.open();
+  first.reply({ type: 'participant-authenticated', participantId: 'participant-b' });
+  first.reply({ type: 'choir-secondary-media-registered', sampleRate: 48_000 });
+  const claimsBefore = f.claims();
+  f.trouble('input-device-changed');
+  await flush();
+  assert.equal(first.readyState, 3, "the old capture's media socket is closed");
+  assert.equal(f.reopens, 1);
+  assert.equal(f.claims(), claimsBefore + 1, 'and a claim is asked for the reopened capture');
+  assert.deepEqual(f.connection().slice(-2).map((c: any) => c.state), ['recovering', 'recovered']);
+  assert.equal(f.connection().some((c: any) => c.state === 'capture-failed'), false, 'B stays in');
+});
+
+test('a Mic that will not reopen is tried three times, then B leaves as before', async () => {
+  const f = await fixture({ reopenResults: [false, false, false] });
+  await f.join();
+  f.trouble('input-ended');
+  await flush();
+  assert.equal(f.reopens, 1);
+  f.advance(1_000);
+  await flush();
+  assert.equal(f.reopens, 2);
+  f.advance(3_000);
+  await flush();
+  assert.equal(f.reopens, 3);
+  assert.deepEqual({ ...f.connection().at(-1) }, { state: 'capture-failed', reason: 'recovery-failed:input-ended' });
+});
+
+test('a Mic that keeps failing ends B instead of reopening forever', async () => {
+  const f = await fixture();
+  await f.join();
+  for (let i = 0; i < 4; i += 1) {
+    f.trouble('input-gap');
+    await flush();
+  }
+  assert.equal(f.reopens, 4);
+  f.trouble('input-gap');
+  await flush();
+  assert.equal(f.reopens, 4, 'a fifth within a minute is not tried');
+  assert.deepEqual({ ...f.connection().at(-1) }, { state: 'capture-failed', reason: 'recovery-limit:input-gap' });
 });

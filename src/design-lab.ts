@@ -77,6 +77,8 @@ export const DESIGN_LAB_STATES = [
   { state: 'takeover', zh: '接手 Mic', en: 'Taking over the Mic' },
   { state: 'reconnecting', zh: '重新連線中', en: 'Reconnecting' },
   { state: 'system-issue', zh: '系統問題', en: 'System issue' },
+  { state: 'system-warning', zh: '黃色警示（聽眾）', en: 'System warning, listener' },
+  { state: 'system-progress', zh: '系統進行中（聽眾）', en: 'System step in progress, listener' },
   { state: 'people', zh: '人員選單', en: 'People menu' },
   { state: 'more', zh: '更多選單', en: 'More menu' },
   { state: 'system', zh: 'System 面板', en: 'System panel' },

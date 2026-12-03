@@ -1,7 +1,7 @@
 const params = new URLSearchParams(location.search);
 const state = params.get('state') || 'listener';
 // States that are a listener's room with one more thing on top.
-const LISTENER_VARIANTS = new Set(['lyrics', 'sound-held', 'duet-invite', 'duet', 'replay']);
+const LISTENER_VARIANTS = new Set(['lyrics', 'sound-held', 'duet-invite', 'duet', 'replay', 'system-warning', 'system-progress']);
 // Design Lab only: a room that the Lab drives through a Mic's life (free,
 // starting, live, interrupted, handed to someone else) and feeds real takes'
 // telemetry. `replay` watches someone else sing; `replay-singer` is the singer's
@@ -80,11 +80,24 @@ function productStatusFor(nextState) {
           recovery: 'automatic',
         }]
       : [];
+  // Listener pages with one System line and nothing else wrong: a problem
+  // (yellow) and a step the room goes through on its own.
+  if (state === 'system-warning') {
+    issues.push({
+      code: 'mic-narrowband', scope: 'mic', severity: 'warning', cause: 'mic-narrowband',
+      affects: ['voice', 'recording'], recovery: 'none',
+    });
+  } else if (state === 'system-progress') {
+    issues.push({
+      code: 'audio-unavailable', scope: 'song', severity: 'warning', cause: 'backing-not-ready',
+      affects: ['song'], recovery: 'automatic',
+    });
+  }
   const startTakeBlockingIssue = recordingBlocked ? issues[0] : null;
   return {
     type: 'product-status',
     lifecycle: empty ? 'ready' : 'live',
-    health: recordingBlocked ? 'blocked' : issueState ? 'degraded' : 'healthy',
+    health: recordingBlocked ? 'blocked' : issues.length > 0 ? 'degraded' : 'healthy',
     room: {
       participantCount: 2 + CROWD.length,
       mic: micFree

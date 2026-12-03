@@ -260,6 +260,27 @@ describe('product issue contract', () => {
     }), [], 'a B whose audio has not connected reports nothing yet');
   });
 
+  test("the second Mic's gain advice is its own, and the duet's balance speaks only without level advice", () => {
+    const codes = (secondaryMic: object, mic: object = {}) => buildProductIssues({
+      ...HEALTHY_ISSUES,
+      mic: { ownerId: 'participant-a', state: 'live', ...mic },
+      secondaryMic: { connected: true, ...secondaryMic },
+    }).map(({ code, cause, recovery, subject }) => ({ code, cause, recovery, subject }));
+    assert.deepEqual(codes({ levelWarning: 'too-quiet' }), [
+      { code: 'mic-too-quiet', cause: 'mic-too-quiet', recovery: 'raise-secondary-gain', subject: 'secondary' },
+    ]);
+    assert.deepEqual(codes({ levelWarning: 'too-loud', inputClipping: true }).map(({ code }) => code),
+      ['mic-input-clipping'], 'a flattened input is not something gain fixes');
+    assert.deepEqual(codes({ balance: 'secondary-quieter' }), [
+      { code: 'duet-unbalanced', cause: 'duet-secondary-quieter', recovery: 'raise-secondary-gain', subject: undefined },
+    ]);
+    assert.deepEqual(codes({ balance: 'secondary-louder' })[0].recovery, 'lower-secondary-gain');
+    assert.deepEqual(codes({ balance: 'secondary-quieter', levelWarning: 'too-quiet' }).map(({ code }) => code),
+      ['mic-too-quiet'], "B's own level advice already says it");
+    assert.deepEqual(codes({ balance: 'secondary-louder' }, { levelWarning: 'too-quiet' }).map(({ code, subject }) => [code, subject]),
+      [['mic-too-quiet', undefined]], "so does the main Mic's");
+  });
+
   test('surfaces Mic level as a non-blocking gain warning', () => {
     for (const [levelWarning, code, recovery] of [
       ['too-loud', 'mic-too-loud', 'lower-mic-gain'],

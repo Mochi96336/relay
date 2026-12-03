@@ -12,6 +12,7 @@ const codeTitles = {
   'mic-too-loud': 'system.attention.mic-too-loud',
   'mic-too-quiet': 'system.attention.mic-too-quiet',
   'mic-narrowband': 'system.attention.mic-narrowband',
+  'duet-unbalanced': 'system.attention.duet-unbalanced',
   'timing-recovering': 'system.attention.timing-recovering',
   'timing-clamped': 'system.attention.timing-clamped',
   'take-failed': 'system.attention.take-failed',
@@ -29,6 +30,8 @@ const causeTitles = {
   'timing-fallback': 'system.attention.timing-estimate',
   'timing-stale': 'system.attention.timing-recovering',
   'timing-probe-unheard': 'system.attention.timing-estimate',
+  'duet-secondary-quieter': 'system.attention.duet-secondary-quieter',
+  'duet-secondary-louder': 'system.attention.duet-secondary-louder',
 };
 
 /** @param {{code?: unknown, cause?: unknown, recovery?: unknown} | null | undefined} issue */

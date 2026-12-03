@@ -68,6 +68,8 @@ if (
     'mic-too-loud': 'system.issue.cause.mic-too-loud',
     'mic-too-quiet': 'system.issue.cause.mic-too-quiet',
     'mic-narrowband': 'system.issue.cause.mic-narrowband',
+    'duet-secondary-quieter': 'system.issue.cause.duet-secondary-quieter',
+    'duet-secondary-louder': 'system.issue.cause.duet-secondary-louder',
     'timing-calibrating': 'system.issue.cause.timing-calibrating',
     'timing-fallback': 'system.issue.cause.timing-fallback',
     'timing-probe-unheard': 'system.issue.cause.timing-probe-unheard',
@@ -90,6 +92,8 @@ if (
     'recalibrate-speaker': 'system.issue.recovery.recalibrate-speaker',
     'host-service': 'system.issue.recovery.host-service',
     'change-song': 'system.issue.recovery.change-song',
+    'raise-secondary-gain': 'system.issue.recovery.raise-secondary-gain',
+    'lower-secondary-gain': 'system.issue.recovery.lower-secondary-gain',
   };
 
   function causeCopy(cause) {

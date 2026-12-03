@@ -61,6 +61,10 @@ export type ProductDuet = {
   inputClipping?: boolean;
   /** B's Mic carries nothing above this, Hz (a headset in call mode). */
   narrowbandHz?: number;
+  /** B's own gain advice, judged as the main Mic's. */
+  levelWarning?: 'too-loud' | 'too-quiet';
+  /** A and B far apart in the mix while both sing. */
+  balance?: 'secondary-quieter' | 'secondary-louder';
 };
 
 /**
@@ -347,6 +351,8 @@ export function buildProductViewModel(input: ProductViewModelInput): ProductStat
         connected: input.duet.state !== 'joined',
         inputClipping: input.duet.inputClipping === true,
         narrowband: typeof input.duet.narrowbandHz === 'number',
+        levelWarning: input.duet.levelWarning ?? null,
+        balance: input.duet.balance ?? null,
       },
     } : {}),
     takeLifecycle: input.take.lifecycle,

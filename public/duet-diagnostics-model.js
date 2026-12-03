@@ -111,6 +111,17 @@ export function describeDuetMic({ product, statusz } = {}, t = english) {
       t('diag.duet.gain.note')));
     rows.push(describeGaps(secondary, t));
   }
+  // A and B against each other while both sing, as the mix takes them.
+  const balance = audio.duetBalance ?? null;
+  const difference = finite(balance?.differenceDb);
+  if (balance && difference !== null) {
+    const db = Math.round(Math.abs(difference));
+    const value = db < 1 ? t('diag.duet.balance.even')
+      : t(difference > 0 ? 'diag.duet.balance.quieter' : 'diag.duet.balance.louder', { db });
+    rows.push(row('duetBalance', t('diag.duet.balance'), value,
+      t('diag.duet.balance.note', { windows: finite(balance.windows) ?? 0, needed: finite(balance.windowsNeeded) ?? 0 }),
+      balance.verdict ? 'warn' : 'neutral'));
+  }
   // What B's own page reports of its Mic, while it is recent.
   const reported = audio.duetCapture ?? null;
   if (reported?.capture) rows.push(captureDeviceRow(reported.capture, t, 'duetDevice'));

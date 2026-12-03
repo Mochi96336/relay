@@ -16,7 +16,10 @@ const ROOM_ROUND_TRIP_MS = 310;
 // The moment after pressing Take Mic in an empty room: the server has given
 // this page the Mic and waits for its first audio.
 const micStarting = state === 'mic-starting';
-const roomState = LISTENER_VARIANTS.has(state) ? 'listener' : micStarting ? 'empty' : replaySinger ? 'singer' : state;
+// Lyrics open while the song plays with no one on the Mic.
+const lyricsFree = state === 'lyrics-free';
+const lyricsOpen = state === 'lyrics' || lyricsFree;
+const roomState = LISTENER_VARIANTS.has(state) ? 'listener' : micStarting ? 'empty' : replaySinger ? 'singer' : lyricsFree ? 'change-song' : state;
 const duetState = state === 'duet-invite' || state === 'duet';
 const selfId = 'visual-self';
 const ownerId = state === 'singer' || state === 'recording' || replaySinger ? selfId : 'visual-owner';
@@ -360,7 +363,7 @@ const realFetch = window.fetch.bind(window);
 window.fetch = (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input), location.href);
   if (url.pathname === '/api/song-lyrics') {
-    const lyrics = state === 'lyrics'
+    const lyrics = lyricsOpen
       ? {
           text: Array.from({ length: 36 }, (_, i) => (i % 6 === 5 ? '' : `（第 ${i + 1} 行歌詞：示意文字）`)).join('\n'),
           source: 'Fixture',
@@ -380,7 +383,9 @@ await import('/recording-ui.js');
 await import('/song-surface.js');
 await import('/song-lyrics.js');
 await import('/live-status.js');
-if (duetState) {
+// A listener can take the second Mic whenever someone else's Mic is live
+// (choir-ui.js canJoin), so the replay listener gets the offer too.
+if (duetState || state === 'replay') {
   await import('/choir-ui.js');
   window.dispatchEvent(new CustomEvent('relay-choir-availability', { detail: { available: true } }));
   window.dispatchEvent(new CustomEvent('relay-presence-state', { detail: window.relayPresenceState }));
@@ -623,7 +628,7 @@ if (state === 'people') document.querySelector('.people-menu').open = true;
 if (state === 'more') document.querySelector('#room-more').open = true;
 if (state === 'system' || state === 'system-issue') document.querySelector('#system-panel').open = true;
 if (state === 'change-song') document.querySelector('#change-youtube').click();
-if (state === 'lyrics') {
+if (lyricsOpen) {
   const toggle = document.querySelector('#show-song-lyrics');
   for (let i = 0; i < 50 && toggle.hidden; i++) await new Promise((resolve) => setTimeout(resolve, 20));
   toggle.click();

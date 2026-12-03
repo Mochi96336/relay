@@ -64,6 +64,7 @@ export const DESIGN_LAB_STATES = [
   { state: 'listener', zh: '聽眾：歌曲播放中', en: 'Listener, song playing' },
   { state: 'sound-held', zh: '聲音被瀏覽器擋住', en: 'Sound held back' },
   { state: 'lyrics', zh: '歌詞開著（捲到中間）', en: 'Lyrics open, scrolled' },
+  { state: 'lyrics-free', zh: '歌詞開著（Mic 空著）', en: 'Lyrics open, Mic free' },
   { state: 'change-song', zh: '換歌中（Mic 空著）', en: 'Changing the song, Mic free' },
   { state: 'duet-invite', zh: '開放副 Mic', en: 'Second Mic open' },
   { state: 'duet', zh: '雙人合唱中', en: 'Duet in progress' },

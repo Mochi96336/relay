@@ -52,7 +52,6 @@ function phraseLevels(signal: Float64Array, from: number) {
 test('loud and soft phrases come closer while the voice keeps its loudness and its gaps stay quiet', () => {
   const input = phrases(60);
   const compressor = new VoiceCompressor(RATE);
-  compressor.setAllowed(true);
   const output = input.map((x) => x * compressor.gainFor(x));
   const before = phraseLevels(input, 20);
   const after = phraseLevels(output, 20);
@@ -75,24 +74,16 @@ test('loud and soft phrases come closer while the voice keeps its loudness and i
   assert.ok(compressor.status().singingDbfs! > -16, 'the singing level is the singing, not the gaps');
 });
 
-test('until a voice is shown clean it is exactly unity, still learning; then it fades in', () => {
+test('it compresses from the first lines, without waiting to be let in', () => {
   const compressor = new VoiceCompressor(RATE);
-  const input = phrases(20);
-  for (const x of input) assert.equal(compressor.gainFor(x), 1);
-  assert.notEqual(compressor.status().singingDbfs, null, 'it learned the voice meanwhile');
-  compressor.setAllowed(true);
-  for (let i = 0; i < RATE; i += 1) compressor.gainFor(input[i]);
-  assert.ok(Math.abs(compressor.status().amount - 0.5) < 0.01, 'half way after 1 s of a 2 s fade');
-  for (let i = 0; i < 2 * RATE; i += 1) compressor.gainFor(input[i]);
-  assert.equal(compressor.status().amount, 1);
-  compressor.setAllowed(false);
-  for (let i = 0; i < 2 * RATE; i += 1) compressor.gainFor(input[i]);
-  assert.equal(compressor.gainFor(0.5), 1, 'back to unity once the song is heard in the voice');
+  const input = phrases(6);
+  let moved = 0;
+  for (const x of input) if (Math.abs(20 * Math.log10(compressor.gainFor(x))) > 1) moved += 1;
+  assert.ok(moved > RATE, `the gain moved within 6 s (${(moved / RATE).toFixed(1)} s of it over 1 dB)`);
 });
 
 test('off, it is exactly unity; a new capture learns its voice again', () => {
   const compressor = new VoiceCompressor(RATE);
-  compressor.setAllowed(true);
   for (const x of phrases(10)) compressor.gainFor(x);
   assert.notEqual(compressor.status().singingDbfs, null);
   compressor.setEnabled(false);

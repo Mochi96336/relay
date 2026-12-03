@@ -106,6 +106,9 @@ if (meter && wave) {
   let drainTimer = null;
   let frame = null;
   let ignitedAt = null;
+  let igniteFrom = 0; // the light starts this wide: Take Mic's label, when it was on screen
+  let dousedAt = null; // put down: the light withdraws to the centre
+  let labelReach = 0; // half of Take Mic's label and its gaps (measured below)
   let authority = { fresh: false, live: false, ownerId: null };
   let liveAt = null;
   let relearnUntil = null;
@@ -121,11 +124,21 @@ if (meter && wave) {
   const now = () => performance.now();
 
   function setPhase(name) {
-    if (meter.dataset.phase === name) return;
+    const before = meter.dataset.phase;
+    if (before === name) return;
     meter.dataset.phase = name;
     if (name === 'starting' || name === 'live') {
-      if (ignitedAt === null) ignitedAt = now();
+      if (ignitedAt === null) {
+        ignitedAt = now();
+        // From the free line, the label becomes the light: it starts as wide
+        // as the label and its gaps, so the line never has a hole in it.
+        igniteFrom = before === 'free' ? Math.min(labelReach, centerX) : 0;
+      }
+      dousedAt = null;
     } else {
+      // Put down, the light withdraws the way it came (an interrupted Mic
+      // stops at once).
+      dousedAt = name === 'draining' && ignitedAt !== null ? now() : null;
       ignitedAt = null;
     }
     const self = authority.ownerId !== null && authority.ownerId === window.relayParticipantId;
@@ -260,12 +273,16 @@ if (meter && wave) {
     const anything = drawn.some((p) => p.amplitude > 0.05);
     wave.setAttribute('d', anything ? `${smooth(upper)} L ${lower[0].x} ${lower[0].y} ${smooth(lower).replace(/^M [^Q]+/, '')} Z` : '');
 
-    // Without animation frames there is no light-up to show: draw it lit.
+    // Without animation frames there is no light-up to show: draw it lit
+    // (and put out at once).
     const lighting = ignitedAt === null ? 0 : animationFrame ? clamp((now() - ignitedAt) / IGNITE_MS, 0, 1) : 1;
-    const reach = (1 - Math.pow(1 - lighting, 3)) * centerX;
-    lit?.setAttribute('d', reach > 0 ? `M ${(centerX - reach).toFixed(2)} ${centerY} L ${(centerX + reach).toFixed(2)} ${centerY}` : '');
+    const dousing = dousedAt === null ? 1 : animationFrame ? clamp((now() - dousedAt) / IGNITE_MS, 0, 1) : 1;
+    const reach = ignitedAt !== null
+      ? igniteFrom + (1 - Math.pow(1 - lighting, 3)) * (centerX - igniteFrom)
+      : (1 - (dousing < 0.5 ? 4 * dousing ** 3 : 1 - (2 - 2 * dousing) ** 3 / 2)) * centerX;
+    lit?.setAttribute('d', reach > 0.05 ? `M ${(centerX - reach).toFixed(2)} ${centerY} L ${(centerX + reach).toFixed(2)} ${centerY}` : '');
 
-    if (animationFrame && (easing || (lighting > 0 && lighting < 1))) schedule();
+    if (animationFrame && (easing || (lighting > 0 && lighting < 1) || dousing < 1)) schedule();
     else lastFrameAt = null;
   }
 
@@ -292,8 +309,11 @@ if (meter && wave) {
       const keep = left(tick) / left(tick - 1);
       slots = slots.map((slot) => ({ ...slot, level: slot.level * keep }));
       push(empty());
+      // Never before the light has withdrawn: Take Mic then opens on a dim
+      // line, the same line it is drawn on.
       const quiet = slots.every((slot) => slot.level < 0.005)
-        && (drawn === null || drawn.every((point) => point.amplitude <= 0.05));
+        && (drawn === null || drawn.every((point) => point.amplitude <= 0.05))
+        && tick * SLOT_MS >= IGNITE_MS;
       if (tick < DRAIN_SLOTS && !quiet) return;
       clearInterval(drainTimer);
       drainTimer = null;
@@ -476,6 +496,7 @@ if (meter && wave) {
       if (!(box.width > 0 && label.width > 0 && half > 0)) return;
       const scale = (label.left + label.width / 2 - box.left) / half;
       takeButton.style.setProperty('--mic-line-reach', scale.toFixed(3));
+      labelReach = label.left + label.width / 2 - (box.left + half);
     };
     new ResizeObserver(reach).observe(takeButton);
     window.addEventListener('relay-locale-changed', reach);

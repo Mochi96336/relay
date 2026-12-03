@@ -87,8 +87,18 @@ test('frequency evidence remains truthful timbre data and is not painted as fake
   assert.match(composition, /not[\s\S]*presented as musical pitch until a real F0 estimate exists/);
   assert.doesNotMatch(presence, /WebSocket|mix-health/);
   // Animation frames only ease the drawn band toward the latest measured
-  // shape and stop once it arrives; no motion exists without a measurement.
-  assert.match(presence, /if \(animationFrame && \(easing \|\| \(lighting > 0 && lighting < 1\)\)\) schedule\(\);/);
+  // shape, or light / put out the line on a change of the Mic, and stop once
+  // there; no motion exists without a measurement or a state change.
+  assert.match(presence, /if \(animationFrame && \(easing \|\| \(lighting > 0 && lighting < 1\) \|\| dousing < 1\)\) schedule\(\);/);
+  // The line is continuous through the Mic's life: the light starts as wide
+  // as Take Mic's label, withdraws to the centre when the Mic is put down, and
+  // Take Mic opens only after; the band's line has the free line's ink.
+  assert.match(presence, /igniteFrom = before === 'free' \? Math\.min\(labelReach, centerX\) : 0;/);
+  assert.match(presence, /dousedAt = name === 'draining' && ignitedAt !== null \? now\(\) : null;/);
+  assert.match(presence, /&& tick \* SLOT_MS >= IGNITE_MS;/);
+  const actions = readFileSync(new URL('../public/action-language.css', import.meta.url), 'utf8');
+  assert.match(actions, /\.voice-presence-baseline \{ stroke: rgba\(238, 234, 226, \.22\); \}/);
+  assert.match(actions, /background: rgba\(238, 234, 226, \.22\);/, 'the free line uses the same ink');
   assert.equal(presence.match(/animationFrame\(draw\)/g)?.length, 1);
   assert.doesNotMatch(state, /@keyframes|voice-breathe|preparing-pulse/);
   assert.doesNotMatch(composition, /@keyframes|voice-breathe|preparing-pulse/);

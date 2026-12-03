@@ -262,7 +262,7 @@ test('the band is drawn at its own size: a wider band shows more of the past, at
   assert.ok(Math.abs(wide - narrow) <= 1.5, `one note, one spacing in pixels (${narrow} vs ${wide})`);
 });
 
-test('putting the Mic down takes a phone\'s band of time on any screen, and none once the band is quiet', async () => {
+test('putting the Mic down takes a phone\'s band of time on any screen, and only the light\'s once the band is quiet', async () => {
   mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
   try {
     for (const width of [350, 2560]) {
@@ -291,8 +291,10 @@ test('putting the Mic down takes a phone\'s band of time on any screen, and none
     try {
       fakeWindow.emit('relay-product-authority', authority('free', null));
       assert.equal(meter.dataset.phase, 'draining');
+      mock.timers.tick(5 * 80);
+      assert.equal(meter.dataset.phase, 'draining', 'the light withdraws (420 ms) before Take Mic opens');
       mock.timers.tick(80);
-      assert.equal(meter.dataset.phase, 'free', 'a quiet band frees the Mic at once');
+      assert.equal(meter.dataset.phase, 'free', 'a quiet band frees the Mic as soon as the light is in');
     } finally {
       page.restore();
     }

@@ -224,6 +224,9 @@ body #start-publisher:not([data-presence-label]):active:not(:disabled)::after {
 }
 .voice-input-meter[data-owner="self"] .voice-presence-lit { stroke: rgba(247, 244, 237, .82); }
 .voice-input-meter:is([data-phase="free"], [data-phase="stopped"]) .voice-presence-lit { stroke: transparent; }
+/* The band's own line is the free line's ink: swapping one for the other
+   (a Mic taken or put down) leaves the line as it was. */
+.voice-presence-baseline { stroke: rgba(238, 234, 226, .22); }
 /* Starting and draining keep the band on screen while the room's Mic is not
    live yet, or no longer; the free line steps aside for it. */
 .performance-stage:has(.voice-input-meter:is([data-phase="starting"], [data-phase="draining"])) > .voice-input-evidence {

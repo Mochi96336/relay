@@ -13,6 +13,7 @@
 }
 
 #listen-toggle[data-icon="muted"] .room-sound-icon [data-room-sound-signal="audible"],
+#listen-toggle[data-icon="paused"] .room-sound-icon [data-room-sound-signal="audible"],
 #listen-toggle[data-icon="retry"] .room-sound-icon [data-room-sound-signal="audible"] {
   display: none;
 }

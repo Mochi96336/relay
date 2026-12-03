@@ -131,9 +131,11 @@ for (const viewport of viewports) {
         const retry = detail.phase === 'retry' || detail.phase === 'start-failed';
         const expectedIcon = retry
           ? 'retry'
-          : detail.muted === true || Boolean(detail.forcedReason)
-            ? 'muted'
-            : 'audible';
+          : detail.forcedReason
+            ? 'paused'
+            : detail.muted === true
+              ? 'muted'
+              : 'audible';
         expect(current.iconState).toBe(expectedIcon);
         if (retry) {
           expect(current.toggleAria.toLowerCase()).toContain(locale === 'zh-Hant' ? '重試' : 'retry');

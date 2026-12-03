@@ -107,3 +107,13 @@ test('sound the browser holds back shows as off, and its button turns sound on',
   assert.equal(playing.iconState, 'audible');
   assert.equal(playing.toggleAriaLabelKey, 'roomSound.muteAria');
 });
+
+test('Room sound set aside for this phone\'s Mic, song or Take is paused, never shown as muted', async () => {
+  const { roomSoundControlPresentation } = await import('../public/room-sound-presentation.js');
+  for (const [state, forcedReason] of [['mic-muted', 'mic'], ['playback-muted', 'playback'], ['review-muted', 'review']]) {
+    const paused = roomSoundControlPresentation({ state, muted: true, forcedReason });
+    assert.equal(paused.iconState, 'paused', `${state}: the song or the Take may be playing here`);
+  }
+  assert.equal(roomSoundControlPresentation({ state: 'muted', muted: true, forcedReason: null }).iconState, 'muted',
+    'switched off by this phone: the cross');
+});

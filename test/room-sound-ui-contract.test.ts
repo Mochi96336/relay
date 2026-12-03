@@ -80,6 +80,8 @@ test('Room sound paints one stable vector icon in the page instead of rebuilding
   assert.doesNotMatch(ui, /toggle\.(innerHTML|textContent|insertAdjacentHTML)/);
   assert.match(css, /#listen-toggle\[data-icon="muted"\]/);
   assert.match(css, /#listen-toggle\[data-icon="retry"\]/);
+  assert.match(css, /#listen-toggle\[data-icon="paused"\] \.room-sound-icon \[data-room-sound-signal="audible"\]/,
+    'paused: the bare speaker, neither sounding nor crossed out');
 });
 
 test('interrupted Room sound describes recovery instead of the generic enable hint', async () => {

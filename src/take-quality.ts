@@ -117,6 +117,13 @@ export type TakeQualityEvidence = {
   secondaryGapMs?: number;
   secondaryStarvedSamples?: number;
   secondaryStarvedMs?: number;
+  /**
+   * How much of the Take had a Mic up. Absent on Takes recorded before it was
+   * counted. Zero, with no second singer, is a Take of the song alone: the
+   * room can record while no one holds the Mic.
+   */
+  micExpectedSamples?: number;
+  micExpectedMs?: number;
   calibrationStaleSamples: number;
   calibrationStaleMs: number;
   alignmentClampedSamples: number;
@@ -468,6 +475,7 @@ export class TakeQualityTracker {
   private heavyLimitedSamples = 0;
   private unheaderedSamples = 0;
   private secondaryAudibleSamples = 0;
+  private micExpectedSamples = 0;
   private secondaryGapSamples = 0;
   private secondaryStarvedSamples = 0;
   private micUnavailableSamples = 0;
@@ -523,6 +531,7 @@ export class TakeQualityTracker {
     this.heavyLimitedSamples += audio.heavyLimitedSamples ?? 0;
     this.unheaderedSamples += audio.unheaderedSamples;
     this.secondaryAudibleSamples += audio.secondaryAudibleSamples ?? 0;
+    this.micExpectedSamples += audio.micExpectedSamples ?? 0;
     this.secondaryGapSamples += audio.secondaryGapSamples ?? 0;
     this.secondaryStarvedSamples += audio.secondaryStarvedSamples ?? 0;
 
@@ -611,6 +620,8 @@ export class TakeQualityTracker {
         secondaryStarvedSamples: this.secondaryStarvedSamples,
         secondaryStarvedMs: toMs(this.secondaryStarvedSamples),
       } : {}),
+      micExpectedSamples: this.micExpectedSamples,
+      micExpectedMs: toMs(this.micExpectedSamples),
       calibrationStaleSamples: this.calibrationStaleSamples,
       calibrationStaleMs: toMs(this.calibrationStaleSamples),
       alignmentClampedSamples: this.alignmentClampedSamples,

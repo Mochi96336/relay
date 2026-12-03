@@ -33,6 +33,15 @@ function takeCount(count) {
   return t(count === 1 ? 'takeHistory.count.one' : 'takeHistory.count.many', { count });
 }
 
+// A song Take recorded while no one held the Mic is the song alone; say so
+// beside its length, the one thing that sets it apart from a sung Take of that
+// song. A Take with neither a song nor a Mic has no song to name.
+function takeMeta(entry) {
+  const duration = formatDuration(entry.artifact.durationMs);
+  const hasSong = Boolean(entry.songVideoId) || typeof entry.localFileTitle === 'string';
+  return entry.voiced === false && hasSong ? `${duration} · ${t('takeHistory.songOnly')}` : duration;
+}
+
 function shortTakeId(takeId) {
   return typeof takeId === 'string' ? takeId.slice(0, 8) : 'take';
 }
@@ -184,7 +193,7 @@ if (root && recentButton && review && recordingPlayer && recordingDownload) {
   }
 
   function groupLabel(group) {
-    if (group.kind === 'song') return t('takeHistory.group.song');
+    if (group.kind === 'song') return group.songTitle ?? t('takeHistory.group.song');
     if (group.kind === 'voice') return t('takeHistory.group.voice');
     if (group.kind === 'localFile') {
       return group.localFileTitle
@@ -231,7 +240,7 @@ if (root && recentButton && review && recordingPlayer && recordingDownload) {
       const when = document.createElement('strong');
       when.textContent = recordedAtLabel(entry.takeId);
       const meta = document.createElement('span');
-      meta.textContent = formatDuration(entry.artifact.durationMs);
+      meta.textContent = takeMeta(entry);
       button.append(when, meta);
       button.addEventListener('click', (event) => {
         const keyboardActivation = event.detail === 0;
@@ -269,7 +278,7 @@ if (root && recentButton && review && recordingPlayer && recordingDownload) {
 
     review.hidden = false;
     selectedWhen.textContent = recordedAtLabel(selected.takeId);
-    selectedMeta.textContent = formatDuration(selected.artifact.durationMs);
+    selectedMeta.textContent = takeMeta(selected);
 
     const href = artifactUrl(selected.artifact.url);
     if (currentArtifactHref !== href) {

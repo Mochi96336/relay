@@ -262,3 +262,13 @@ body:has(.take-history-panel[open]) {
     border-radius: var(--radius-sheet);
   }
 }
+
+/* A YouTube group is named by the video's title, which can run long. A grid
+   item will not shrink below its content unless told, so the title would
+   widen the sheet instead of ending in an ellipsis. */
+.take-history-group-copy strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

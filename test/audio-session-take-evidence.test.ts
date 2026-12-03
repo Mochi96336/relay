@@ -400,3 +400,14 @@ test('heavy limiting counts only reduction deep enough to hear, not every sample
   const heavy = heldDown(6);
   assert.equal(heavy.heavyLimitedSamples, FRAME_SAMPLES, 'six dB over the threshold is held down audibly');
 });
+
+test('each frame says whether a Mic was up, so a Take can tell the song alone from a sung one', () => {
+  const session = makeSession();
+  session.start(0);
+  const songAlone = drainOne(session, 0);
+  session.setMicExpected(true);
+  const micUp = drainOne(session, 20);
+
+  assert.equal(songAlone.micExpectedSamples, 0);
+  assert.equal(micUp.micExpectedSamples, FRAME_SAMPLES);
+});

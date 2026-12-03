@@ -23,6 +23,8 @@ export function takeSongSnapshotFromRoom(room: Record<string, unknown>): TakeSon
     state: Number.isFinite(state) ? state : null,
     serverTime: Number.isFinite(serverTime) ? serverTime : null,
     playbackRate: Number.isFinite(playbackRate) ? playbackRate : null,
+    // The timeline clears the title when the video changes, so it is this video's.
+    title: typeof room.videoTitle === 'string' && room.videoTitle ? room.videoTitle : null,
   };
 }
 

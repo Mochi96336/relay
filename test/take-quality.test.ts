@@ -441,3 +441,15 @@ test('an N=1 Take carries no second-singer evidence at all', () => {
   assert.equal(result.verdict, 'clean');
 });
 
+
+test('the Take counts how much of it had a Mic up, so a Take of the song alone reads as one', () => {
+  const quality = tracker();
+  quality.observeFrame(960, frameState(), mixedFrame({ micUnavailableSamples: 960, micExpectedSamples: 0 }));
+  quality.observeFrame(960, frameState(), mixedFrame({ micExpectedSamples: 960 }));
+  quality.observeFrame(960, frameState(), mixedFrame());
+
+  const evidence = quality.assessment().evidence;
+  assert.equal(evidence.micExpectedSamples, 960);
+  assert.equal(evidence.micExpectedMs, 20);
+  assert.equal(tracker().assessment().evidence.micExpectedSamples, 0);
+});

@@ -105,7 +105,7 @@
    it is silent, so it carries no sound badge or hint. */
 .song-observer[data-song="none"] {
   grid-template-columns: minmax(0, 1fr);
-  border-color: transparent;
+  border: 0;
   background: transparent;
   cursor: auto;
 }

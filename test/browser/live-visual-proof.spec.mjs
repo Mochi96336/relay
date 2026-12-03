@@ -52,9 +52,9 @@ test('with no song and someone else singing, the song card stays and says so', a
   // A status, not a box: no border, no fill, and its words start at the column's edge.
   const look = await card.evaluate((node) => {
     const style = getComputedStyle(node);
-    return { border: style.borderTopColor, fill: style.backgroundColor };
+    return { border: style.borderTopWidth, fill: style.backgroundColor };
   });
-  expect(look).toEqual({ border: 'rgba(0, 0, 0, 0)', fill: 'rgba(0, 0, 0, 0)' });
+  expect(look).toEqual({ border: '0px', fill: 'rgba(0, 0, 0, 0)' });
   const words = await page.locator('#room-song-state').boundingBox();
   expect(Math.round(words.x)).toBe(Math.round(box.x));
 });

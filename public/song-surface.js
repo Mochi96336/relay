@@ -123,6 +123,16 @@ if (
         ? t(STATE_LABELS.get(state))
         : t('song.roomSong');
 
+    if (!videoId && observer.dataset.song === 'none') {
+      setText(observerState, t('song.role.empty'));
+      observerAuthor.hidden = true;
+      observerTimeline.hidden = true;
+      observerPlaybackState.hidden = true;
+      observerArtwork.removeAttribute('src');
+      return;
+    }
+    observerTimeline.hidden = false;
+
     // Observers get the full compact snapshot. Playback holders project only
     // the title into the heading row above the real YouTube controls.
     setText(headingTitle, titleCopy);
@@ -196,7 +206,13 @@ if (
     // `empty` so a new controller may recover the room. A Song still exists,
     // though: keep showing its compact music surface instead of replacing it
     // with an empty iframe/form. Mic state decides who receives the edit action.
-    const observerMode = role === 'observer' || (role === 'empty' && Boolean(videoId));
+    // No song, and this page cannot load one (someone else holds the Mic):
+    // the card stays and says so, instead of an empty player frame the size
+    // of a video. A song arriving fills the same card.
+    const waitingForSong = role === 'empty' && !videoId && !canChange;
+    const observerMode = role === 'observer' || (role === 'empty' && Boolean(videoId)) || waitingForSong;
+    const song = waitingForSong ? 'none' : 'room';
+    if (observer.dataset.song !== song) observer.dataset.song = song;
     const metadataMode = observerMode || holderWithSong;
     observer.hidden = !observerMode || choirLocalFollower;
     playerShell.hidden = observerMode && !choirLocalFollower;
@@ -240,6 +256,7 @@ if (
     if (
       role === 'observer'
       || (Boolean(lastVideoId) && (role === 'holder' || role === 'empty'))
+      || observer.dataset.song === 'none'
     ) {
       renderObserver(lastRoom, recoverable);
     }

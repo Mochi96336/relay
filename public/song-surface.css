@@ -97,7 +97,14 @@
 .room-sound-hint[hidden] { display: none; }
 /* With no song card on screen the live Mic is what is silent: the hint sits
    under who is singing instead. */
-.live-shell:has(#song-observer:not([hidden])) #room-sound-mic-hint { display: none; }
+.live-shell:has(#song-observer:not([hidden]):not([data-song="none"])) #room-sound-mic-hint { display: none; }
+/* No song yet: the card says so in muted ink. Its artwork cell stays, empty,
+   so the song arrives without moving the title; nothing in it is silent, so
+   it carries no sound badge or hint. */
+.song-observer[data-song="none"] { cursor: auto; }
+.song-observer[data-song="none"] :is(.song-observer-sound-badge, #room-sound-hint) { display: none; }
+.song-observer[data-song="none"] img { visibility: hidden; }
+.song-observer[data-song="none"] .song-observer-meta > strong { color: var(--muted); font-weight: var(--weight-regular); }
 
 .song-observer {
   position: relative;

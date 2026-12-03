@@ -32,6 +32,10 @@ test('a recoverable Mic owner keeps the music snapshot and Change Song action', 
     'the painted Change Song permission must also gate its click handler');
   assert.match(source, /nextRole === 'empty' && !videoId && canChange/,
     'first Song selection must use the same canonical Mic permission');
+  assert.match(source, /const waitingForSong = role === 'empty' && !videoId && !canChange;/,
+    'with no song and no way to load one, the card stays instead of an empty player frame');
+  assert.match(styles, /#song-observer:not\(\[hidden\]\):not\(\[data-song="none"\]\)\) #room-sound-mic-hint/,
+    'an empty card is not what is silent: the hint stays with the live Mic');
   assert.match(source, /form\.hidden = !canChange/,
     'a non-owner must not see an actionable empty-room Song form');
   assert.match(source, /!canChange && !handoffInProgress/,

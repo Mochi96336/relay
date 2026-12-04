@@ -236,6 +236,13 @@ html body .performance-stage > #song-lyrics-slot {
   overflow: hidden;
 }
 
+/* On a wide screen, cramped lyrics sit beside the room (song-lyrics.js places
+   them). The empty slot stays in the column only so the column is still what
+   is measured; it must not clip what left it. */
+html body .performance-stage > #song-lyrics-slot[data-side="true"] {
+  overflow: visible;
+}
+
 /* Idle/ready: Record lives on the left and the existing Take-history entry on
    the right. When #65 hides Record because server readiness is false, a real
    history entry may still keep this row alive; history must never disappear

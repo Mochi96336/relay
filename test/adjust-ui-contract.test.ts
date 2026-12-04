@@ -32,7 +32,7 @@ test('Mic gain belongs to the live singing task and expands in place', () => {
   assert.ok(performance >= 0 && performance < gainControl && gainControl < gain && gain < take && take < footer);
   assert.match(html, /id="mic-live-control" class="mic-live-control"/);
   assert.match(iaCss, /body\[data-self-mic="live"\] \.mic-live-control[\s\S]*?display: block;/);
-  assert.match(html, /id="mic-live-control" class="mic-live-control">\s*<summary>\s*<span>Mic<\/span>/,
+  assert.match(html, /id="mic-live-control" class="mic-live-control">\s*<summary>\s*<span class="mic-rail-icon" aria-hidden="true">[\s\S]*?<\/span>\s*<span class="mic-rail-word">Mic<\/span>/,
     'the performance control must use the same Mic term as take/release');
 });
 

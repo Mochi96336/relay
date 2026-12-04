@@ -2,6 +2,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
+/** Rules naming one of these ids in a paint layer change only how it looks. */
+function paintsOnly(css: string, ids: RegExp) {
+  return [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]*)\{([^}]*)\}/g)]
+    .filter(([, selector]) => ids.test(selector))
+    .every(([, , body]) => body.split(';').map((d) => d.trim()).filter(Boolean)
+      .every((d) => /^(opacity|color)\s*:/.test(d)));
+}
+
 const composition = readFileSync(new URL('../public/live-composition.css', import.meta.url), 'utf8');
 const layout = readFileSync(new URL('../public/live-p0-layout.css', import.meta.url), 'utf8');
 const roomSoundCss = readFileSync(new URL('../public/room-sound-ui.css', import.meta.url), 'utf8');
@@ -151,7 +159,7 @@ test('forced Room sound state keeps the same rail geometry and changes appearanc
   assert.doesNotMatch(composition, /\.local-sound-control|#listen-gain-value/,
     'formal composition must not regain Room sound rail geometry');
   assert.match(layout, /#listen-adjust-state,[\s\S]*?#listen-note \{[\s\S]*?position:\s*absolute/);
-  assert.match(roomSoundCss, /body\[data-listen="mic-muted"\] #listen-gain,[\s\S]*?opacity:\s*\.46/);
-  assert.doesNotMatch(roomSoundCss, /#listen-adjust-state|#listen-gain-value/,
-    'state paint must not regain geometry ownership');
+  assert.match(roomSoundCss, /body\[data-listen="mic-muted"\] :is\(#listen-gain, #listen-toggle, #listen-gain-value\),[\s\S]*?opacity:\s*\.46/);
+  assert.doesNotMatch(roomSoundCss, /#listen-adjust-state/, 'state paint must not regain geometry ownership');
+  assert.ok(paintsOnly(roomSoundCss, /#listen-gain-value/), 'state paint must not regain geometry ownership');
 });

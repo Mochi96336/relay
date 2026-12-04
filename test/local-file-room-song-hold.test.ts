@@ -28,7 +28,23 @@ test('the room song holds the local file by YouTube\'s numeric state, as the roo
 
 test('a file chosen after the room song started (picker left open) is refused with the reason', () => {
   const change = ui.slice(ui.indexOf("fileInput.addEventListener('change'"), ui.indexOf("closeButton.addEventListener"));
-  assert.match(change, /if \(roomSongPlaying\) \{\s*showDuetNotice\('localFile\.blockedSong'\);\s*return;\s*\}\s*transientNote = null;\s*localFileMix\.open\(file\);/);
+  assert.match(change, /const blocked = openBlockedReason\(\);\s*if \(blocked\) \{\s*showDuetNotice\(blocked\);\s*return;\s*\}\s*clearDuetNotice\(\);\s*transientNote = null;\s*localFileMix\.open\(file\);/);
+});
+
+test('the menu and the picker refuse by one rule: an open file may be replaced while the room song plays', () => {
+  const rule = ui.slice(ui.indexOf('function openBlockedReason()'), ui.indexOf('function render()'));
+  assert.match(rule, /if \(roomHasDuet\) return 'localFile\.blockedDuet';/);
+  assert.match(rule, /if \(roomSongPlaying && !localFileMix\.active\) return 'localFile\.blockedSong';/);
+  const menu = ui.slice(ui.indexOf('function renderMenu()'), ui.indexOf('function renderOwner('));
+  assert.match(menu, /const blocked = openBlockedReason\(\);/);
+  const change = ui.slice(ui.indexOf("fileInput.addEventListener('change'"), ui.indexOf("closeButton.addEventListener"));
+  assert.doesNotMatch(change, /if \(roomSongPlaying\)|if \(roomHasDuet\)/, 'no second rule in the picker');
+});
+
+test('a file that opens ends the earlier refusal, so closing it does not bring the refusal back', () => {
+  const clear = ui.slice(ui.indexOf('function clearDuetNotice()'), ui.indexOf('function openBlockedReason()'));
+  assert.match(clear, /duetNoticeKey = null;/);
+  assert.match(clear, /clearTimeout\(duetNoticeTimer\);/);
 });
 
 test('every room playing view pauses the local file, including a play still pending', () => {
@@ -46,4 +62,11 @@ test('the note always ends with what the singer can do now', () => {
   assert.doesNotMatch(ui, /transientNote = t\(/, 'the note keeps a key, so a language switch re-translates it');
   const micState = ui.slice(ui.indexOf("window.addEventListener('relay-microphone-local-state'"));
   assert.match(micState, /if \(!micActive\) transientNote = null;/, 'a released Mic drops the last session note');
+});
+
+test('each mix slider is named by its own label, not by the value beside it', async () => {
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  // A label with no `for` names its first labelable descendant: the <output>.
+  assert.match(html, /<label class="adjust-control" for="local-file-music">[\s\S]*?<input id="local-file-music"/);
+  assert.match(html, /<label class="adjust-control" for="local-file-offset">[\s\S]*?<input id="local-file-offset"/);
 });

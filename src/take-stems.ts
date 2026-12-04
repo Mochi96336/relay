@@ -131,7 +131,11 @@ export class TakeStemRecorder {
     log?: (event: Record<string, unknown>) => void;
   }) {
     this.directory = path.join(options.takeDir, 'stems');
-    if (!this.policy.enabled) return;
+    if (!this.policy.enabled) {
+      // Recording stems is off, but stems recorded before still age out.
+      if (existsSync(this.directory)) this.pruneQuietly();
+      return;
+    }
     try {
       mkdirSync(this.directory, { recursive: true });
       // A stem still `.part` at startup was being written when the Relay
@@ -193,6 +197,9 @@ export class TakeStemRecorder {
   private start(takeId: string) {
     const policy = this.policy;
     if (!policy.enabled) return false;
+    // Before the space check: expired stems are the space it may be short of,
+    // and a Relay that skips every Take never reaches a finish to prune at.
+    this.pruneQuietly();
     try {
       const filesystem = statfsSync(this.options.takeDir);
       const freeBytes = filesystem.bavail * filesystem.bsize;
@@ -299,12 +306,16 @@ export class TakeStemRecorder {
         this.log({ event: 'failed', takeId: active.takeId, error: errorMessage(error) });
         await Promise.all([active.voice.abort(), active.backing.abort()]).catch(() => {});
       }
-      try {
-        this.pruneSync();
-      } catch (error) {
-        this.log({ event: 'storage-error', error: errorMessage(error) });
-      }
+      this.pruneQuietly();
     });
+  }
+
+  private pruneQuietly() {
+    try {
+      this.pruneSync();
+    } catch (error) {
+      this.log({ event: 'storage-error', error: errorMessage(error) });
+    }
   }
 
   /**

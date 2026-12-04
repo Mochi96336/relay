@@ -123,3 +123,13 @@ test('the floor stack stays anchored when its optional rows are not rendered', a
     'the take strip keeps its own anchor for the case where it is rendered',
   );
 });
+
+test('the Mic rail grows and shrinks, so Record slides instead of jumping', async () => {
+  const css = await readFile(new URL('../public/live-p0-layout.css', import.meta.url), 'utf8');
+  // The floor stack is held to the bottom: a rail that appears at full height
+  // under Record lifts Record by that height in one frame.
+  const motion = css.match(/@media \(prefers-reduced-motion: no-preference\) \{\s*html body \.performance-stage > \.mic-live-control \{([\s\S]*?)\n\}\n/)?.[1] ?? '';
+  assert.match(motion, /height: 0;\s*min-height: 0;/, 'away from a live Mic the rail has no height to snap from');
+  assert.match(motion, /transition:[^;]*height 200ms[^;]*display 200ms allow-discrete/, 'it keeps its box while it shrinks');
+  assert.match(motion, /@starting-style \{[\s\S]*data-self-mic="live"[\s\S]*data-choir-guest="joined"[\s\S]*height: 0;/, 'it grows from nothing when it appears');
+});

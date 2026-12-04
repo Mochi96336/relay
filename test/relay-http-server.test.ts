@@ -18,6 +18,9 @@ async function withHttpServer(
   await mkdir(publicDir, { recursive: true });
   await mkdir(takeDir, { recursive: true });
   await writeFile(path.join(publicDir, 'index.html'), '<head></head><main id="fixture">Relay fixture</main>');
+  await writeFile(path.join(publicDir, 'fixture.js'), 'export {};');
+  await writeFile(path.join(publicDir, 'fixture.css'), 'body {}');
+  await writeFile(path.join(publicDir, 'fixture.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
   await writeFile(path.join(takeDir, TAKE_ID + '.wav'), Buffer.from('RIFFfixture'));
 
   const server = createRelayHttpServer({
@@ -68,6 +71,21 @@ test('the page is served with its build and must be revalidated on every load', 
       assert.match(html, /<head>\s*<meta name="relay-build" content="fixturebuild" \/>/);
       assert.match(html, /Relay fixture/);
     }
+  });
+});
+
+test('the page\'s code is never kept by the browser, so a page cannot run old code beside new', async () => {
+  await withHttpServer({}, async (baseUrl) => {
+    // Safari reused a dynamically imported module without revalidating it,
+    // whatever max-age said: an iPhone ran an old script beside a new stylesheet.
+    for (const route of ['/fixture.js', '/fixture.css']) {
+      const response = await fetch(baseUrl + route);
+      assert.equal(response.status, 200, route);
+      assert.equal(response.headers.get('cache-control'), 'no-store', route);
+    }
+    const image = await fetch(baseUrl + '/fixture.svg');
+    assert.equal(image.status, 200);
+    assert.notEqual(image.headers.get('cache-control'), 'no-store', 'other files keep the usual revalidation');
   });
 });
 

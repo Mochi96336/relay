@@ -55,6 +55,11 @@ export function withVariantModules(html: string, variant: string, modules: strin
   return html.replace(/<head\b[^>]*>/, (head) => `${head}${map}`);
 }
 
+/** Drop the page's modulepreload links. */
+export function withoutModulePreloads(html: string) {
+  return html.replace(/\n?[ \t]*<link\b[^>]*\brel="modulepreload"[^>]*>/g, '');
+}
+
 /** Keep a stylesheet's @imports inside the same variant. */
 export function withVariantImports(css: string, variant: string) {
   return css.replace(/@import\s+url\((['"]?)\/([^'")]+\.css)\1\)/g, `@import url($1/design-lab/v/${variant}/$2$1)`);
@@ -213,11 +218,14 @@ export function installDesignLab(app: express.Express, options: DesignLabOptions
         modules = dir ? (await readdir(dir)).filter((file) => file.endsWith('.js') && VARIANT_FILE.test(file)).sort() : [];
         index = withVariantStyles(index, variant);
       }
-      const frame = buildLiveVisualFixture(index, {
+      // The builder drops the page's scripts but not its modulepreloads, which
+      // would fetch all of the page's modules for a frame that runs a few: the
+      // driver imports only what it paints with. Lab only; the room keeps them.
+      const frame = withoutModulePreloads(buildLiveVisualFixture(index, {
         bootstrapSrc: '/design-lab/bootstrap.js',
         locale: localeOf(req),
         preamble: DESIGN_LAB_PREAMBLE,
-      });
+      }));
       // After the builder, which drops every script the page carried.
       res.type('html').send(typeof variant === 'string' ? withVariantModules(frame, variant, modules) : frame);
     } catch (error) {

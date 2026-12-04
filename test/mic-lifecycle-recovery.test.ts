@@ -226,6 +226,29 @@ test('capture rebuild failure also falls back to bounded Mic reconnect grace', (
   );
 });
 
+test('a page reloaded while holding the Mic lets go instead of offering Retry Mic', () => {
+  // The browser opens the Mic only on a press, so a reloaded page cannot pick
+  // the Mic back up by itself; a "reconnecting" hold would end on its own.
+  assert.match(
+    presence,
+    /addEventListener\('pagehide', \(\) => \{\s*if \(localPublisherActive\) sessionStorage\.setItem\(HELD_ON_UNLOAD_KEY, participantId\);\s*else sessionStorage\.removeItem\(HELD_ON_UNLOAD_KEY\);/,
+    'only the tab that was publishing marks itself, in its own sessionStorage',
+  );
+  assert.match(
+    presence,
+    /let releaseAfterReload = sessionStorage\.getItem\(HELD_ON_UNLOAD_KEY\) === participantId;\s*sessionStorage\.removeItem\(HELD_ON_UNLOAD_KEY\);/,
+  );
+  assert.match(
+    presence,
+    /if \(releaseAfterReload && \(!mine \|\| localPublisherActive\)\) \{\s*releaseAfterReload = false;\s*\} else if \(releaseAfterReload && latestSession\.micConnected === false && send\(\{ type: 'release-mic' \}\)\) \{/,
+    'it lets go only of its own Mic, once the room sees that Mic gone',
+  );
+  assert.match(presence, /const selfRetry =\s*mine\s*&& !releaseAfterReload/,
+    'a page that is letting go never offers Retry Mic');
+  assert.doesNotMatch(presence, /localStorage\.\w+Item\(HELD_ON_UNLOAD_KEY/,
+    'a mark shared across tabs would release a Mic another tab is reconnecting');
+});
+
 test('reconnecting self owner gets a user-gesture Retry Mic without minting playback intent', () => {
   assert.match(
     presence,

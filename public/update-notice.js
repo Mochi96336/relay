@@ -4,10 +4,25 @@
 
 const notice = document.querySelector('#update-notice');
 const reload = document.querySelector('#update-notice-reload');
+const localFileNote = document.querySelector('#update-notice-local-file');
 
-window.addEventListener('relay-page-outdated', () => {
+function show() {
   if (notice) notice.hidden = false;
-});
+}
+
+window.addEventListener('relay-page-outdated', show);
+// Announced before this module loaded (participant-auth.js keeps it).
+if (window.relayPageOutdated) show();
+
+// A local file chosen on this phone does not survive the reload: say so
+// before the press, not after.
+function renderLocalFileNote() {
+  if (localFileNote) localFileNote.hidden = document.body.dataset.localFile !== 'on';
+}
+renderLocalFileNote();
+if (typeof MutationObserver === 'function') {
+  new MutationObserver(renderLocalFileNote).observe(document.body, { attributes: true, attributeFilter: ['data-local-file'] });
+}
 
 reload?.addEventListener('click', () => {
   window.location.reload();

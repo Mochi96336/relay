@@ -54,9 +54,10 @@ function watchRelayBuild(socket) {
     // A Relay from before builds existed sends none: nothing to compare.
     if (typeof message.build !== 'string' || message.build === loadedBuild || updateAnnounced) return;
     updateAnnounced = true;
-    window.dispatchEvent(new CustomEvent('relay-page-outdated', {
-      detail: { pageBuild: loadedBuild, relayBuild: message.build },
-    }));
+    const detail = { pageBuild: loadedBuild, relayBuild: message.build };
+    // Announced once: a listener that loads later reads it here.
+    window.relayPageOutdated = detail;
+    window.dispatchEvent(new CustomEvent('relay-page-outdated', { detail }));
   };
   socket.addEventListener('message', onMessage);
 }

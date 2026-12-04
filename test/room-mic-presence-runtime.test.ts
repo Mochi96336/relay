@@ -71,14 +71,14 @@ function presenceFrame(ownerId: string, generation: number, extra: Record<string
   };
 }
 
-async function loadPresence(fakeWindow: FakeWindow, meter: unknown) {
+async function loadPresence(fakeWindow: FakeWindow, meter: unknown, elements: Record<string, unknown> = {}) {
   const body = { dataset: {} as Record<string, string> };
   const globals = globalThis as any;
   const previous = { window: globals.window, document: globals.document };
   globals.window = fakeWindow;
   globals.document = {
     body,
-    querySelector: (selector: string) => (selector === '#mic-input-meter' ? meter : null),
+    querySelector: (selector: string) => (selector === '#mic-input-meter' ? meter : elements[selector] ?? null),
     createElementNS: () => new FakeSvgNode(),
   };
   const moduleUrl = new URL('../public/mic-presence.js', import.meta.url);
@@ -322,6 +322,46 @@ test('putting the Mic down takes a phone\'s band of time on any screen, and only
       page.restore();
     }
   } finally {
+    mock.timers.reset();
+  }
+});
+
+test('a press on the draining band takes the Mic, without waiting for Take Mic to show', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  const fakeWindow = new FakeWindow();
+  const { meter } = fakeMeter();
+  const pressed: Listener[] = [];
+  (meter as any).closest = (selector: string) => (selector === '.voice-input-evidence'
+    ? { addEventListener: (type: string, listener: Listener) => { if (type === 'click') pressed.push(listener); } }
+    : null);
+  let takes = 0;
+  const takeButton = {
+    dataset: {} as Record<string, string>,
+    hidden: false,
+    disabled: false,
+    addEventListener() {},
+    click() { takes += 1; },
+  };
+  fakeWindow.relayProductAuthority = authority('live', 'owner-a');
+  const page = await loadPresence(fakeWindow, meter, { '#start-publisher': takeButton });
+  const press = () => pressed.forEach((listener) => listener({ type: 'click' }));
+  try {
+    sing(fakeWindow, 'owner-a', 1);
+    page.body.dataset.takeLine = 'on';
+    press();
+    assert.equal(takes, 0, 'a live band is not a Take Mic');
+
+    fakeWindow.emit('relay-product-authority', authority('free', null));
+    assert.equal(meter.dataset.phase, 'draining');
+    page.body.dataset.takeLine = 'off';
+    press();
+    assert.equal(takes, 0, 'nothing to take while the room does not offer the Mic');
+
+    page.body.dataset.takeLine = 'on';
+    press();
+    assert.equal(takes, 1, 'the room is free: the draining band presses Take Mic');
+  } finally {
+    page.restore();
     mock.timers.reset();
   }
 });

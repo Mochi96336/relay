@@ -252,6 +252,11 @@ body:is([data-mic-line="starting"], [data-mic-line="live"], [data-mic-line="drai
 body:is([data-mic-line="starting"], [data-mic-line="draining"]) #start-publisher[data-presence-label="retry"] {
   display: none !important;
 }
+/* While the band drains, the room is already free: the band takes the press
+   Take Mic would (mic-presence.js). */
+body[data-mic-line="draining"][data-take-line="on"] .performance-stage > .voice-input-evidence {
+  cursor: pointer;
+}
 /* When the Mic comes free, "Take Mic" opens out of the centre of the line:
    the line's halves start joined under the label (mic-presence.js measures
    how far each reaches) and part while the label fades in. Transform and

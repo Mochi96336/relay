@@ -45,9 +45,11 @@ test('Technical details exposes Overview, Mic, Audio, Timing, Robot, and Raw pro
 test('ProductStatus stays live while readiness refresh belongs only to Technical details', () => {
   assert.match(system, /relay-product-status/);
   assert.match(system, /const READINESS_REFRESH_MS = 1_000/);
-  assert.match(system, /function startReadinessRefresh\(\) \{\s*if \(!diagnosticsPanel\.open\) return;/);
-  assert.doesNotMatch(system, /systemPanel\.addEventListener\(['"]toggle/);
-  assert.match(system, /diagnosticsPanel\.addEventListener\('toggle'/);
+  // Shown means System is open and its Technical details fold is open: Done
+  // closes System with the fold still open, and nobody sees it then.
+  assert.match(system, /const diagnosticsShown = \(\) => systemPanel\.open && diagnosticsPanel\.open;/);
+  assert.match(system, /function startReadinessRefresh\(\) \{\s*if \(!diagnosticsShown\(\)\) return;/);
+  assert.match(system, /diagnosticsPanel\.addEventListener\('toggle', followDiagnostics\);\s*systemPanel\.addEventListener\('toggle', followDiagnostics\);/);
   assert.match(system, /setInterval\([\s\S]*?refreshReadiness\(\)[\s\S]*?READINESS_REFRESH_MS/);
   assert.match(system, /if \(readinessRefreshInFlight\) return latestReadiness/);
   assert.match(system, /fetch\(readyzUrl\(\), \{ cache: 'no-store' \}\)/);
@@ -85,7 +87,7 @@ test('legacy backing attention remains a compatibility projection outside normal
 });
 
 test('L3 opens an evidence socket only while Technical details is open', () => {
-  assert.match(system, /if \(!diagnosticsPanel\.open\) return/);
+  assert.match(system, /function connectDiagnostics\(\) \{\s*if \(!diagnosticsShown\(\)\) return;/);
   assert.match(system, /closeDiagnosticsSocket\(\)/);
 
   for (const request of [

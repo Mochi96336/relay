@@ -63,20 +63,21 @@ test('normal System product copy is owned by relayI18n while diagnostics own the
     'Technical details must not consume normal product copy keys');
 });
 
-test('readiness and diagnostics only start from Technical details', () => {
+test('readiness and diagnostics run only while Technical details is shown', () => {
   const system = read('public/system-details.js');
 
-  assert.doesNotMatch(system, /systemPanel\.addEventListener\(['"]toggle/);
-  assert.match(system, /function startReadinessRefresh\(\) \{\s*if \(!diagnosticsPanel\.open\) return;/);
+  // Opening System alone starts nothing; closing System stops what its
+  // Technical details fold started, even with the fold left open.
+  assert.match(system, /const diagnosticsShown = \(\) => systemPanel\.open && diagnosticsPanel\.open;/);
+  assert.match(system, /function startReadinessRefresh\(\) \{\s*if \(!diagnosticsShown\(\)\) return;/);
 
-  const toggleStart = system.indexOf("diagnosticsPanel.addEventListener('toggle'");
-  const toggleEnd = system.indexOf('\n  });', toggleStart);
-  assert.ok(toggleStart >= 0 && toggleEnd > toggleStart);
-  const toggle = system.slice(toggleStart, toggleEnd);
-  assert.match(toggle, /startReadinessRefresh\(\)/);
-  assert.match(toggle, /connectDiagnostics\(\)/);
-  assert.match(toggle, /stopReadinessRefresh\(\)/);
-  assert.match(toggle, /closeDiagnosticsSocket\(\)/);
+  const followStart = system.indexOf('const followDiagnostics = () => {');
+  const followEnd = system.indexOf('\n  };', followStart);
+  assert.ok(followStart >= 0 && followEnd > followStart);
+  const follow = system.slice(followStart, followEnd);
+  assert.match(follow, /if \(diagnosticsShown\(\)\) \{\s*startReadinessRefresh\(\);\s*connectDiagnostics\(\);\s*\} else \{\s*stopReadinessRefresh\(\);\s*closeDiagnosticsSocket\(\);/);
+  assert.match(system, /diagnosticsPanel\.addEventListener\('toggle', followDiagnostics\)/);
+  assert.match(system, /systemPanel\.addEventListener\('toggle', followDiagnostics\)/);
 });
 
 test('backend-shaped System rows are compatibility-only while product surface stays single-layer', () => {

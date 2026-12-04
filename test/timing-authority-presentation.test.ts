@@ -30,8 +30,11 @@ test('read-only timing adapter publishes only server-applied mixer timing', () =
   assert.match(adapter, /const REFRESH_MS = 250/);
   assert.match(adapter, /setInterval\(requestSourceStatus, REFRESH_MS\)/);
   assert.match(adapter,
-    /next\.addEventListener\('open',[\s\S]*requestSourceStatus\(\);[\s\S]*startRefresh\(\);/,
+    /next\.addEventListener\('open',[\s\S]*followShown\(\);/,
     'an open authority socket must keep polling even when the current mix is idle');
+  assert.match(adapter,
+    /function followShown\(\) \{[\s\S]*?if \(valueShown\(\)\) \{[\s\S]*?requestSourceStatus\(\);\s*startRefresh\(\);/,
+    'polling follows whether the value is shown, never whether the mix is active');
   assert.doesNotMatch(adapter, /if \(message\.active === true\) startRefresh\(\)|else stopRefresh\(\)/,
     'source activity must control the numeric value, not whether authority observation stays alive');
   assert.match(adapter, /publish\(false, null\)/,

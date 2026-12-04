@@ -22,6 +22,11 @@ let freshnessDeadlineTimer = null;
 let lastObservedAt = null;
 // The current socket's deadline: handshake, then first answer, then each next.
 let socketDeadlineTimer = null;
+// The value is read only beside Realign, in the room menu: polling four times
+// a second for a closed menu cost every listener about 3 KiB/s. Without the
+// menu (no room page) the value is always wanted.
+const roomMenu = typeof document === 'undefined' ? null : document.querySelector?.('#room-more') ?? null;
+const valueShown = () => !roomMenu || roomMenu.open === true;
 
 function currentState() {
   const state = window.relayTimingAuthority;
@@ -85,6 +90,21 @@ function requestSourceStatus() {
 function startRefresh() {
   if (refreshTimer !== null) return;
   refreshTimer = setInterval(requestSourceStatus, REFRESH_MS);
+}
+
+/** Polls while the value is shown; a stalled answer counts only then. */
+function followShown() {
+  if (socket?.readyState !== WebSocket.OPEN) return;
+  if (valueShown()) {
+    if (refreshTimer !== null) return;
+    armSocketDeadline(socket, STALLED_AFTER_MS);
+    requestSourceStatus();
+    startRefresh();
+  } else {
+    // The last value expires on its own freshness deadline.
+    stopRefresh();
+    stopSocketDeadline();
+  }
 }
 
 function stopSocketDeadline() {
@@ -170,20 +190,19 @@ function connect() {
 
   next.addEventListener('open', () => {
     if (socket !== next) return;
-    armSocketDeadline(next, STALLED_AFTER_MS);
+    stopSocketDeadline();
     // Keep observing across idle -> active transitions. An inactive mix means
     // there is no applied value to paint yet; it must not stop the authority
     // adapter or the first later calibration can remain invisible forever.
     next.send(JSON.stringify({ type: 'broadcast-subscribe', types: TIMING_AUTHORITY_BROADCAST_TYPES }));
-    requestSourceStatus();
-    startRefresh();
+    followShown();
   });
 
   next.addEventListener('message', (event) => {
     if (socket !== next || typeof event.data !== 'string') return;
     let message;
     try { message = JSON.parse(event.data); } catch { return; }
-    if (message?.type === 'source-status') armSocketDeadline(next, STALLED_AFTER_MS);
+    if (message?.type === 'source-status' && refreshTimer !== null) armSocketDeadline(next, STALLED_AFTER_MS);
     acceptSourceStatus(message);
   });
 
@@ -204,4 +223,5 @@ function connect() {
 if (!window.relayTimingAuthority) {
   window.relayTimingAuthority = { authorityFresh: false, valueMs: null };
 }
+roomMenu?.addEventListener?.('toggle', followShown);
 connect();

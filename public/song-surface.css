@@ -229,6 +229,12 @@
   display: none;
 }
 
+/* A link that is not a video is said under the field wherever the field
+   shows, the empty room and a listener's Change song included (youtube.js). */
+.song-stage[data-song-link-invalid="true"] #youtube-note:not(:empty) {
+  display: block;
+}
+
 @media (max-width: 360px) {
   .song-observer {
     grid-template-columns: 84px minmax(0, 1fr);

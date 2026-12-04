@@ -148,11 +148,25 @@
   padding: var(--space-tight) 2px 0;
 }
 
-@media (max-width: 360px) {
-  .people-popover {
-    right: -42px;
+/* On a phone the popover, as wide as the screen allows, does not fit left of
+   People's own button (More sits to its right): it hangs from the header's
+   right edge instead, as More's menu does, and so starts inside the screen
+   at every phone width. */
+@media (max-width: 420px) {
+  .room-header-actions {
+    position: relative;
   }
 
+  .people-menu {
+    position: static;
+  }
+
+  .people-popover {
+    right: 0;
+  }
+}
+
+@media (max-width: 360px) {
   .participant-row-copy {
     gap: var(--space-item);
   }

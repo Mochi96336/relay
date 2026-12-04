@@ -25,7 +25,7 @@ test('a recoverable Mic owner keeps the music snapshot and Change Song action', 
 
   assert.match(source, /canChangeRoomSong/);
   assert.match(source, /isMicFree: detail\.isMicFree === true/);
-  assert.match(source, /changeButton\.hidden = !canChange \|\| !videoId/);
+  assert.match(source, /setHidden\(changeButton, !canChange \|\| !videoId/);
   assert.match(source, /role === 'empty' && Boolean\(videoId\)/,
     'a stale or disconnected holder must not erase the room Song surface');
   assert.match(source, /if \(!canEditCurrentSong\) return/,
@@ -36,7 +36,7 @@ test('a recoverable Mic owner keeps the music snapshot and Change Song action', 
     'with no song and no way to load one, the card stays instead of an empty player frame');
   assert.match(styles, /#song-observer:not\(\[hidden\]\):not\(\[data-song="none"\]\)\) #room-sound-mic-hint/,
     'an empty card is not what is silent: the hint stays with the live Mic');
-  assert.match(source, /form\.hidden = !canChange/,
+  assert.match(source, /setHidden\(form, !canChange/,
     'a non-owner must not see an actionable empty-room Song form');
   assert.match(source, /!canChange && !handoffInProgress/,
     'a transient handoff must preserve an authorized Change Song edit');
@@ -67,4 +67,25 @@ test('the Song surface repaint never rewrites unchanged text', async () => {
     assert.doesNotMatch(source, new RegExp(`${node}\\.textContent =`),
       `${node} repaints on every sweep and must go through setText`);
   }
+});
+
+test('playback views write to the Song surface only what changed', async () => {
+  const source = await readFile(new URL('../public/song-surface.js', import.meta.url), 'utf8');
+  const follower = await readFile(new URL('../public/choir-follower.js', import.meta.url), 'utf8');
+  // A playback view arrives several times a second; rewriting the same values
+  // was about 20 DOM writes per view.
+  const from = source.indexOf('function renderDeviceNote(');
+  const to = source.indexOf("changeButton.addEventListener('click'");
+  assert.ok(from >= 0 && to > from);
+  const renderers = source.slice(from, to);
+  assert.doesNotMatch(renderers, /^\s*[\w.]+\.hidden = /m, 'hidden goes through setHidden');
+  assert.doesNotMatch(renderers, /^\s*[\w.]+\.dataset\.\w+ = /m, 'data attributes go through setData');
+  assert.doesNotMatch(renderers, /^\s*\w+\.(setAttribute\(|alt = )/m, 'attributes go through setAttr');
+  assert.doesNotMatch(renderers, /^\s*observerArtwork\.removeAttribute\('src'\)/m);
+  assert.match(source, /function setHidden\(node, value\) \{\s*if \(node\.hidden !== value\) node\.hidden = value;/);
+  assert.match(source, /function setData\(node, key, value\) \{\s*if \(node\.dataset\[key\] !== value\) node\.dataset\[key\] = value;/);
+  assert.match(source, /function setAttr\(node, name, value\) \{\s*if \(node\.getAttribute\(name\) !== value\) node\.setAttribute\(name, value\);/);
+
+  const show = follower.slice(follower.indexOf('function showFollower('), follower.indexOf('if (!visible) {', follower.indexOf('function showFollower(')));
+  assert.doesNotMatch(show, /^\s*if \(\w+\) \w+\.(hidden|dataset\.\w+) = /m, 'the follower writes only what changed');
 });

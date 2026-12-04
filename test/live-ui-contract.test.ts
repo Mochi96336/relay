@@ -67,9 +67,9 @@ test('Song composition preserves playback authority while Mic owner recovers los
   assert.match(songSurface, /t\('song\.role\.observer'\)/);
   assert.match(songSurface, /relay:playback-view/);
   assert.match(songSurface, /const holderWithSong = role === 'holder' && Boolean\(videoId\);/);
-  assert.match(songSurface, /changeButton\.hidden = !canChange \|\| !videoId;/);
-  assert.match(songSurface, /playerShell\.hidden = observerMode && !choirLocalFollower;/);
-  assert.match(songSurface, /form\.hidden = !canChange/);
+  assert.match(songSurface, /setHidden\(changeButton, !canChange \|\| !videoId\);/);
+  assert.match(songSurface, /setHidden\(playerShell, observerMode && !choirLocalFollower\);/);
+  assert.match(songSurface, /setHidden\(form, !canChange/);
   assert.match(songCss, /data-playback-role="observer"/);
   assert.doesNotMatch(songSurface, /participantCount/);
 });
@@ -77,8 +77,8 @@ test('Song composition preserves playback authority while Mic owner recovers los
 test('normal Song state stays quiet while transition and recovery context remains visible', () => {
   assert.match(songSurface, /const visible = recoverable \|\| role === 'preparing' \|\| role === 'connecting';/);
   // The one exception: a video the room's player cannot play.
-  assert.match(songSurface, /if \(robotCannotPlay\) \{\s*deviceNote\.hidden = false;\s*setText\(deviceNote, t\('song\.robotCannotPlay'\)\);/);
-  assert.match(songSurface, /deviceNote\.hidden = !visible;/);
+  assert.match(songSurface, /if \(robotCannotPlay\) \{\s*setHidden\(deviceNote, false\);\s*setText\(deviceNote, t\('song\.robotCannotPlay'\)\);/);
+  assert.match(songSurface, /setHidden\(deviceNote, !visible\);/);
   assert.match(songSurface, /stage\.dataset\.songEditing = editing \? 'true' : 'false';/);
   assert.match(songSurface, /changeButton\.setAttribute\('aria-expanded', editing \? 'true' : 'false'\);/);
 });

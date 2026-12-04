@@ -244,8 +244,16 @@ if (meter && wave) {
     return out;
   }
 
+  // Slots are replaced, never changed in place, so the same slots at the same
+  // size give the same wave: the frames easing between two 80 ms slots reuse
+  // it instead of rebuilding it every frame.
+  let goalCache = null;
+  let goalFor = null;
   function targets() {
-    return [...half(-1).reverse(), ...half(1).slice(1)];
+    if (goalCache && goalFor.slots === slots && goalFor.width === width && goalFor.height === height) return goalCache;
+    goalCache = [...half(-1).reverse(), ...half(1).slice(1)];
+    goalFor = { slots, width, height };
+    return goalCache;
   }
 
   function smooth(points) {

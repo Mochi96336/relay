@@ -1955,6 +1955,9 @@ function productStatusFacts(nowMs: number): ProductStatusFacts {
       appliedCalibrationKind: appliedCalibrationKind(),
       robotProbeTimingActive: robotProbeTimingActive(),
       bootProbeActive: bootProbeInProgress(nowMs),
+      automaticContentCalibrationActive: calibration.collecting
+        && timingRuntime.calibrationKind === 'content'
+        && timingRuntime.automatic,
       contentEvidenceReady: robotContentEvidenceMappingReady(nowMs),
       robotDeltaFresh: robotDeltaIsFresh(nowMs),
       micProbeUnheard: probeStatus(nowMs).micProbeUnheard,

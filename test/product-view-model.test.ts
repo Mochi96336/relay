@@ -269,6 +269,33 @@ describe('product lifecycle and health', () => {
     assert.equal(model.actions.startTakeBlockedReason, null);
   });
 
+  test('keeps the estimate shown while Relay retries content calibration on its own', () => {
+    // With headphones the Mic never hears the song, so every background retry
+    // fails. Reporting each one as measuring flips the status between
+    // measuring and estimate every retry for as long as the singer sings.
+    const timing = {
+      timingMode: 'network-estimate' as const,
+      calibrationState: 'collecting',
+      calibrationActive: true,
+      calibrationStale: false,
+      alignmentClamped: false,
+      requiresRobotPlayerDelta: true,
+      robotDeltaFresh: false,
+    };
+    const retry = buildProductViewModel(input({
+      readiness: readiness({ calibrationState: 'collecting', calibrationValid: false }),
+      timing: { ...timing, automaticContentCalibrationActive: true },
+    }));
+    assert.equal(retry.timing.state, 'fallback');
+    assert.equal(retry.issues.some((issue) => issue.cause === 'timing-calibrating'), false);
+
+    const realign = buildProductViewModel(input({
+      readiness: readiness({ calibrationState: 'collecting', calibrationValid: false }),
+      timing: { ...timing, automaticContentCalibrationActive: false },
+    }));
+    assert.equal(realign.timing.state, 'calibrating', 'a Realign someone asked for is still shown');
+  });
+
   test('reports the alignment being served, not the replacement being measured', () => {
     // CalibrationSession deliberately keeps the confirmed result serving while
     // a replacement collects, so the room's timing state is that applied

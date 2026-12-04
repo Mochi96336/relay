@@ -267,6 +267,8 @@ export type ProductStatusFacts = {
     appliedCalibrationKind: TimingCalibrationKind;
     robotProbeTimingActive: boolean;
     bootProbeActive: boolean;
+    /** The run in flight is Relay's own background content retry, not a Realign. */
+    automaticContentCalibrationActive?: boolean;
     contentEvidenceReady: boolean;
     robotDeltaFresh: boolean;
     /** The last boot run ended because the Mic never heard its chime. */
@@ -322,6 +324,7 @@ export function projectProductStatus(facts: ProductStatusFacts) {
       requiresRobotPlayerDelta: timing.robotRouteActive && timing.appliedCalibrationKind === 'boot-probe',
       robotProbeTimingActive: timing.robotProbeTimingActive,
       bootProbeActive: timing.bootProbeActive,
+      automaticContentCalibrationActive: timing.automaticContentCalibrationActive === true,
       contentEvidenceReady: timing.contentEvidenceReady,
       robotDeltaFresh: timing.robotDeltaFresh,
       micProbeUnheard: timing.micProbeUnheard === true,

@@ -363,7 +363,19 @@ if (
     }, READINESS_REFRESH_MS);
   }
 
+  // The snapshots renderDiagnostics reads from this socket; without a
+  // subscription Relay sends it every broadcast, room song status included.
+  const DIAGNOSTICS_BROADCAST_TYPES = [
+    'product-status',
+    'session-status',
+    'source-status',
+    'timing-calibration-status',
+    'take-status',
+    'youtube-timeline-status',
+  ];
+
   function requestDiagnostics(socket) {
+    socket.send(JSON.stringify({ type: 'broadcast-subscribe', types: DIAGNOSTICS_BROADCAST_TYPES }));
     for (const type of [
       'product-status-request',
       'session-status-request',

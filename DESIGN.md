@@ -139,3 +139,4 @@ The page does not meet these rules everywhere yet. Fix one, then remove it from 
 - **The link field is 42 px tall** while changing the song, against §10.
 - **Done is a capsule**, both when changing the song and in System, against §3. In System it is also 34 px wide, against §10.
 - **The People popover starts 2 px past the left edge of the screen.**
+- **A wide screen shows the phone column**, 520 px and centred, against §10. Only lyrics use the width: when fewer than six lines fit in the column, they sit beside the room, from the Song row down to the Mic's sentence.

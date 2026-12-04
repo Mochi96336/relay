@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { mock } from 'node:test';
 
-type Listener = (event: { type: string; detail?: any }) => void;
+type Listener = (event: { type: string; detail?: any; currentTarget?: any }) => void;
 
 class FakeWindow {
   relayProductAuthority: any = null;
+  relayParticipantId: string | null = null;
   private listeners = new Map<string, Listener[]>();
 
   addEventListener(type: string, listener: Listener) {
@@ -27,26 +28,37 @@ class FakeSvgNode {
   dataset: Record<string, string> = {};
   style: Record<string, string> = {};
   attributes = new Map<string, string>();
-  classList = { add() {} };
   children: FakeSvgNode[] = [];
 
   setAttribute(name: string, value: string) {
     this.attributes.set(name, value);
   }
 
-  append(...nodes: FakeSvgNode[]) {
-    this.children.push(...nodes);
-  }
-
-  /** The meter's waveform path, painted by index.html. */
-  querySelector(selector: string): FakeSvgNode | null {
-    if (selector !== '.voice-presence-wave') return null;
-    this.children[0] ??= new FakeSvgNode();
-    return this.children[0];
+  insertBefore(node: FakeSvgNode) {
+    this.children.unshift(node);
   }
 }
 
-function presenceFrame(ownerId: string, generation: number) {
+/** The meter as index.html paints it: an svg holding the waveform path. With a size, it is laid out at that size. */
+function fakeMeter(size?: { width: number; height: number }) {
+  const meter = new FakeSvgNode() as FakeSvgNode & {
+    querySelector(selector: string): FakeSvgNode | null;
+    getBoundingClientRect?: () => { width: number; height: number };
+  };
+  const svg = new FakeSvgNode() as FakeSvgNode & { querySelector(selector: string): FakeSvgNode | null };
+  const wave = new FakeSvgNode();
+  const baseline = new FakeSvgNode();
+  meter.querySelector = (selector: string) => (selector === 'svg' ? svg : selector === '.voice-presence-wave' ? wave : null);
+  svg.querySelector = (selector: string) => (selector === '.voice-presence-baseline' ? baseline : null);
+  if (size) meter.getBoundingClientRect = () => size;
+  return { meter, wave, svg, baseline };
+}
+
+function authority(state: string, ownerId: string | null, authorityFresh = true) {
+  return { authorityFresh, lastKnownSnapshot: { room: { mic: { state, ownerId } } } };
+}
+
+function presenceFrame(ownerId: string, generation: number, extra: Record<string, unknown> = {}) {
   return {
     active: true,
     ownerId,
@@ -55,116 +67,125 @@ function presenceFrame(ownerId: string, generation: number) {
     spectrumBands: [0.2, 0.3, 0.4, 0.3, 0.2],
     f0Hz: 220,
     pitchConfidence: 0.9,
+    ...extra,
   };
 }
 
-test('late Room Mic frame cannot revive a superseded owner waveform or surface', async () => {
-  const fakeWindow = new FakeWindow();
-  const meter = new FakeSvgNode();
+async function loadPresence(fakeWindow: FakeWindow, meter: unknown) {
   const body = { dataset: {} as Record<string, string> };
-  fakeWindow.relayProductAuthority = {
-    authorityFresh: true,
-    lastKnownSnapshot: {
-      room: { mic: { state: 'live', ownerId: 'owner-a' } },
-    },
-  };
-
-  const fakeDocument = {
-    body,
-    querySelector(selector: string) {
-      return selector === '#mic-input-meter' ? meter : null;
-    },
-  };
-
   const globals = globalThis as any;
   const previous = { window: globals.window, document: globals.document };
   globals.window = fakeWindow;
-  globals.document = fakeDocument;
+  globals.document = {
+    body,
+    querySelector: (selector: string) => (selector === '#mic-input-meter' ? meter : null),
+    createElementNS: () => new FakeSvgNode(),
+  };
+  const moduleUrl = new URL('../public/mic-presence.js', import.meta.url);
+  moduleUrl.searchParams.set('runtime-test', `${Date.now()}-${Math.random()}`);
+  await import(moduleUrl.href);
+  return {
+    body,
+    restore() {
+      globals.window = previous.window;
+      globals.document = previous.document;
+    },
+  };
+}
 
+/** A quiet room, then a voice well above it, so the band has something to draw. */
+function sing(fakeWindow: FakeWindow, ownerId: string, generation: number, extra: Record<string, unknown> = {}) {
+  for (let i = 0; i < 6; i += 1) fakeWindow.emit('relay-room-mic-presence', presenceFrame(ownerId, generation, { rmsDbfs: -60, f0Hz: null, pitchConfidence: 0 }));
+  for (let i = 0; i < 24; i += 1) fakeWindow.emit('relay-room-mic-presence', presenceFrame(ownerId, generation, { rmsDbfs: -20, ...extra }));
+}
+
+const drawn = (wave: FakeSvgNode) => (wave.attributes.get('d') ?? '') !== '';
+
+test('only the authoritative owner draws; a late frame from a superseded owner is ignored', async () => {
+  const fakeWindow = new FakeWindow();
+  const { meter, wave } = fakeMeter();
+  fakeWindow.relayProductAuthority = authority('live', 'owner-a');
+  const page = await loadPresence(fakeWindow, meter);
   try {
-    const moduleUrl = new URL('../public/mic-presence.js', import.meta.url);
-    moduleUrl.searchParams.set('runtime-test', `${Date.now()}-${Math.random()}`);
-    await import(moduleUrl.href);
+    assert.equal(meter.dataset.phase, 'live');
+    assert.equal(page.body.dataset.roomMic, 'live');
+    sing(fakeWindow, 'owner-a', 1);
+    assert.ok(drawn(wave), 'the live owner\'s voice draws the band');
 
-    fakeWindow.emit('relay-room-mic-presence', presenceFrame('owner-a', 1));
-    assert.equal(meter.dataset.active, 'true');
-    assert.equal(body.dataset.roomMic, 'live');
+    fakeWindow.emit('relay-product-authority', authority('free', null));
+    assert.equal(page.body.dataset.roomMic, 'off');
+    assert.equal(meter.dataset.phase, 'draining', 'put down: the last phrase flows out');
 
-    fakeWindow.emit('relay-product-authority', {
-      authorityFresh: true,
-      lastKnownSnapshot: {
-        room: { mic: { state: 'live', ownerId: 'owner-b' } },
-      },
-    });
-    assert.equal(meter.dataset.active, 'false', 'owner transition clears the old tail');
-
-    fakeWindow.emit('relay-room-mic-presence', presenceFrame('owner-a', 1));
-    assert.equal(
-      meter.dataset.active,
-      'false',
-      'a late frame from the old authoritative owner must stay rejected',
-    );
-    assert.equal(body.dataset.roomMic, 'live', 'current owner B is still authoritatively live');
-
-    fakeWindow.emit('relay-room-mic-presence', presenceFrame('owner-b', 2));
-    assert.equal(meter.dataset.active, 'true');
-
-    fakeWindow.emit('relay-product-authority', {
-      authorityFresh: true,
-      lastKnownSnapshot: {
-        room: { mic: { state: 'free', ownerId: null } },
-      },
-    });
-    assert.equal(meter.dataset.active, 'false');
-    assert.equal(body.dataset.roomMic, 'off');
-
-    // Model an upstream late-frame adapter momentarily asserting live before
-    // this sole waveform presenter receives the same stale frame. The product
-    // authority must win synchronously, so the normal surface stays absent.
-    body.dataset.roomMic = 'live';
-    fakeWindow.emit('relay-room-mic-presence', presenceFrame('owner-b', 2));
-    assert.equal(meter.dataset.active, 'false');
-    assert.equal(body.dataset.roomMic, 'off');
-
-    fakeWindow.emit('relay-product-authority', {
-      authorityFresh: false,
-      lastKnownSnapshot: {
-        room: { mic: { state: 'live', ownerId: 'owner-b' } },
-      },
-    });
-    assert.equal(meter.dataset.active, 'false', 'stale room authority clears visible evidence');
-    assert.equal(body.dataset.roomMic, 'off');
+    fakeWindow.emit('relay-product-authority', authority('live', 'owner-b'));
+    const before = wave.attributes.get('d');
+    fakeWindow.emit('relay-room-mic-presence', presenceFrame('owner-a', 1, { rmsDbfs: -6 }));
+    assert.equal(wave.attributes.get('d'), before, 'a late frame from owner A changes nothing');
   } finally {
-    globals.window = previous.window;
-    globals.document = previous.document;
+    page.restore();
+  }
+});
+
+test('stale room authority leaves the band as a dim line with no voice', async () => {
+  const fakeWindow = new FakeWindow();
+  const { meter, wave } = fakeMeter();
+  fakeWindow.relayProductAuthority = authority('live', 'owner-a');
+  const page = await loadPresence(fakeWindow, meter);
+  try {
+    sing(fakeWindow, 'owner-a', 1);
+    fakeWindow.emit('relay-product-authority', authority('live', 'owner-a', false));
+    assert.equal(meter.dataset.phase, 'stopped');
+    assert.equal(page.body.dataset.roomMic, 'off');
+    fakeWindow.emit('relay-room-mic-presence', presenceFrame('owner-a', 1, { rmsDbfs: -6 }));
+    const after = wave.attributes.get('d');
+    fakeWindow.emit('relay-room-mic-presence', presenceFrame('owner-a', 1, { rmsDbfs: -6 }));
+    assert.equal(wave.attributes.get('d'), after, 'no frame is drawn while the room\'s state is unknown');
+  } finally {
+    page.restore();
+  }
+});
+
+test('the holder draws its own capture only while the room confirms it is receiving', async () => {
+  const fakeWindow = new FakeWindow();
+  fakeWindow.relayParticipantId = 'me';
+  const { meter, wave } = fakeMeter();
+  fakeWindow.relayProductAuthority = authority('live', 'me');
+  const page = await loadPresence(fakeWindow, meter);
+  try {
+    assert.equal(meter.dataset.owner, 'self');
+    // Within the first 1.5 s the room's copy is not yet expected.
+    const local = (rmsDbfs: number) => fakeWindow.emit('relay-local-mic-level', {
+      active: true, captureGeneration: 1, rmsDbfs, f0Hz: null, pitchConfidence: 0,
+    });
+    local(-60);
+    await new Promise((resolve) => setTimeout(resolve, 90));
+    local(-15);
+    assert.ok(drawn(wave), 'this phone sees its own voice at once');
+
+    // The room's copy of its own voice only confirms; it is never drawn twice.
+    const before = wave.attributes.get('d');
+    fakeWindow.emit('relay-room-mic-presence', presenceFrame('me', 1, { rmsDbfs: -6 }));
+    assert.equal(wave.attributes.get('d'), before);
+  } finally {
+    page.restore();
   }
 });
 
 test('a higher note draws denser ripples along the band; an unpitched one draws none', async () => {
   const fakeWindow = new FakeWindow();
-  const meter = new FakeSvgNode();
-  fakeWindow.relayProductAuthority = {
-    authorityFresh: true,
-    lastKnownSnapshot: { room: { mic: { state: 'live', ownerId: 'owner-a' } } },
-  };
-  const globals = globalThis as any;
-  const previous = { window: globals.window, document: globals.document };
-  globals.window = fakeWindow;
-  globals.document = { body: { dataset: {} }, querySelector: (s: string) => (s === '#mic-input-meter' ? meter : null) };
-
-  // Ripples on the band's upper edge: local tops of the path's anchor points.
+  const { meter, wave } = fakeMeter();
+  fakeWindow.relayProductAuthority = authority('live', 'owner-a');
+  const page = await loadPresence(fakeWindow, meter);
+  // Ripples on the band's upper edge: local tops of the path's points above the centre line.
   const ripples = () => {
-    const d = meter.querySelector('.voice-presence-wave')!.attributes.get('d') ?? '';
-    const ys = [...d.matchAll(/(?:M|, ) ?(-?[\d.]+) (-?[\d.]+)(?= C| L| Z|$)/g)]
+    const d = wave.attributes.get('d') ?? '';
+    const ys = [...d.matchAll(/(?:M|Q -?[\d.]+ -?[\d.]+) (-?[\d.]+) (-?[\d.]+)/g)]
       .map((match) => Number(match[2]))
-      .filter((y) => y < 28);
-    // A top is where the edge turns from rising (y falling) to falling,
-    // ignoring steps too small to see.
+      .filter((y) => y < 27.5);
     let tops = 0;
     let rising: boolean | null = null;
     let anchor = ys[0];
     for (const y of ys.slice(1)) {
-      if (Math.abs(y - anchor) < 0.3) continue;
+      if (Math.abs(y - anchor) < 0.15) continue;
       const nowRising = y < anchor;
       if (rising === true && !nowRising) tops += 1;
       rising = nowRising;
@@ -172,26 +193,135 @@ test('a higher note draws denser ripples along the band; an unpitched one draws 
     }
     return tops;
   };
-  const steady = (f0Hz: number | null, pitchConfidence: number) => {
-    for (let i = 0; i < 24; i += 1) {
-      fakeWindow.emit('relay-room-mic-presence', { ...presenceFrame('owner-a', 1), f0Hz, pitchConfidence });
-    }
-    return ripples();
-  };
-
   try {
-    const moduleUrl = new URL('../public/mic-presence.js', import.meta.url);
-    moduleUrl.searchParams.set('runtime-test', `${Date.now()}-${Math.random()}`);
-    await import(moduleUrl.href);
-
-    assert.equal(steady(null, 0), 0, 'no pitch: a smooth edge');
-    const low = steady(130.8, 0.95);
-    const high = steady(523.3, 0.95);
-    // Both halves together: about 2 x 4.4 ripples at C3 and 2 x 14 at C5.
-    assert.ok(low >= 7 && low <= 12, `C3 draws about nine ripples (${low})`);
-    assert.ok(high >= 24, `C5 draws about twenty-eight ripples, every one visible (${high})`);
+    sing(fakeWindow, 'owner-a', 1, { f0Hz: null, pitchConfidence: 0 });
+    const flat = ripples();
+    sing(fakeWindow, 'owner-a', 1, { f0Hz: 130.8, pitchConfidence: 0.95 });
+    const low = ripples();
+    sing(fakeWindow, 'owner-a', 1, { f0Hz: 523.3, pitchConfidence: 0.95 });
+    const high = ripples();
+    assert.ok(flat <= 2, `no pitch: a smooth edge (${flat})`);
+    assert.ok(low > flat, `a low note ripples (${low})`);
+    assert.ok(high > low * 2, `a high note ripples much more densely (${high} vs ${low})`);
   } finally {
-    globals.window = previous.window;
-    globals.document = previous.document;
+    page.restore();
+  }
+});
+
+test('the band is drawn at its own size: a wider band shows more of the past, at the same ripple spacing', async () => {
+  // Upper-edge tops of the path, as x positions in the band's own pixels.
+  const tops = (wave: FakeSvgNode, centerY: number) => {
+    const d = wave.attributes.get('d') ?? '';
+    const points = [...d.matchAll(/(?:M|Q -?[\d.]+ -?[\d.]+) (-?[\d.]+) (-?[\d.]+)/g)]
+      .map((match) => ({ x: Number(match[1]), y: Number(match[2]) }))
+      .filter((point) => point.y < centerY - 0.5);
+    // Same hysteresis as the ripple count above: a top is where a real rise turns.
+    const out: number[] = [];
+    let rising: boolean | null = null;
+    let anchor = points[0];
+    for (const point of points.slice(1)) {
+      if (Math.abs(point.y - anchor.y) < 0.15) continue;
+      const nowRising = point.y < anchor.y;
+      if (rising === true && !nowRising) out.push(anchor.x);
+      rising = nowRising;
+      anchor = point;
+    }
+    return out;
+  };
+  const spacing = (xs: number[]) => {
+    const gaps = xs.slice(1).map((x, i) => x - xs[i]).sort((p, q) => p - q);
+    return gaps[Math.floor(gaps.length / 2)];
+  };
+  const bands: Record<string, { xs: number[]; viewBox?: string; baseline?: string; right: number; points: number }> = {};
+  for (const width of [350, 480, 2560]) {
+    const fakeWindow = new FakeWindow();
+    const { meter, wave, svg, baseline } = fakeMeter({ width, height: 68 });
+    fakeWindow.relayProductAuthority = authority('live', 'owner-a');
+    const page = await loadPresence(fakeWindow, meter);
+    try {
+      sing(fakeWindow, 'owner-a', 1, { f0Hz: 523.3, pitchConfidence: 0.95 });
+      // Enough voice to fill even a computer's band: the wave is drawn only where there is sound.
+      for (let i = 0; i < 160; i += 1) fakeWindow.emit('relay-room-mic-presence', presenceFrame('owner-a', 1, { rmsDbfs: -20, f0Hz: 523.3, pitchConfidence: 0.95 }));
+      const xs = [...(wave.attributes.get('d') ?? '').matchAll(/(?:M|L|Q -?[\d.]+ -?[\d.]+) (-?[\d.]+) -?[\d.]+/g)].map((m) => Number(m[1]));
+      bands[width] = { xs: tops(wave, 34), viewBox: svg.attributes.get('viewBox'), baseline: baseline.attributes.get('d'), right: Math.max(...xs), points: xs.length };
+    } finally {
+      page.restore();
+    }
+  }
+  assert.equal(bands[350].viewBox, '0 0 350 68');
+  assert.equal(bands[480].viewBox, '0 0 480 68', 'drawn in the band\'s own pixels, not stretched from 320');
+  assert.equal(bands[480].baseline, 'M 0 34 L 480 34');
+  assert.ok(bands[480].right > 470, `the band reaches its own edge (${bands[480].right})`);
+  assert.ok(bands[480].xs.length > bands[350].xs.length, 'the wider band shows more ripples, not wider ones');
+  assert.ok(bands[2560].right > 2550, `a computer's full-width band is drawn to its edge (${bands[2560].right})`);
+  assert.ok(Math.abs(spacing(bands[2560].xs) - spacing(bands[350].xs)) <= 1.5, 'and ripples at the same spacing');
+  // One slot every 9 px on every band: the drawing's points per pixel do not thin out.
+  const density = (width: number) => bands[width].points / width;
+  assert.ok(Math.abs(density(2560) / density(350) - 1) < 0.05, `history is not stretched (${density(350)} vs ${density(2560)} points per px)`);
+  const narrow = spacing(bands[350].xs);
+  const wide = spacing(bands[480].xs);
+  assert.ok(Math.abs(wide - narrow) <= 1.5, `one note, one spacing in pixels (${narrow} vs ${wide})`);
+});
+
+test('the wave is drawn only where there is sound, so a quiet stretch shows the light alone', async () => {
+  const fakeWindow = new FakeWindow();
+  const { meter, wave } = fakeMeter({ width: 350, height: 68 });
+  fakeWindow.relayProductAuthority = authority('live', 'owner-a');
+  const page = await loadPresence(fakeWindow, meter);
+  try {
+    sing(fakeWindow, 'owner-a', 1);
+    // The singer goes quiet: silence enters at the centre, the phrase flows out.
+    for (let i = 0; i < 8; i += 1) fakeWindow.emit('relay-room-mic-presence', presenceFrame('owner-a', 1, { rmsDbfs: -90, f0Hz: null, pitchConfidence: 0 }));
+    const d = wave.attributes.get('d') ?? '';
+    const xs = [...d.matchAll(/(?:M|L|Q -?[\d.]+ -?[\d.]+) (-?[\d.]+) -?[\d.]+/g)].map((m) => Number(m[1]));
+    assert.ok(xs.length > 0, 'the phrase is still on screen');
+    const nearest = Math.min(...xs.map((x) => Math.abs(x - 175)));
+    // A flat outline through the centre was a second line over the light: put
+    // down, it hid the light withdrawing.
+    assert.ok(nearest > 40, `nothing of the wave lies on the quiet centre (${nearest.toFixed(1)} px from it)`);
+    assert.equal((d.match(/M /g) ?? []).length, 2, 'one shape on each side of the quiet centre');
+  } finally {
+    page.restore();
+  }
+});
+
+test('putting the Mic down takes a phone\'s band of time on any screen, and only the light\'s once the band is quiet', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  try {
+    for (const width of [350, 2560]) {
+      const fakeWindow = new FakeWindow();
+      const { meter } = fakeMeter({ width, height: 68 });
+      fakeWindow.relayProductAuthority = authority('live', 'owner-a');
+      const page = await loadPresence(fakeWindow, meter);
+      try {
+        sing(fakeWindow, 'owner-a', 1);
+        fakeWindow.emit('relay-product-authority', authority('free', null));
+        assert.equal(meter.dataset.phase, 'draining');
+        mock.timers.tick(19 * 80);
+        assert.equal(meter.dataset.phase, 'draining', `${width} px: the last phrase is still flowing out`);
+        mock.timers.tick(80);
+        assert.equal(meter.dataset.phase, 'free', `${width} px: free after 20 slots (1.6 s), not one per 9 px`);
+      } finally {
+        page.restore();
+      }
+    }
+    // A fresh page: node's mocked setInterval keeps firing an interval that
+    // cleared itself in its own callback, so the drains above are not reused.
+    const fakeWindow = new FakeWindow();
+    const { meter } = fakeMeter({ width: 2560, height: 68 });
+    fakeWindow.relayProductAuthority = authority('live', 'owner-a');
+    const page = await loadPresence(fakeWindow, meter);
+    try {
+      fakeWindow.emit('relay-product-authority', authority('free', null));
+      assert.equal(meter.dataset.phase, 'draining');
+      mock.timers.tick(5 * 80);
+      assert.equal(meter.dataset.phase, 'draining', 'the light withdraws (420 ms) before Take Mic opens');
+      mock.timers.tick(80);
+      assert.equal(meter.dataset.phase, 'free', 'a quiet band frees the Mic as soon as the light is in');
+    } finally {
+      page.restore();
+    }
+  } finally {
+    mock.timers.reset();
   }
 });

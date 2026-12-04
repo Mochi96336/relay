@@ -41,7 +41,7 @@ test('holder Change song is visible as a real phone touch target instead of tiny
   assert.match(song, /data-playback-role="holder"\]\[data-song-editing="false"\] \.youtube-form[\s\S]*?display: none;/);
 });
 
-test('Room Mic is one centered full-bleed envelope backed by one 20-sample measured history', () => {
+test('Room Mic is one centered full-bleed envelope drawn at its own size from a measured history', () => {
   assert.match(composition, /\.voice-input-evidence \{[\s\S]*?width: 100vw;[\s\S]*?margin: var\(--space-related\) calc\(50% - 50vw\) 2px;/);
   assert.match(composition, /\.voice-input-meter \{[\s\S]*?width: 100%;[\s\S]*?max-width: none;[\s\S]*?height: 56px;/);
   assert.match(composition, /-webkit-mask-image: linear-gradient\(to right, transparent 0%, #000 6%, #000 94%, transparent 100%\);/);
@@ -52,12 +52,17 @@ test('Room Mic is one centered full-bleed envelope backed by one 20-sample measu
   assert.match(model, /MIC_PRESENCE_SLICE_COUNT = 20/);
   assert.match(model, /MIC_PRESENCE_BAND_COUNT = 5/);
   assert.match(model, /export function centerOriginX/);
-  assert.match(presence, /CENTER_Y = VIEWBOX_HEIGHT \/ 2/);
-  assert.match(presence, /presenceSliceGeometry/);
-  assert.match(presence, /envelopePath\(drawn\)/);
-  assert.match(presence, /smoothPath\(upper\)/);
+  // Drawn in pixels at the band's measured size, never stretched: a slot
+  // every 9 px (20 on a phone), more of the past on a wider band.
+  assert.match(presence, /const PX_PER_SLOT = 9;/);
+  assert.match(presence, /centerY = height \/ 2;/);
+  assert.match(presence, /svg\?\.setAttribute\('viewBox', `0 0 \$\{width\} \$\{height\}`\);/);
+  assert.match(presence, /new ResizeObserver\(measure\)\.observe\(meter\)/);
+  assert.match(presence, /const wavelength = density > 0 \? RIPPLE_REFERENCE_PX \/ density : 0;/,
+    'a note ripples at one spacing in pixels on every screen');
+  assert.match(presence, /smooth\(upper\)/);
   assert.match(liveStatus, /MIC_PRESENCE_TELEMETRY_INTERVAL_MS = 80/);
-  assert.match(presence, /event\.detail\?\.spectrumBands/);
+  assert.match(presence, /bands\.length !== MIC_PRESENCE_BAND_COUNT/);
   assert.doesNotMatch(composition, /grid-template-columns: repeat\(10/);
   assert.doesNotMatch(presence, /voice-presence-slice|voice-presence-shape|voice-presence-band/);
 });
@@ -68,9 +73,9 @@ test('visible Room Mic waveform never consumes local capture events directly', (
 });
 
 test('Room Mic evidence expires when authoritative telemetry stops instead of freezing forever', () => {
-  assert.match(presence, /ROOM_EVIDENCE_STALE_MS = 320/);
-  assert.match(presence, /roomStaleTimer = setTimeout/);
-  assert.match(presence, /sourceKey !== expectedSourceKey/);
+  assert.match(presence, /const STALE_MS = 320;/);
+  assert.match(presence, /staleTimer = setTimeout/);
+  assert.match(presence, /if \(sourceKey === source\) resetVoice\(\);/);
 });
 
 test('frequency evidence remains truthful timbre data and is not painted as fake pitch', () => {
@@ -82,10 +87,29 @@ test('frequency evidence remains truthful timbre data and is not painted as fake
   assert.match(composition, /not[\s\S]*presented as musical pitch until a real F0 estimate exists/);
   assert.doesNotMatch(presence, /WebSocket|mix-health/);
   // Animation frames only ease the drawn band toward the latest measured
-  // shape and stop once it arrives; no motion exists without a measurement.
-  assert.match(presence, /if \(moving\) frame = animationFrame\(step\);/);
-  assert.match(presence, /if \(frame === null\) frame = animationFrame\(step\);/);
-  assert.equal(presence.match(/animationFrame\(step\)/g)?.length, 2);
+  // shape, or light / put out the line on a change of the Mic, and stop once
+  // there; no motion exists without a measurement or a state change.
+  assert.match(presence, /if \(animationFrame && \(easing \|\| \(lighting > 0 && lighting < 1\) \|\| dousing < 1\)\) schedule\(\);/);
+  // The line is continuous through the Mic's life: the light starts as wide
+  // as Take Mic's label, withdraws to the centre when the Mic is put down, and
+  // Take Mic opens only after; the band's line has the free line's ink.
+  assert.match(presence, /const label = before === 'free' && takeLineShown\(\);\s+igniteFrom = label \? Math\.min\(labelReach, centerX\) : 0;/);
+  assert.match(presence, /dousedAt = name === 'draining' && ignitedAt !== null \? now\(\) : null;/);
+  assert.match(presence, /&& tick \* SLOT_MS >= IGNITE_MS;/);
+  const actions = readFileSync(new URL('../public/action-language.css', import.meta.url), 'utf8');
+  assert.match(actions, /\.voice-presence-baseline \{ stroke: rgba\(238, 234, 226, \.22\); \}/);
+  assert.match(actions, /background: rgba\(238, 234, 226, \.22\);/, 'the free line uses the same ink');
+  // The band alone decides which line the stage shows, through plain body
+  // attributes (Safari did not re-match the :has() rules): the buttons hear
+  // the room on another connection, up to 250 ms apart. Take Mic waits while
+  // the band is still live, and the band's dim line holds the place while it
+  // is still free but Take Mic has gone.
+  assert.match(presence, /document\.body\.dataset\.micLine = name;/);
+  assert.match(presence, /document\.body\.dataset\.takeLine = on \? 'on' : 'off';/);
+  assert.match(actions, /body:is\(\[data-mic-line="starting"\], \[data-mic-line="live"\], \[data-mic-line="draining"\]\) #start-publisher:not\(\[data-presence-label\]\) \{\s*display: none !important;/);
+  assert.match(actions, /body\[data-mic-line="free"\]\[data-take-line="off"\] \.performance-stage > \.voice-input-evidence \{\s*display: flex;/);
+  assert.doesNotMatch(actions, /:has\(\.voice-input-meter\[data-phase="(?:starting|live|draining|free)"\]\)|:has\(\.voice-input-meter:is/);
+  assert.equal(presence.match(/animationFrame\(draw\)/g)?.length, 1);
   assert.doesNotMatch(state, /@keyframes|voice-breathe|preparing-pulse/);
   assert.doesNotMatch(composition, /@keyframes|voice-breathe|preparing-pulse/);
 });
@@ -96,7 +120,7 @@ test('new Mic evidence stays at exact center while one stored history mirrors ou
   assert.match(model, /right: safeWidth \/ 2 \+ distance/);
   assert.match(model, /const next = \[\.\.\.previous, createPresenceSlice/);
   // Both halves are drawn from the one history, the newest slice shared at the centre.
-  assert.match(presence, /\[\.\.\.halfPoints\('left'\)\.reverse\(\), \.\.\.halfPoints\('right'\)\.slice\(1\)\]/);
+  assert.match(presence, /\[\.\.\.half\(-1\)\.reverse\(\), \.\.\.half\(1\)\.slice\(1\)\]/);
 });
 
 test('performance actions stay in Sing -> Record -> Adjust -> Review order', () => {
@@ -119,7 +143,7 @@ test('Room Mic presence is visible to listeners and self owners through the same
   assert.match(state, /body\[data-self-mic="live"\] \.voice-copy strong \{[\s\S]*?font-size: var\(--font-display\)/);
   assert.match(state, /\.voice-input-evidence \{[\s\S]*?display: none;/);
   assert.match(state, /body\[data-self-mic="live"\] \.voice-presence-wave[\s\S]*?stroke: rgba\(247, 244, 237, \.82\);/);
-  assert.match(presence, /`room:\$\{ownerId\}:\$\{generation\}`/);
+  assert.match(presence, /`room:\$\{detail\.ownerId\}:\$\{generation\}`/);
   assert.doesNotMatch(presence, /if \(localActive\) return;/);
 });
 

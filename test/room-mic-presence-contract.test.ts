@@ -19,15 +19,20 @@ const appCode = sourceCode(app);
 const liveStatusCode = sourceCode(liveStatus);
 const presenceCode = sourceCode(presence);
 
-test('local capture telemetry remains available without owning the visible waveform', () => {
+test('local capture telemetry draws only the holder\'s own band, and only while the room confirms it', () => {
   // Graph behavior tests verify the actual Worker URL/configuration; the page
   // keeps telemetry projection while its graph owns the visualization resource.
   assert.match(appCode, /createMicCaptureGraph/);
   assert.match(appCode, /parseMicVisualAnalysis/);
   assert.match(appCode, /pitchConfidence/);
   assert.match(appCode, /dispatchRelayEvent\('relay-local-mic-level'/);
-  assert.doesNotMatch(presenceCode, /relay-local-mic-level/);
-  assert.doesNotMatch(presenceCode, /local:/);
+  // The holder sees its own voice without a control round trip (~310 ms);
+  // the room's copy of that voice only confirms the room is receiving it.
+  const takeLocal = functionCode(presence, 'takeLocal');
+  assert.match(takeLocal, /if \(!ownVoice\(\) \|\| detail\?\.active !== true\) return;/);
+  assert.match(takeLocal, /if \(!roomConfirms\(at\)\) \{[\s\S]*?push\(empty\(\)\);[\s\S]*?return;/);
+  assert.match(presenceCode, /if \(ownVoice\(\)\) \{ roomAt = now\(\); return; \}/,
+    'the room\'s copy of this phone\'s own voice is never drawn a second time');
 });
 
 test('Room Mic telemetry is accepted only from current authenticated Mic owner and generation', () => {
@@ -62,7 +67,7 @@ test('visible waveform has one semantic source category for remote and self owne
   assert.match(liveStatusCode, /message\.type === 'room-mic-presence'/);
   assert.match(liveStatusCode, /relay-room-mic-presence/);
   assert.match(presenceCode, /window\.addEventListener\('relay-room-mic-presence'/);
-  assert.match(presenceCode, /room:\$\{ownerId\}:\$\{generation\}/);
+  assert.match(presenceCode, /room:\$\{detail\.ownerId\}:\$\{generation\}/);
   assert.doesNotMatch(presenceCode, /localActive|if \(localActive\) return/);
   assert.match(stateCss, /body\[data-room-mic="live"\] \.voice-input-evidence[\s\S]*?display: flex;/);
 });
@@ -73,25 +78,27 @@ test('owner or generation change and stale Room Mic evidence clear the old visua
   assert.match(renderRoomMicState, /if \(!live \|\| ownerChanged\)/);
 
   const append = functionCode(presence, 'append');
-  assert.match(append, /if \(source !== sourceKey\) reset\(source\)/);
-  const staleTimer = functionCode(presence, 'armRoomStaleTimer');
-  assert.match(staleTimer, /ROOM_EVIDENCE_STALE_MS/);
+  // A new voice flows in while the last one flows out: the slots stay, the
+  // floor and pitch history start over.
+  assert.match(append, /if \(source !== sourceKey\) resetVoice\(source, \{ keepSlots: true \}\)/);
+  assert.match(append, /staleTimer = setTimeout\([\s\S]*?if \(sourceKey === source\) resetVoice\(\);[\s\S]*?STALE_MS\)/);
 
   const eventStart = presenceCode.indexOf("window.addEventListener('relay-room-mic-presence'");
-  const eventEnd = presenceCode.indexOf('adoptRoomAuthority(window.relayProductAuthority ?? null);', eventStart);
+  const eventEnd = presenceCode.indexOf("window.addEventListener('relay-local-mic-level'", eventStart);
   assert.ok(eventStart >= 0 && eventEnd > eventStart, 'Room Mic presence event handler must stay structurally identifiable');
   const eventBody = presenceCode.slice(eventStart, eventEnd);
-  assert.match(eventBody, /if \(event\.detail\?\.active !== true\) \{[\s\S]*?reset\(\);[\s\S]*?return;/);
+  assert.match(eventBody, /if \(detail\.active !== true\) return;/);
+  assert.match(eventBody, /if \(!authority\.live \|\| detail\.ownerId !== authority\.ownerId\) return;/,
+    'only the authoritative live owner draws');
 });
 
 test('center-origin production renderer mirrors one history and never uses five bands as pitch', () => {
-  const halfPoints = functionCode(presence, 'halfPoints');
-  assert.match(halfPoints, /presenceSliceGeometry/);
-  assert.match(halfPoints, /centerOriginX/);
-  assert.match(halfPoints, /here\.density/, 'pitch density, not the five bands, shapes the ripple');
+  const half = functionCode(presence, 'half');
+  assert.match(half, /here\.density/, 'pitch density, not the five bands, shapes the ripple');
+  assert.match(half, /Math\.cos\(phase\)/, 'a ripple crest, not a notch, sits at the centre');
 
-  const targetPoints = functionCode(presence, 'targetPoints');
-  assert.match(targetPoints, /halfPoints\('left'\)\.reverse\(\)/);
-  assert.match(targetPoints, /halfPoints\('right'\)\.slice\(1\)/);
+  const targets = functionCode(presence, 'targets');
+  assert.match(targets, /half\(-1\)\.reverse\(\)/);
+  assert.match(targets, /half\(1\)\.slice\(1\)/);
   assert.doesNotMatch(presenceCode, /centroid/);
 });

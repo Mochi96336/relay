@@ -37,10 +37,10 @@ test('performance task keeps local capture diagnostic while visible Mic evidence
   assert.match(app, /spectrumBands/);
   assert.doesNotMatch(app, /latestMixHealth\?\.micPeakDbfs/);
   assert.equal(liveIa.includes("'./mic-presence.js'"), true);
-  assert.doesNotMatch(micPresence, /relay-local-mic-level/,
-    'local capture telemetry must not directly paint the normal Room Mic waveform');
+  assert.match(micPresence, /if \(!ownVoice\(\) \|\| detail\?\.active !== true\) return;/,
+    'local capture paints only the holder\'s own band');
   assert.match(micPresence, /relay-product-authority/);
-  assert.match(micPresence, /ownerId !== authoritativeRoomOwnerId/);
+  assert.match(micPresence, /detail\.ownerId !== authority\.ownerId/);
 });
 
 test('input ribbon follows the authoritative Room Mic', () => {
@@ -49,8 +49,7 @@ test('input ribbon follows the authoritative Room Mic', () => {
   assert.match(liveState, /body\[data-room-mic="live"\] \.voice-presence-wave/);
   assert.doesNotMatch(micPresence, /localActive/,
     'self capture must not outrank the authoritative room projection');
-  assert.match(micPresence, /roomAuthorityFresh/);
-  assert.match(micPresence, /authoritativeRoomLive/);
+  assert.match(micPresence, /authority = \{ fresh, live: fresh && mic\.state === 'live' && ownerId !== null, ownerId \};/);
   assert.match(liveComposition, /\.voice-presence-svg/);
   assert.doesNotMatch(capture, /measureSpectrumBands|measureF0|runFft/);
 });

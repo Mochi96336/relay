@@ -587,7 +587,9 @@ test('production DOM: recording stays one row through blocked readiness and morp
   await expect(record).toBeDisabled();
   await expect(status).toBeHidden();
   // The singer's layout arrives with the press (the Mic gain rail opens),
-  // so the floor settles here and the first audio moves nothing.
+  // so the floor settles here and the first audio moves nothing. The rail
+  // grows in, so Record slides up: measure once it has.
+  await expect.poll(() => page.locator('#mic-live-control').evaluate((node) => node.getBoundingClientRect().height)).toBe(44);
   const startingSlot = await strip.boundingBox();
   expect(startingSlot).not.toBeNull();
   expect(Math.abs(startingSlot.height - blockedSlot.height)).toBeLessThan(1);

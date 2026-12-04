@@ -61,8 +61,14 @@ export type TakeLoudnessSummary = {
   integratedLufs: { voice: number | null; backing: number | null; mix: number | null };
   /** Voice loudness over only the seconds it was singing. */
   singingVoiceLufs: number | null;
-  /** Seconds the voice was singing, with or without the song. */
+  /** Seconds the voice was singing, with or without the song. Premixed seconds never count. */
   singingSeconds: number;
+  /**
+   * Seconds the Mic carried a premixed local file (local file mode): its
+   * stem is voice and song in one signal, so it is not judged as singing
+   * and gives no voice-to-song difference.
+   */
+  premixedSeconds: number;
   /** Voice minus song short-term loudness, sampled each second the voice sang over the song. */
   vocalToBackingDb: Spread | null;
   /** How many seconds `vocalToBackingDb` is drawn from: those the voice sang while the song played. */
@@ -77,8 +83,10 @@ export type TakeLoudnessSummary = {
 export type Spread = { p10: number; p50: number; p90: number };
 
 export type TakeSongLoudness = {
-  /** YouTube video ID, `local:<title>`, or null for no song. */
+  /** YouTube video ID, `local:<title>` while the file plays, or null for no song. */
   song: string | null;
+  /** The Mic carried a premixed local file: no singing or difference is read from it. */
+  premixed: boolean;
   startSecond: number;
   seconds: number;
   backingLufs: number | null;
@@ -90,14 +98,15 @@ export type TakeSongLoudness = {
 
 type Segment = {
   song: string | null;
+  premixed: boolean;
   startBlock: number;
   backing: IntegratedLoudness;
   singingVoice: IntegratedLoudness;
   differences: number[];
 };
 
-function segment(song: string | null, startBlock: number): Segment {
-  return { song, startBlock, backing: new IntegratedLoudness(), singingVoice: new IntegratedLoudness(), differences: [] };
+function segment(song: string | null, premixed: boolean, startBlock: number): Segment {
+  return { song, premixed, startBlock, backing: new IntegratedLoudness(), singingVoice: new IntegratedLoudness(), differences: [] };
 }
 
 type Active = {
@@ -111,6 +120,8 @@ type Active = {
   differences: number[];
   segments: Segment[];
   song: string | null;
+  premixed: boolean;
+  premixedBlocks: number;
   failed: boolean;
 };
 
@@ -158,7 +169,7 @@ export class TakeStemRecorder {
   }
 
   /** The same frame the Take just wrote, with each source's share of it. */
-  append(takeId: string, frame: Buffer, stems: MixFrameStems, song: string | null = null) {
+  append(takeId: string, frame: Buffer, stems: MixFrameStems, song: string | null = null, premixed = false) {
     if (this.active && this.active.takeId !== takeId) this.finish();
     if (!this.active) {
       if (this.passedTakeId === takeId) return;
@@ -170,6 +181,7 @@ export class TakeStemRecorder {
     const active = this.active!;
     if (active.failed) return;
     active.song = song;
+    active.premixed = premixed;
     try {
       active.voice.append(stems.voice);
       active.backing.append(stems.backing);
@@ -226,6 +238,8 @@ export class TakeStemRecorder {
         differences: [],
         segments: [],
         song: null,
+        premixed: false,
+        premixedBlocks: 0,
         failed: false,
       };
       return true;
@@ -248,12 +262,16 @@ export class TakeStemRecorder {
       integrated.backing.add(meters.backing.momentaryMeanSquare);
       integrated.mix.add(meters.mix.momentaryMeanSquare);
       let current = active.segments.at(-1);
-      if (!current || current.song !== active.song) {
-        current = segment(active.song, active.blocks);
+      if (!current || current.song !== active.song || current.premixed !== active.premixed) {
+        current = segment(active.song, active.premixed, active.blocks);
         active.segments.push(current);
       }
       active.blocks += 1;
       current.backing.add(meters.backing.momentaryMeanSquare);
+      if (active.premixed) {
+        active.premixedBlocks += 1;
+        continue;
+      }
 
       const voiceMomentary = meters.voice.momentaryLufs;
       const singing = voiceMomentary !== null && voiceMomentary > VOCAL_ACTIVE_MOMENTARY_LUFS;
@@ -370,12 +388,14 @@ function summarize(active: Active, sampleCount: number): TakeLoudnessSummary {
     },
     singingVoiceLufs: round(active.singingVoice.lufs),
     singingSeconds: Math.round(active.singingVoice.blockCount / 10),
+    premixedSeconds: Math.round(active.premixedBlocks / 10),
     vocalToBackingDb: spread(active.differences),
     vocalToBackingSeconds: active.differences.length,
     songs: active.segments.map((part, index) => {
       const endBlock = active.segments[index + 1]?.startBlock ?? active.blocks;
       return {
         song: part.song,
+        premixed: part.premixed,
         startSecond: Math.round(part.startBlock / 10),
         seconds: Math.round((endBlock - part.startBlock) / 10),
         backingLufs: round(part.backing.lufs),

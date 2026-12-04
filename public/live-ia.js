@@ -190,6 +190,7 @@ moreMenu?.querySelectorAll('[data-relay-locale]').forEach((button) => {
 
 for (const modulePath of [
   './mic-presence.js',
+  './mic-menu.js',
   './people-ui.js',
 ]) {
   import(modulePath).catch((error) => {

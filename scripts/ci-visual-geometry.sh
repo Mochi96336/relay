@@ -4,7 +4,7 @@ set -e -o pipefail
 
 mkdir -p screenshots
 
-live_states=(empty listener no-song sound-held lyrics change-song duet-invite duet singer takeover recording reconnecting people more system)
+live_states=(empty listener no-song sound-held lyrics change-song duet-invite duet singer mic-retry takeover recording reconnecting people more system)
 
 for state in "${live_states[@]}"; do
   npx -y playwright@1.55.0 screenshot \
@@ -16,7 +16,7 @@ for state in "${live_states[@]}"; do
     "screenshots/${state}.png"
 done
 
-for state in empty listener singer takeover recording reconnecting people more; do
+for state in empty listener singer mic-retry takeover recording reconnecting people more; do
   npx -y playwright@1.55.0 screenshot \
     --browser chromium \
     --viewport-size="1024,768" \

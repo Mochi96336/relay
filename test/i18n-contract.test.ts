@@ -123,7 +123,7 @@ test('Live feature copy registers through the base relayI18n provider', () => {
 
   assert.match(baseCopy, /'mic\.release': '放 Mic'/);
   assert.match(baseCopy, /'mic\.takeover': '接手 Mic'/);
-  assert.match(baseCopy, /'mic\.takeoverPrompt': '目前是 \{name\} 在使用 Mic。'/);
+  assert.match(baseCopy, /'mic\.takeoverPrompt': '接手後，\{name\} 的 Mic 會停止。'/);
   assert.match(liveCopy, /'recording\.failed': '錄音未完成'/);
   assert.match(liveCopy, /'takeHistory\.notice\.release': '拿著 Mic 時不能播放錄音。'/);
   assert.match(liveCopy, /'roomSound\.label': '房間聲音'/);

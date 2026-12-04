@@ -46,9 +46,9 @@ test('Mic presenter keys are exactly the base-owned action vocabulary', () => {
   assert.match(base, /'mic\.take': 'Take Mic'/);
   assert.match(base, /'mic\.release': 'Release Mic'/);
   assert.match(base, /'mic\.takeover': 'Take over Mic'/);
-  assert.match(base, /'mic\.takeoverPrompt': '\{name\} is using Mic\.'/);
+  assert.match(base, /'mic\.takeoverPrompt': '\{name\}’s Mic stops when you take over\.'/);
   assert.match(base, /'mic\.take': '拿 Mic'/);
   assert.match(base, /'mic\.release': '放 Mic'/);
   assert.match(base, /'mic\.takeover': '接手 Mic'/);
-  assert.match(base, /'mic\.takeoverPrompt': '目前是 \{name\} 在使用 Mic。'/);
+  assert.match(base, /'mic\.takeoverPrompt': '接手後，\{name\} 的 Mic 會停止。'/);
 });

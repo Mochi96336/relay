@@ -45,6 +45,7 @@
     <link rel="modulepreload" href="/mic-capture-recovery.js" />
     <link rel="modulepreload" href="/mic-diagnostics-model.js" />
     <link rel="modulepreload" href="/mic-media-path-recovery.js" />
+    <link rel="modulepreload" href="/mic-menu.js" />
     <link rel="modulepreload" href="/mic-opus-trial.js" />
     <link rel="modulepreload" href="/mic-presence-model.js" />
     <link rel="modulepreload" href="/mic-presence.js" />
@@ -115,6 +116,15 @@
             <summary aria-label="Menu / 選項"><span aria-hidden="true">•••</span></summary>
             <div class="more-popover">
               <div class="more-actions">
+                <button id="take-over-mic" class="more-action" type="button" hidden><span data-i18n="mic.takeover">Take over Mic</span></button>
+                <div id="mic-takeover" class="takeover-row" aria-live="polite" hidden>
+                  <span id="mic-takeover-copy"></span>
+                  <div class="inline-actions">
+                    <button id="confirm-takeover" type="button" data-i18n="mic.take">Take mic</button>
+                    <button id="cancel-takeover" class="text-action" type="button" data-i18n="mic.cancel">Cancel</button>
+                  </div>
+                </div>
+                <button id="take-over-second-mic" class="more-action" type="button" hidden><span data-i18n="choir.takeOver">Take over second Mic</span></button>
                 <button id="calibrate-timing" class="more-action" type="button" hidden disabled>
                   <span class="calibrate-timing-label">Realign</span>
                   <span id="timing-active-value" class="calibrate-timing-value" aria-live="polite">—</span>
@@ -241,28 +251,23 @@
           </div>
         </div>
 
-        <div class="voice-copy" aria-live="polite">
-          <strong id="live-state-title" data-i18n="voice.connecting">Connecting…</strong>
-          <span id="live-state-detail"></span>
+        <div class="voice-copy">
+          <div class="voice-action">
+            <button id="choir-invite-open" class="choir-invite-open" type="button" hidden data-i18n="choir.invite">Take second Mic</button>
+            <button id="choir-withdraw" class="text-action" type="button" hidden data-i18n="choir.withdraw">Release second Mic</button>
+          </div>
+          <strong id="live-state-title" aria-live="polite" data-i18n="voice.connecting">Connecting…</strong>
+          <span id="live-state-detail" aria-live="polite"></span>
           <button id="room-sound-mic-hint" class="room-sound-hint" type="button" hidden></button>
         </div>
 
         <div class="mic-actions">
           <button id="start-publisher" class="mic-primary" type="button" data-i18n="mic.take">Take mic</button>
           <button id="release-mic" class="text-action" type="button" hidden data-i18n="mic.release">Release mic</button>
-          <button id="choir-invite-open" class="choir-invite-open" type="button" hidden data-i18n="choir.invite">+ 副 Mic</button>
-          <button id="choir-withdraw" class="text-action" type="button" hidden data-i18n="choir.withdraw">離開副 Mic</button>
         </div>
 
         <p id="choir-capture-notice" class="microcopy" role="status" hidden></p>
 
-        <div id="mic-takeover" class="takeover-row" aria-live="polite" hidden>
-          <span id="mic-takeover-copy"></span>
-          <div class="inline-actions">
-            <button id="confirm-takeover" type="button" data-i18n="mic.take">Take mic</button>
-            <button id="cancel-takeover" class="text-action" type="button" data-i18n="mic.cancel">Cancel</button>
-          </div>
-        </div>
 
 
         <div id="song-lyrics-slot">

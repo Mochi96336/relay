@@ -47,9 +47,10 @@ Everything else is open and typographic. Separate things with spacing first, the
 
 Two controls look different only if they do different kinds of things, and they look alike only if they do the same kind of thing.
 
-- **Commit actions** change who holds the room or what the room plays: Take Mic, confirm takeover, Load. They are physical buttons with a control corner, never pills.
+- **Commit actions** change who holds the room or what the room plays: Take Mic, Take second Mic, confirm takeover, Load. Each is the one strong mark of its place, never a pill. Take Mic is the line the Mic is drawn on, with the whole band to press. When this phone still holds the Mic but its capture has stopped, the same line says Retry Mic. Take second Mic and Release second Mic are strong words at the end of the sentence that names who sings. Load is the link field's own arrow. A takeover is confirmed inside the More menu, under the item that asked, as the commit word in full ink beside a muted Cancel: the menu is already the surface, so neither gets a fill.
+- **Taking over lives in the More menu.** Take over Mic and Take over second Mic stop someone who is singing, so they never sit on the stage beside that singer's band.
 - **Record is the deliberate exception.** It commits too, but it is pressed while someone sings, when the voice is the protagonist (§1). So it stays visually quiet: a typographic action in a stable 44 px row. Stop becomes a text action once elapsed time shows.
-- **Context and mode actions** change only this device's view, or enter or leave a mode: Lyrics, Change song and Done, Release Mic, Cancel, the room-sound toggle and language. They are typographic text actions, with no fill and no capsule. They get a 44 px touch area, but their visible shape stays text.
+- **Context and mode actions** change only this device's view, or enter or leave a mode: Lyrics, Change song and its Cancel, Release Mic, Cancel, the room-sound toggle and language. They are typographic text actions, with no fill and no capsule. They get a 44 px touch area, but their visible shape stays text.
 - Change song affects the whole room, but pressing it only opens the editor. The commit is Load, so the weight belongs on Load.
 
 `test/action-language-contract.test.ts` pins the commit buttons, Record, Stop and most of the text actions.
@@ -132,7 +133,6 @@ Choosing which step each place belongs to is the design decision. The lint only 
 The page does not meet these rules everywhere yet. Fix one, then remove it from this list.
 
 - **Change song is a capsule** (`song-surface.css`), against §3. It should be a text action like Lyrics.
-- **+ Second Mic and Take over second Mic are capsules** (`.choir-invite-open`), against §3. Joining or taking the second Mic changes who sings, so it is a commit action. The Lab's `duet` state shows it next to Take Mic.
 - **The name button in People** (`#identity-name`) measures 16 × 14 px, against §10.
 - **Release Mic is 29 px tall** while singing, against §10. Text actions keep their visible shape but still get a 44 px touch area.
 - **Record is 40 px wide**, against §10.

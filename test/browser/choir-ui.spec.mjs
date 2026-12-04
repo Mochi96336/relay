@@ -84,7 +84,7 @@ test('only someone other than the Mic owner sees + Second Mic, and one tap joins
   });
   const open = page.locator('#choir-invite-open');
   await expect(open).toBeVisible();
-  await expect(open).toHaveText('+ 副 Mic');
+  await expect(open).toHaveText('拿副 Mic');
   await open.click();
   expect(await page.evaluate(() => ({
     starts: window.__choirCaptureStarts, commands: window.__choirSent,
@@ -94,13 +94,16 @@ test('only someone other than the Mic owner sees + Second Mic, and one tap joins
   await consent(page, accepted);
   // Joined: the heading carries the duet's progress; the Mic row only offers leaving.
   await expect(page.locator('#choir-withdraw')).toBeVisible();
+  // The pointer still rests where it tapped; compare the two words at rest.
+  await page.mouse.move(0, 0);
   const buttonStyles = await page.evaluate(() => {
     const properties = ['borderRadius', 'borderWidth', 'backgroundColor', 'padding', 'fontSize', 'fontWeight', 'color'];
     const style = id => { const css = getComputedStyle(document.getElementById(id));
       return properties.map(property => css[property]); };
-    return { release: style('release-mic'), leave: style('choir-withdraw') };
+    return { take: style('choir-invite-open'), leave: style('choir-withdraw') };
   });
-  expect(buttonStyles.leave).toEqual(buttonStyles.release);
+  // Taking and releasing the second Mic are one pair of words at the end of the sentence.
+  expect(buttonStyles.leave).toEqual(buttonStyles.take);
   await expect(open).toBeHidden();
   await expect(page.locator('#start-publisher')).toBeHidden();
   // B's own Mic gain, in the same row the Mic owner has.
@@ -138,13 +141,17 @@ test('while someone else sings second, the button takes over without an extra st
   await openFixture(page, 'singerC', 'owner');
   await enable(page);
   await duet(page, 'singerB');
-  const open = page.locator('#choir-invite-open');
+  // Taking over the second Mic is in the More menu, not on the stage.
+  await expect(page.locator('#choir-invite-open')).toBeHidden();
+  await page.locator('#room-more > summary').click();
+  const open = page.locator('#take-over-second-mic');
   await expect(open).toBeVisible();
   await expect(open).toHaveText('接手副 Mic');
   // A re-translation of the page keeps the takeover label.
   await page.evaluate(() => window.relayI18n.applyStatic());
   await expect(open).toHaveText('接手副 Mic');
   await open.click();
+  await expect(page.locator('#room-more')).toHaveJSProperty('open', false);
   expect((await page.evaluate(() => window.__choirSent)).at(-1)).toEqual({ type: 'choir-secondary-join', expectedPrimaryId: 'owner', expectedSecondaryId: 'singerB' });
 
   await openFixture(page, 'singerB', 'owner');
@@ -308,10 +315,10 @@ test('B stops capture after the control recovery deadline', async ({ page }) => 
   await page.clock.install();
   await presence(page, false);
   const notice = page.locator('#choir-capture-notice');
-  await expect(notice).toHaveText('副 Mic 正在重新連線，這個頁面的麥克風仍開啟。');
+  await expect(notice).toHaveText('副 Mic 重新連線中…');
   await page.clock.fastForward(15_001);
   await expect(notice).toBeVisible();
-  await expect(notice).toHaveText('副 Mic 重新連線逾時，這個頁面已停止收音。房間連線恢復後可重新加入。');
+  await expect(notice).toHaveText('副 Mic 沒能重新連上，已停止收音。');
   await expect(page.locator('#choir-withdraw')).toBeHidden();
   await presence(page, true);
   expect(await page.evaluate(() => window.__choirSent.some(m => m.resume))).toBe(false);
@@ -341,7 +348,7 @@ test('a timed out join cannot be revived by a late accepted reply', async ({ pag
   await page.clock.install();
   await page.locator('#choir-invite-open').click();
   await page.clock.fastForward(8_001);
-  await expect(page.locator('#choir-capture-notice')).toHaveText('房間未及時確認副 Mic 連線，這個頁面已停止收音。請再試一次。');
+  await expect(page.locator('#choir-capture-notice')).toHaveText('副 Mic 沒接上，已停止收音。');
   await consent(page, accepted);
   await expect(page.locator('#choir-withdraw')).toBeHidden();
   await expect(page.locator('#choir-invite-open')).toBeEnabled();

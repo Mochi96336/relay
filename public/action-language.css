@@ -166,12 +166,16 @@
      full strength: the Mic is yours, no audio yet. The words are in the
      state line above (mic-presence.js sets meter[data-phase]).
    - live: the same lit baseline; your first sound grows out of its centre,
-     where you pressed. */
-.performance-stage > .mic-actions:has(> #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)) {
+     where you pressed.
+   - retry: this phone still holds the Mic but its capture stopped (the room
+     holds its place). The line is "Retry Mic", pressed the same way: it
+     starts this phone's Mic again. (It was a filled pill under the dimmed
+     band, a second look for the same act and a row of its own.) */
+.performance-stage > .mic-actions:has(> #start-publisher:not([data-presence-label="takeover"]):not([hidden]):not(:disabled)) {
   margin-top: var(--space-group);
   margin-inline: calc(50% - 50vw);
 }
-body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled) {
+body #start-publisher:not([data-presence-label="takeover"]):not([hidden]):not(:disabled) {
   display: flex;
   align-items: center;
   gap: var(--space-group);
@@ -186,8 +190,8 @@ body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled) {
   transition: color 120ms ease;
 }
 /* The line fades out at both screen edges, as the waveform does. */
-body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)::before,
-body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)::after {
+body #start-publisher:not([data-presence-label="takeover"]):not([hidden]):not(:disabled)::before,
+body #start-publisher:not([data-presence-label="takeover"]):not([hidden]):not(:disabled)::after {
   content: "";
   flex: 1;
   height: 1px;
@@ -196,20 +200,20 @@ body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)::a
   mask-image: linear-gradient(to right, transparent, #000 13%);
   transition: background-color 120ms ease;
 }
-body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)::after {
+body #start-publisher:not([data-presence-label="takeover"]):not([hidden]):not(:disabled)::after {
   -webkit-mask-image: linear-gradient(to left, transparent, #000 13%);
   mask-image: linear-gradient(to left, transparent, #000 13%);
 }
-#start-publisher:not([data-presence-label]):hover:not(:disabled) {
+#start-publisher:not([data-presence-label="takeover"]):hover:not(:disabled) {
   border: 0;
   background: transparent;
   color: #fff;
 }
-body #start-publisher:not([data-presence-label]):active:not(:disabled) {
+body #start-publisher:not([data-presence-label="takeover"]):active:not(:disabled) {
   color: #fff;
 }
-body #start-publisher:not([data-presence-label]):active:not(:disabled)::before,
-body #start-publisher:not([data-presence-label]):active:not(:disabled)::after {
+body #start-publisher:not([data-presence-label="takeover"]):active:not(:disabled)::before,
+body #start-publisher:not([data-presence-label="takeover"]):active:not(:disabled)::after {
   background: rgba(247, 244, 237, .82);
 }
 /* The Mic's life, drawn by mic-presence.js on the
@@ -244,6 +248,10 @@ body[data-mic-line="free"][data-take-line="off"] .performance-stage > .voice-inp
 body:is([data-mic-line="starting"], [data-mic-line="live"], [data-mic-line="draining"]) #start-publisher:not([data-presence-label]) {
   display: none !important;
 }
+/* Retry Mic is the same line: it steps aside while the band starts or drains. */
+body:is([data-mic-line="starting"], [data-mic-line="draining"]) #start-publisher[data-presence-label="retry"] {
+  display: none !important;
+}
 /* When the Mic comes free, "Take Mic" opens out of the centre of the line:
    the line's halves start joined under the label (mic-presence.js measures
    how far each reaches) and part while the label fades in. Transform and
@@ -251,19 +259,19 @@ body:is([data-mic-line="starting"], [data-mic-line="live"], [data-mic-line="drai
    the way growing them from font-size 0 did. */
 @keyframes mic-line-open { from { color: transparent; } }
 @keyframes mic-line-part { from { transform: scaleX(var(--mic-line-reach, 1)); } }
-body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled) {
+body #start-publisher:not([data-presence-label="takeover"]):not([hidden]):not(:disabled) {
   animation: mic-line-open 380ms cubic-bezier(.2, .7, .2, 1) both;
 }
-body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)::before,
-body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)::after {
+body #start-publisher:not([data-presence-label="takeover"]):not([hidden]):not(:disabled)::before,
+body #start-publisher:not([data-presence-label="takeover"]):not([hidden]):not(:disabled)::after {
   animation: mic-line-part 380ms cubic-bezier(.2, .7, .2, 1) both;
 }
-body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)::before { transform-origin: left center; }
-body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)::after { transform-origin: right center; }
+body #start-publisher:not([data-presence-label="takeover"]):not([hidden]):not(:disabled)::before { transform-origin: left center; }
+body #start-publisher:not([data-presence-label="takeover"]):not([hidden]):not(:disabled)::after { transform-origin: right center; }
 @media (prefers-reduced-motion: reduce) {
-  body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled),
-  body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)::before,
-  body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)::after { animation: none; }
+  body #start-publisher:not([data-presence-label="takeover"]):not([hidden]):not(:disabled),
+  body #start-publisher:not([data-presence-label="takeover"]):not([hidden]):not(:disabled)::before,
+  body #start-publisher:not([data-presence-label="takeover"]):not([hidden]):not(:disabled)::after { animation: none; }
 }
 
 /* Someone else's Mic starting reads as the same room sentence it becomes
@@ -336,4 +344,33 @@ body #youtube-url:focus + #load-youtube {
 
 @media (prefers-reduced-motion: reduce) {
   body #load-youtube { transition: none; }
+}
+
+/* Mic actions in two looks only. The line is the one primary (Take Mic);
+   every other Mic action (Take over Mic, + second Mic, Take over second
+   Mic) is plain text in the same voice, set apart by space. */
+body .mic-actions {
+  column-gap: var(--space-section);
+}
+body #choir-invite-open {
+  position: relative;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--font-body);
+  font-weight: var(--weight-strong);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+body #choir-invite-open:hover:not(:disabled) {
+  background: transparent;
+  color: #fff;
+}
+body #choir-invite-open::before {
+  content: "";
+  position: absolute;
+  inset: -10px -4px;
 }

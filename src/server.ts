@@ -107,6 +107,7 @@ import {
   webTransportMediaConfig,
 } from './webtransport-media-server.js';
 import { createDirectSocketServer, directSocketConfig } from './direct-socket.js';
+import { micControlClosedRecord, micEndedReason } from './mic-drop-log.js';
 
 type RelayConfig = ReturnType<typeof loadRelayConfig>;
 
@@ -655,6 +656,10 @@ function expireMicTransportGrace(expectedOwnerId: string) {
   const directMediaStillFlowing = micRuntime.mediaOwnerId === expectedOwnerId
     && webTransportMicConnected()
     && micStreaming(performance.now());
+  console.log('[mic-transport]', JSON.stringify({
+    event: directMediaStillFlowing ? 'grace-extended' : 'grace-expired',
+    participant: participantLogLabel(expectedOwnerId),
+  }));
   if (directMediaStillFlowing) {
     // Control-plane loss must not revoke a Mic whose independent media plane
     // is still carrying the same capture. Keep checking until control returns
@@ -680,7 +685,7 @@ function expireMicTransportGrace(expectedOwnerId: string) {
  *
  * Returns whether the socket was the Mic publisher.
  */
-function micControlClosed(socket: RelaySocket) {
+function micControlClosed(socket: RelaySocket, closeCode?: number) {
   if (!micRuntime.isPublisher(socket)) return false;
 
   takeController.noteQualityEvent('mic-transport-disconnected');
@@ -689,6 +694,13 @@ function micControlClosed(socket: RelaySocket) {
     ? socket.participantId
     : null;
   micRuntime.detachPublisher(socket);
+  console.log('[mic-transport]', JSON.stringify(micControlClosedRecord({
+    participant: socket.participantId ? participantLogLabel(socket.participantId) : null,
+    closeCode,
+    held: reconnectingOwnerId !== null,
+    graceMs: MIC_TRANSPORT_GRACE_MS,
+    directMedia: webTransportMicConnected(),
+  })));
 
   if (reconnectingOwnerId) {
     // The control plane may reconnect while an independent HTTP/3 media
@@ -3419,6 +3431,17 @@ const commandProtocol = createRelayCommandProtocol<RelaySocket>({
     if (accepted) reportMicWebTransportFailure(health);
     return;
   },
+  micEnded: (socket, payload) => {
+    // Journal only: the socket closing right after still does the work.
+    const reason = micEndedReason(payload);
+    if (!reason || !socket.participantId || !micRuntime.isPublisher(socket)) return;
+    console.log('[mic-ended]', JSON.stringify({
+      participant: participantLogLabel(socket.participantId),
+      reason,
+      captureGeneration: micRuntime.mediaGeneration,
+      owner: participants.micOwnerId === socket.participantId,
+    }));
+  },
   micPresenceTelemetry: (socket, payload) => {
     const presence = parseMicPresenceTelemetry(payload);
     const nowMs = performance.now();
@@ -3822,6 +3845,14 @@ function publisherActivated(request: {
     );
   }
 
+  if (micTransportGrace.pending) {
+    console.log('[mic-transport]', JSON.stringify({
+      event: 'grace-resumed',
+      participant: request.socket.participantId ? participantLogLabel(request.socket.participantId) : null,
+      sameOwner: micTransportGrace.ownerId === request.socket.participantId,
+      captureReplaced,
+    }));
+  }
   micTransportGrace.cancel();
   session.setMicExpected(true);
   if (request.premixed !== session.micPremixed) {
@@ -4300,14 +4331,14 @@ wss.on('connection', (rawSocket, request) => {
     if (robotLifecycleProtocol.dispatch(socket, payload)) return;
   });
 
-  socket.on('close', () => {
+  socket.on('close', (code: number) => {
     choir?.socketClosed(socket);
     playbackClosed(socket);
     let micTransportChanged = false;
 
     if (!socket.replaced) {
       robotSourceClosed(socket);
-      micTransportChanged = micControlClosed(socket);
+      micTransportChanged = micControlClosed(socket, code);
       backingClosed(socket);
     }
 

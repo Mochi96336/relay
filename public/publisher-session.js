@@ -6,7 +6,7 @@ import { MicStartupGate } from './mic-startup.js';
 /** @typedef {{stream: MediaStream, context: AudioContext, encoder: PublisherEncoder | null}} PreparedCapture */
 /** @typedef {PreparedCapture & {graph: CaptureGraph | null, socket: WebSocket | null}} Resources */
 /** @typedef {{epoch: number, generation: number, stream: MediaStream, context: AudioContext, graph: CaptureGraph | null}} CaptureSnapshot */
-/** @typedef {{epoch: number, finish(options: {releaseMic: boolean}): Promise<number>}} RetiredSession */
+/** @typedef {{epoch: number, finish(options: {releaseMic: boolean, reason?: string | null}): Promise<number>}} RetiredSession */
 
 /**
  * Cleanup of one resource must never strand the rest of a retired session.
@@ -213,7 +213,7 @@ export class PublisherSession {
     let closing = null;
     this.#retired = {
       epoch,
-      finish: ({ releaseMic }) => {
+      finish: ({ releaseMic, reason = null }) => {
         if (closing) return closing;
         const owned = resources;
         resources = null;
@@ -227,6 +227,10 @@ export class PublisherSession {
           safely(() => owned.encoder?.close());
           if (releaseMic && owned.socket?.readyState === 1) {
             safely(() => owned.socket?.send(JSON.stringify({ type: 'release-mic' })));
+          } else if (reason && owned.socket?.readyState === 1) {
+            // A Mic this page stops without releasing (its capture failed) is
+            // kept for it by the room; only this page knows why it stopped.
+            safely(() => owned.socket?.send(JSON.stringify({ type: 'mic-ended', reason })));
           }
           safely(() => this.#closeMedia());
           safely(() => owned.socket?.close());

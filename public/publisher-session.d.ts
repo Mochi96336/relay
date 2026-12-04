@@ -28,6 +28,7 @@ export type RetiredSession = {
     epoch: number;
     finish(options: {
         releaseMic: boolean;
+        reason?: string | null;
     }): Promise<number>;
 };
 /**

@@ -25,6 +25,7 @@ type RelayCommandProtocolHandlers<TSocket> = {
   startTimingCalibration: RelayCommandHandler<TSocket>;
   audioUplinkHealth: RelayCommandHandler<TSocket>;
   micPresenceTelemetry: RelayCommandHandler<TSocket>;
+  micEnded: RelayCommandHandler<TSocket>;
 };
 
 /**
@@ -95,6 +96,9 @@ export function createRelayCommandProtocol<TSocket>(
           return true;
         case 'mic-presence-telemetry':
           handlers.micPresenceTelemetry(socket, payload);
+          return true;
+        case 'mic-ended':
+          handlers.micEnded(socket, payload);
           return true;
         default:
           return false;

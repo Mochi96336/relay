@@ -251,3 +251,30 @@ test('start requests deduplicate before reentrant effects and allow retry after 
   await assert.rejects(f.session.requestStart(async () => { throw Error('permission'); }), /permission/);
   await f.session.requestStart(async () => { calls++; }); assert.equal(calls, 2);
 });
+
+test('a Mic the page stops without releasing tells the room why before its socket closes', async () => {
+  const f = fixture();
+  const { epoch } = f.activate();
+  const sent: string[] = [];
+  const socket = { readyState: 1, send(value: string) { sent.push(value); f.events.push(JSON.parse(value).type); },
+    close() { f.events.push('socket'); } } as unknown as WebSocket;
+  f.session.bindSocket(epoch, f.session.generation, socket);
+  await f.session.retire().finish({ releaseMic: false, reason: 'input-ended' });
+  assert.deepEqual(JSON.parse(sent[0]!), { type: 'mic-ended', reason: 'input-ended' });
+  assert.ok(f.events.indexOf('mic-ended') < f.events.indexOf('socket'), 'the reason goes before the socket closes');
+});
+
+test('a released Mic sends only the release, and a stop without a reason sends nothing', async () => {
+  for (const [options, expected] of [
+    [{ releaseMic: true, reason: 'released' }, ['release-mic']],
+    [{ releaseMic: false }, []],
+  ] as const) {
+    const f = fixture();
+    const { epoch } = f.activate();
+    const sent: string[] = [];
+    const socket = { readyState: 1, send(value: string) { sent.push(JSON.parse(value).type); }, close() {} } as unknown as WebSocket;
+    f.session.bindSocket(epoch, f.session.generation, socket);
+    await f.session.retire().finish(options);
+    assert.deepEqual(sent, expected);
+  }
+});

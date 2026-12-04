@@ -3,6 +3,8 @@ export interface RoomSoundPresentationState {
   phase?: string;
   forcedReason?: unknown;
   muted?: boolean;
+  /** Listen's volume, 0-100; at 0 the sound reads as off. */
+  volumePercent?: number;
 }
 
 export interface RoomSoundPresentationCopy {

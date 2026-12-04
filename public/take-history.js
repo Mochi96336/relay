@@ -280,8 +280,10 @@ if (root && recentButton && review && recordingPlayer && recordingDownload) {
     selectedWhen.textContent = recordedAtLabel(selected.takeId);
     selectedMeta.textContent = takeMeta(selected);
 
+    // The player loads only while history is open: a closed sheet fetching
+    // the selected WAV on every room entry cost each visitor about 1 MiB.
     const href = artifactUrl(selected.artifact.url);
-    if (currentArtifactHref !== href) {
+    if (panel.open && currentArtifactHref !== href) {
       recordingPlayer.pause();
       recordingPlayer.src = href;
       recordingPlayer.load();
@@ -359,6 +361,7 @@ if (root && recentButton && review && recordingPlayer && recordingDownload) {
   });
   panel.addEventListener('toggle', () => {
     recentButton.setAttribute('aria-expanded', String(panel.open));
+    if (panel.open) renderSelection();
     if (!panel.open && !recordingPlayer.paused) recordingPlayer.pause();
   });
   document.addEventListener('keydown', (event) => {

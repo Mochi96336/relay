@@ -325,3 +325,35 @@ test('putting the Mic down takes a phone\'s band of time on any screen, and only
     mock.timers.reset();
   }
 });
+
+test('a Mic put down before it went live frees the band, however quick the hands', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  const fakeWindow = new FakeWindow();
+  fakeWindow.relayParticipantId = 'me';
+  const { meter } = fakeMeter();
+  fakeWindow.relayProductAuthority = authority('free', null);
+  const page = await loadPresence(fakeWindow, meter);
+  try {
+    // The room starts the Mic and it is put down before it is live.
+    fakeWindow.emit('relay-product-authority', authority('starting', 'me'));
+    assert.equal(meter.dataset.phase, 'starting');
+    fakeWindow.emit('relay-product-authority', authority('free', null));
+    assert.equal(meter.dataset.phase, 'free', 'the Mic is free: the band gives Take Mic its place back');
+    assert.equal(page.body.dataset.micLine, 'free');
+
+    // Live, put down, taken again while the band drains: the drain no longer
+    // ends on the free line under a starting Mic.
+    fakeWindow.emit('relay-product-authority', authority('live', 'me'));
+    sing(fakeWindow, 'me', 1);
+    fakeWindow.emit('relay-product-authority', authority('free', null));
+    assert.equal(meter.dataset.phase, 'draining');
+    fakeWindow.emit('relay-product-authority', authority('starting', 'me'));
+    mock.timers.tick(2_000);
+    assert.equal(meter.dataset.phase, 'starting');
+    fakeWindow.emit('relay-product-authority', authority('free', null));
+    assert.equal(meter.dataset.phase, 'free');
+  } finally {
+    page.restore();
+    mock.timers.reset();
+  }
+});

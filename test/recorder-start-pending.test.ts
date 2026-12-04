@@ -65,6 +65,7 @@ async function recorderPage() {
   return {
     socket, sent, window, ready,
     record: () => buttons.get('start-recording').click(),
+    stop: () => buttons.get('stop-recording').click(),
     pending: () => window.relayRecordingState?.startPending,
     advance(ms: number) {
       now += ms;
@@ -93,4 +94,51 @@ test('an unconfirmed start re-queries status a bounded number of times and never
   assert.equal(f.sent.filter(m => m.type === 'start-take').length, 1);
   assert.equal(f.pending(), false);
   assert.equal(f.window.relayRecordingState.commandError?.reason, 'unconfirmed');
+});
+
+const recording = (takeId: string, extra: Record<string, unknown> = {}) => ({
+  type: 'take-status', lifecycle: 'recording', take: { takeId, startedAtMs: 0 }, history: [], ...extra,
+});
+
+test('Stop pressed twice sends one stop-take, and Stop waits for Relay\'s answer', async () => {
+  const f = await recorderPage();
+  f.socket.reply(recording('t1'));
+  assert.equal(f.window.relayRecordingState.canStop, true);
+  f.stop();
+  f.stop();
+  assert.equal(f.sent.filter(m => m.type === 'stop-take').length, 1);
+  assert.equal(f.window.relayRecordingState.canStop, false);
+  assert.equal(f.window.relayRecordingState.stopPending, true);
+
+  f.socket.reply(recording('t1'));
+  assert.equal(f.window.relayRecordingState.stopPending, true, 'the same Take still recording is no answer yet');
+  f.socket.reply({ ...recording('t1'), lifecycle: 'finalizing' });
+  assert.equal(f.window.relayRecordingState.stopPending, false);
+});
+
+test('a Stop Relay never answers comes back after a few seconds', async () => {
+  const f = await recorderPage();
+  f.socket.reply(recording('t1'));
+  f.stop();
+  assert.equal(f.window.relayRecordingState.canStop, false);
+  f.advance(5_000);
+  assert.equal(f.window.relayRecordingState.stopPending, false);
+  assert.equal(f.window.relayRecordingState.canStop, true);
+});
+
+test('a rejected stop gives Stop back', async () => {
+  const f = await recorderPage();
+  f.socket.reply(recording('t1'));
+  f.stop();
+  f.socket.reply({ type: 'take-command-rejected', command: 'stop', reason: 'take-mismatch' });
+  assert.equal(f.window.relayRecordingState.stopPending, false);
+  assert.equal(f.window.relayRecordingState.canStop, true);
+});
+
+test('Relay\'s clock rides along with the Take status, so the page can time the Take on it', async () => {
+  const f = await recorderPage();
+  f.advance(1_000);
+  // This phone's clock reads 1 s; Relay's reads 61 s.
+  f.socket.reply(recording('t1', { serverNowMs: 61_000 }));
+  assert.equal(f.window.relayRecordingState.serverClockOffsetMs, 60_000);
 });

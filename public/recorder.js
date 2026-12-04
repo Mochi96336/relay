@@ -26,6 +26,9 @@ let reconnectTimer = null;
 let latestStatus = { lifecycle: 'idle', take: null, history: [] };
 let latestProductStatus = null;
 let takeStatusObservedAt = null;
+// Relay's wall clock minus this phone's, from the last Take status that
+// carried it: elapsed time is measured on Relay's clock (startedAtMs).
+let serverClockOffsetMs = 0;
 let commandError = null;
 let productCanStartTake = false;
 let productStatusFresh = false;
@@ -39,6 +42,17 @@ let startConfirmTimer = null;
 let startConfirmQueries = 0;
 const START_CONFIRM_QUERY_MS = 5_000;
 const START_CONFIRM_MAX_QUERIES = 3;
+// Stop was sent for this Take and Relay has not answered: Stop is not
+// offered again, so a second press sends no second stop-take.
+let stopPendingTakeId = null;
+let stopPendingTimer = null;
+const STOP_PENDING_MS = 5_000;
+
+function settleStop() {
+  stopPendingTakeId = null;
+  clearTimeout(stopPendingTimer);
+  stopPendingTimer = null;
+}
 
 function settleStart() {
   startCommandPending = false;
@@ -104,7 +118,7 @@ function recordingState() {
     lastKnownSnapshot: latestStatus,
     commandChannelFresh,
     authorized: true,
-    serverAllowed: lifecycle === 'recording' && Boolean(take?.takeId),
+    serverAllowed: lifecycle === 'recording' && Boolean(take?.takeId) && stopPendingTakeId !== take?.takeId,
   });
   const startBlockedReason = startCommandPending
     ? null
@@ -131,8 +145,10 @@ function recordingState() {
       ? startTakeBlockingIssue
       : null,
     canStop: stopAuthority.actionable,
+    stopPending: lifecycle === 'recording' && stopPendingTakeId !== null && stopPendingTakeId === take?.takeId,
     commandError,
     snapshotObservedAt: takeStatusObservedAt,
+    serverClockOffsetMs,
     observedAt: Date.now(),
   };
 }
@@ -195,6 +211,7 @@ function resetSocketAuthority() {
   productStatusFresh = false;
   takeStatusFresh = false;
   settleStart();
+  settleStop();
 }
 
 function scheduleReconnect() {
@@ -268,7 +285,9 @@ async function connect() {
     if (message.type === 'take-status') {
       latestStatus = message;
       takeStatusObservedAt = Date.now();
+      if (Number.isFinite(message.serverNowMs)) serverClockOffsetMs = message.serverNowMs - takeStatusObservedAt;
       takeStatusFresh = true;
+      if (message.lifecycle !== 'recording' || message.take?.takeId !== stopPendingTakeId) settleStop();
       if (
         message.lifecycle === 'recording'
         || message.lifecycle === 'finalizing'
@@ -286,6 +305,7 @@ async function connect() {
 
     if (message.type === 'take-command-rejected') {
       if (message.command === 'start') settleStart();
+      if (message.command === 'stop') settleStop();
       commandError = {
         command: message.command === 'stop' ? 'stop' : 'start',
         reason: typeof message.reason === 'string' ? message.reason : 'unknown',
@@ -334,7 +354,17 @@ recordButton?.addEventListener('click', () => {
 stopButton?.addEventListener('click', () => {
   const takeId = latestStatus?.take?.takeId;
   if (!recordingState().canStop || !takeId) return;
-  send({ type: 'stop-take', takeId });
+  stopPendingTakeId = takeId;
+  if (!send({ type: 'stop-take', takeId })) {
+    settleStop();
+    publishRecordingState();
+    return;
+  }
+  // Relay answers with finalizing or a rejection; with neither, Stop comes back.
+  stopPendingTimer = setTimeout(() => {
+    settleStop();
+    publishRecordingState();
+  }, STOP_PENDING_MS);
 });
 
 setInterval(() => {

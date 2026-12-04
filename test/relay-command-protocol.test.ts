@@ -26,6 +26,7 @@ test('command protocol selects the extracted low-risk control-plane messages and
     startTimingCalibration: (nextSocket, payload) => seen.push({ handler: 'start-timing-calibration', socket: nextSocket, payload }),
     audioUplinkHealth: (nextSocket, payload) => seen.push({ handler: 'audio-uplink-health', socket: nextSocket, payload }),
     micPresenceTelemetry: (nextSocket, payload) => seen.push({ handler: 'mic-presence-telemetry', socket: nextSocket, payload }),
+    micEnded: (nextSocket, payload) => seen.push({ handler: 'mic-ended', socket: nextSocket, payload }),
   });
 
   const startTake = { type: 'start-take' };
@@ -48,6 +49,7 @@ test('command protocol selects the extracted low-risk control-plane messages and
   const startCalibration = { type: 'start-timing-calibration' };
   const uplinkHealth = { type: 'audio-uplink-health', version: 1 };
   const micPresence = { type: 'mic-presence-telemetry', captureGeneration: 7 };
+  const micEnded = { type: 'mic-ended', reason: 'input-ended' };
 
   assert.equal(protocol.dispatch(socket, startTake), true);
   assert.equal(protocol.dispatch(socket, stopTake), true);
@@ -69,6 +71,7 @@ test('command protocol selects the extracted low-risk control-plane messages and
   assert.equal(protocol.dispatch(socket, uplinkHealth), true);
   assert.equal(protocol.dispatch(socket, micPresence), true);
   assert.equal(protocol.dispatch(socket, songHandoffStalled), true);
+  assert.equal(protocol.dispatch(socket, micEnded), true);
 
   assert.deepEqual(seen.map((entry) => entry.handler), [
     'start-take',
@@ -91,6 +94,7 @@ test('command protocol selects the extracted low-risk control-plane messages and
     'audio-uplink-health',
     'mic-presence-telemetry',
     'song-handoff-stalled',
+    'mic-ended',
   ]);
   assert.equal(seen[0]?.socket, socket);
   assert.equal(seen[0]?.payload, startTake);
@@ -113,6 +117,7 @@ test('command protocol selects the extracted low-risk control-plane messages and
   assert.equal(seen[17]?.payload, uplinkHealth);
   assert.equal(seen[18]?.payload, micPresence);
   assert.equal(seen[19]?.payload, songHandoffStalled);
+  assert.equal(seen[20]?.payload, micEnded);
 });
 
 test('command protocol leaves unextracted messages and malformed envelopes to later routing', () => {
@@ -137,6 +142,7 @@ test('command protocol leaves unextracted messages and malformed envelopes to la
     startTimingCalibration: () => { calls += 1; },
     audioUplinkHealth: () => { calls += 1; },
     micPresenceTelemetry: () => { calls += 1; },
+    micEnded: () => { calls += 1; },
   });
 
   assert.equal(protocol.dispatch({}, { type: 'robot-source-hello' }), false);

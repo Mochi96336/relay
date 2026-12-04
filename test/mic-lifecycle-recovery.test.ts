@@ -55,7 +55,7 @@ test('Mic terminal lifecycle tears down before Listen is allowed to recover', ()
 
   assert.match(
     app,
-    /function finishMicrophoneSession\(reason,[\s\S]*publisherSession\.end\(\{[\s\S]*stop: \(\) => stop\(\{ releaseMic \}\),[\s\S]*dispatchRelayEvent\('relay-microphone-ended', \{ reason \}\)/,
+    /function finishMicrophoneSession\(reason,[\s\S]*publisherSession\.end\(\{[\s\S]*stop: \(\) => stop\(\{ releaseMic, reason \}\),[\s\S]*dispatchRelayEvent\('relay-microphone-ended', \{ reason \}\)/,
     'ended must be emitted only by the shared post-stop transaction',
   );
   assert.match(listen, /window\.addEventListener\('relay-microphone-ended',[\s\S]*restoreAfterMicBoundary/);

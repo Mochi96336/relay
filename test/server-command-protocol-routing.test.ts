@@ -27,6 +27,7 @@ test('server delegates the extracted low-risk control-plane messages through the
   assert.match(protocol, /case 'start-timing-calibration'/);
   assert.match(protocol, /case 'audio-uplink-health'/);
   assert.match(protocol, /case 'mic-presence-telemetry'/);
+  assert.match(protocol, /case 'mic-ended'/);
 
   assert.doesNotMatch(server, /payload\.type === 'start-take'/);
   assert.doesNotMatch(server, /payload\.type === 'stop-take'/);

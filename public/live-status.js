@@ -110,9 +110,10 @@ if (
   }
 
   function renderStaleHero() {
-    const transportOpen = socket?.readyState === WebSocket.OPEN;
-    title.textContent = transportOpen ? t('system.unknown') : t('voice.connecting');
-    detail.textContent = transportOpen ? t('system.connected') : '';
+    // The room's state is late though the connection may be up: the sentence
+    // says what a closed connection says, not the System panel's words.
+    title.textContent = t('voice.connecting');
+    detail.textContent = '';
     roomMicLive = false;
     roomMicOwnerId = null;
     document.body.dataset.lifecycle = 'unknown';
@@ -228,24 +229,28 @@ if (
       return { title: t('voice.micFree'), detail: '' };
     }
 
+    // The sentence says the Mic's state, as the band shows it; the System
+    // line names a problem with what is live. A cause does not fix the
+    // state: audio held up in the network can stop the Mic, and a phone
+    // giving up on its media path leaves it live. A live Mic with a problem
+    // is still singing; a stopped one is stopped.
+    const micLive = mic.state === 'live';
+    const micProblem = micNetworkDelayed || micAudioIntermittent || micAudioBehind || micAudioStalled;
+
     if (selfOwner) {
-      if (micNetworkDelayed) {
-        return { title: t('voice.networkDelayedYours'), detail: t('voice.networkDelayedDetail') };
-      }
-      if (micAudioIntermittent) {
-        return { title: t('voice.droppingOutYours'), detail: t('voice.audioNotReachingRoom') };
-      }
-      if (micAudioBehind) {
-        return { title: t('voice.interruptedYours'), detail: t('voice.audioBehindLiveMix') };
-      }
-      if (micAudioStalled) {
-        return { title: t('voice.interruptedYours'), detail: t('voice.mediaConnectedAudioStopped') };
+      if (micProblem) {
+        // The line under the title still says what the problem costs.
+        const detail = micNetworkDelayed ? 'voice.networkDelayedDetail'
+          : micAudioIntermittent ? 'voice.audioNotReachingRoom'
+            : micAudioBehind ? 'voice.audioBehindLiveMix'
+              : micLive ? 'voice.mediaConnectedAudioStopped' : 'voice.audioNotArriving';
+        return { title: t(micLive ? 'voice.live' : 'voice.interruptedYours'), detail: t(detail), costly: true };
       }
       if (mic.state === 'starting') {
         return { title: t('voice.startingYours'), detail: t('voice.waitingFirstAudio') };
       }
       if (mic.state === 'interrupted') {
-        return { title: t('voice.interruptedYours'), detail: t('voice.mediaConnectedAudioStopped') };
+        return { title: t('voice.interruptedYours'), detail: t('voice.audioNotArriving') };
       }
       if (mic.state === 'reconnecting') {
         return { title: t('voice.reconnectingYours'), detail: t('voice.holdingPlace') };
@@ -260,14 +265,8 @@ if (
     }
 
     const owner = mic.ownerNickname || t('voice.someone');
-    if (micNetworkDelayed) {
-      return { title: owner, detail: t('voice.networkDelayedOther') };
-    }
-    if (micAudioIntermittent) {
-      return { title: owner, detail: t('voice.droppingOutOther') };
-    }
-    if (micAudioStalled) {
-      return { title: owner, detail: t('voice.interruptedOther') };
+    if (micProblem) {
+      return { title: owner, detail: t(micLive ? 'voice.singing' : 'voice.interruptedOther') };
     }
     if (mic.state === 'starting') {
       return { title: owner, detail: t('voice.startingOther') };
@@ -338,7 +337,23 @@ if (
       && status.issues.some((issue) => issue?.cause === 'timing-probe-unheard');
   }
 
-  function renderAttention(status) {
+  /**
+   * The System line says each thing once. A Mic that stopped or is
+   * reconnecting is a state the sentence already says; the line repeats it
+   * only when it names something else (the network behind a stop).
+   */
+  const SAID_BY_SENTENCE = {
+    'system.attention.mic-audio-stalled': ['voice.interruptedYours', 'voice.interruptedOther'],
+    'system.attention.mic-reconnecting': ['voice.reconnectingYours', 'voice.reconnecting'],
+  };
+  /** Steps the room finishes by itself: grey, not a warning. */
+  const PROGRESS_TITLES = new Set([
+    'system.attention.backing-preparing',
+    'system.attention.timing-calibrating',
+    'system.attention.mic-reconnecting',
+  ]);
+
+  function renderAttention(status, copy) {
     const attention = status.attention;
     if (!attention) {
       attentionRegion.hidden = true;
@@ -348,17 +363,22 @@ if (
     const issue = Array.isArray(status.issues)
       ? status.issues.find(issue => issue?.code === attention.code && issue?.scope === attention.scope) ?? attention
       : attention;
+    const titleKey = productIssueTitleKey(issue);
+    const said = attention.scope === 'mic' && issue?.subject !== 'secondary'
+      && (SAID_BY_SENTENCE[titleKey] ?? []).some((key) => [copy.title, copy.detail].includes(t(key)));
     attentionCopy.textContent = productIssueTitle(issue, t);
-    attentionRegion.hidden = false;
+    attentionRegion.hidden = said;
     attentionRegion.dataset.scope = attention.scope || '';
     attentionRegion.dataset.severity = attention.severity || 'warning';
+    if (PROGRESS_TITLES.has(titleKey)) attentionRegion.dataset.progress = '';
+    else delete attentionRegion.dataset.progress;
   }
 
   /**
    * A second singer joins the heading. The Mic owner sees who is with them,
    * the second singer sees how far along they are, and everyone else sees
-   * both names once both voices are in the room. Problem states (delays,
-   * dropouts) keep their own wording.
+   * both names once both voices are in the room. The singer's own problem
+   * keeps its line under the title (what it costs).
    */
   function withDuet(copy, status) {
     const duet = status.room?.duet;
@@ -370,7 +390,7 @@ if (
       return { title: t('voice.duetYours', { name: owner }), detail: t(`voice.duet.self.${duet.state}`) };
     }
     if (isSelfOwner(status)) {
-      if (copy.title !== t('voice.live')) return copy;
+      if (copy.title !== t('voice.live') || copy.costly) return copy;
       return { title: copy.title, detail: t(`voice.duet.owner.${duet.state}`, { name: partner }) };
     }
     if (duet.state !== 'singing' || copy.detail !== t('voice.singing')) return copy;
@@ -399,7 +419,7 @@ if (
     document.body.dataset.selfMic = selfOwner && HELD_MIC_STATES.has(status.room?.mic?.state) ? 'live' : 'off';
     renderRoomMicState(status);
 
-    renderAttention(status);
+    renderAttention(status, copy);
     renderSystem(status);
     publishProductAuthority();
     if (observed) {

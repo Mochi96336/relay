@@ -569,9 +569,10 @@ test('production DOM: recording stays one row through blocked readiness and morp
   const status = page.locator('#recording-status');
   const stop = page.locator('#stop-recording');
   await expect(strip).toBeVisible();
-  await expect(record).toBeHidden();
-  await expect(status).toBeVisible();
-  await expect(status).toHaveText('Sound is getting ready…');
+  // Blocked for a reason said elsewhere: the dimmed Record button, no words.
+  await expect(record).toBeVisible();
+  await expect(record).toBeDisabled();
+  await expect(status).toBeHidden();
   const blockedSlot = await strip.boundingBox();
   expect(blockedSlot).not.toBeNull();
   expect(blockedSlot.height).toBeLessThan(50);
@@ -583,8 +584,8 @@ test('production DOM: recording stays one row through blocked readiness and morp
   await expect(page.locator('#live-state-title')).toHaveText('Starting your mic…');
   await expect(page.locator('#live-state-detail')).toHaveText('Waiting for the first audio frame from this device.');
   await expect(strip).toBeVisible();
-  await expect(record).toBeHidden();
-  await expect(status).toBeVisible();
+  await expect(record).toBeDisabled();
+  await expect(status).toBeHidden();
   // The singer's layout arrives with the press (the Mic gain rail opens),
   // so the floor settles here and the first audio moves nothing.
   const startingSlot = await strip.boundingBox();
@@ -818,20 +819,21 @@ test('production DOM: recorder reconnect swaps Record for status until fresh aut
     replayDelayMs: 180,
   }));
   await page.waitForFunction(() => window.relayRecordingState?.connected === false);
-  await expect(record).toBeHidden();
-  await expect(status).toBeVisible();
-  await expect(status).toHaveText('Reconnecting…');
+  // The sentence says Connecting…; Record waits, dimmed, without words.
+  await expect(record).toBeVisible();
+  await expect(record).toBeDisabled();
+  await expect(status).toBeHidden();
 
   await page.waitForFunction(() => window.relayRecordingState?.connected === true
     && window.relayRecordingState?.productStatusFresh === false
     && window.relayRecordingState?.takeStatusFresh === false);
-  await expect(record).toBeHidden();
-  await expect(status).toHaveText('Reconnecting…');
+  await expect(record).toBeDisabled();
+  await expect(status).toBeHidden();
 
   await page.waitForFunction(() => window.relayRecordingState?.productStatusFresh === true
     && window.relayRecordingState?.takeStatusFresh === true);
-  await expect(record).toBeHidden();
-  await expect(status).toHaveText('Sound is getting ready…');
+  await expect(record).toBeDisabled();
+  await expect(status).toBeHidden();
 });
 
 test('production DOM: rapid Record taps emit exactly one Start command', async ({ page }) => {

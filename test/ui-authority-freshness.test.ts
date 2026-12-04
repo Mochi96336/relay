@@ -252,11 +252,10 @@ test('status transport and ProductStatus authority become stale independently', 
     /systemRelay\.textContent = socket\?\.readyState === WebSocket\.OPEN\s*\? t\('system\.connected'\)\s*:\s*t\('system\.reconnecting'\)/,
     'an OPEN transport must remain Connected even when its room snapshot is stale',
   );
-  assert.match(
-    liveStatusSource,
-    /title\.textContent = transportOpen \? t\('system\.unknown'\) : t\('voice\.connecting'\)/,
-    'stale room truth must not be presented as a transport failure',
-  );
+  // The Mic sentence does not use the System panel's words: with the room's
+  // state late it says Connecting…, as a closed connection does; the System
+  // panel above keeps the two facts apart.
+  assert.match(liveStatusSource, /function renderStaleHero\(\) \{[\s\S]*?title\.textContent = t\('voice\.connecting'\);\s*detail\.textContent = '';/);
   assert.match(liveStatusSource, /for \(const node of \[systemPhones, systemRobot, systemAudio, systemTiming, systemRecording\]\)[\s\S]*t\('system\.unknown'\)/);
   assert.match(liveStatusSource, /const next = openRelaySocket\(\);[\s\S]*markProductAuthorityStale\(\);/);
   assert.match(liveStatusSource, /An open status socket is not enough to revive last-known truth/);

@@ -17,6 +17,16 @@ import { IntegratedLoudness, LoudnessMeter } from '../shared/loudness-meter.js';
 const VOCAL_ACTIVE_MOMENTARY_LUFS = -40;
 const BACKING_PRESENT_SHORT_TERM_LUFS = -60;
 
+/** A gain in dB as given on the command line: a plain number, or the run stops. */
+function decibels(flag, value) {
+  const db = Number(value);
+  if (value === undefined || value.trim() === '' || !Number.isFinite(db)) {
+    console.error(`${flag} takes a number of dB, e.g. ${flag} -3 (got ${JSON.stringify(value ?? null)})`);
+    process.exit(2);
+  }
+  return db;
+}
+
 function parseArgs(argv) {
   const options = { dir: 'takes', timeline: false, remix: null, voiceDb: 0, backingDb: 0, out: null, takeIds: [] };
   for (let i = 0; i < argv.length; i += 1) {
@@ -24,8 +34,8 @@ function parseArgs(argv) {
     if (arg === '--dir') options.dir = argv[++i];
     else if (arg === '--timeline') options.timeline = true;
     else if (arg === '--remix') options.remix = argv[++i];
-    else if (arg === '--voice-db') options.voiceDb = Number(argv[++i]);
-    else if (arg === '--backing-db') options.backingDb = Number(argv[++i]);
+    else if (arg === '--voice-db') options.voiceDb = decibels(arg, argv[++i]);
+    else if (arg === '--backing-db') options.backingDb = decibels(arg, argv[++i]);
     else if (arg === '--out') options.out = argv[++i];
     else if (arg === '--help' || arg === '-h') options.help = true;
     else options.takeIds.push(arg);
@@ -139,7 +149,19 @@ function main() {
     : [...new Set(readdirSync(stemDir).map((name) => /^(.+)-voice\.wav$/.exec(name)?.[1]).filter(Boolean))];
   console.log('take       secs  singing  voice(sing)  song   voice−song p10/p50/p90');
   for (const takeId of takeIds) {
-    const result = analyse(stems(options.dir, takeId), options.timeline);
+    // A Take with a stem missing (dropped, pruned, or cut off by a restart)
+    // is reported and passed over; the rest are still analysed. Naming it
+    // explicitly makes its absence an error.
+    let take;
+    try {
+      take = stems(options.dir, takeId);
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error;
+      console.error(`${takeId.slice(0, 8)} skipped: ${path.basename(error.path ?? '')} is missing`);
+      if (options.takeIds.length > 0) process.exitCode = 1;
+      continue;
+    }
+    const result = analyse(take, options.timeline);
     const { p10, p50, p90 } = result.vocalToBacking;
     console.log(`${takeId.slice(0, 8)} ${fmt(result.seconds, 6)} ${fmt(result.singingSeconds, 7)} ${fmt(result.singingVoiceLufs, 11)} ${fmt(result.backingLufs)}   ${fmt(p10)} ${fmt(p50)} ${fmt(p90)}`);
     // The Relay's summary knows which song each stretch carried; the stems do not.

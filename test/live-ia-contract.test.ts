@@ -69,7 +69,7 @@ test('persistent Live footer exposes only this-phone Room sound', () => {
   assert.match(roomSoundPresentation, /scopeKey:\s*'roomSound\.scope'/);
   assert.doesNotMatch(roomSoundPresentation, /'房間聲音'|'只影響這台裝置'|'Room sound'/,
     'the semantic presenter owns keys, not locale branches');
-  assert.match(liveI18n, /'roomSound\.scope': '只影響這台裝置'/);
+  assert.match(i18n, /'roomSound\.scope': '只影響這台裝置'/);
   assert.doesNotMatch(composition, /\.local-sound-control|#listen-gain-value/,
     'formal composition must not own persistent Room sound rail geometry');
   assert.match(layout, /#listen-toggle \{[\s\S]*?width:\s*44px;[\s\S]*?min-height:\s*44px;/);

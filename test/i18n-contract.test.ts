@@ -116,7 +116,6 @@ test('Live feature copy registers through the base relayI18n provider', () => {
     'takeHistory.summary',
     'takeHistory.notice.release',
     'takeHistory.download',
-    'roomSound.label',
   ]) {
     assert.equal((liveCopy.match(new RegExp(`'${key.replaceAll('.', '\\.')}':`, 'g')) ?? []).length, 2, key);
   }
@@ -126,7 +125,7 @@ test('Live feature copy registers through the base relayI18n provider', () => {
   assert.match(baseCopy, /'mic\.takeoverPrompt': '接手後，\{name\} 的 Mic 會停止。'/);
   assert.match(liveCopy, /'recording\.failed': '錄音未完成'/);
   assert.match(liveCopy, /'takeHistory\.notice\.release': '拿著 Mic 時不能播放錄音。'/);
-  assert.match(liveCopy, /'roomSound\.label': '房間聲音'/);
+  assert.match(baseCopy, /'roomSound\.label': '房間聲音'/);
 
   for (const source of [micActions, people, recording, takeHistory, roomSound]) {
     assert.match(source, /relayI18n\?\.t/);

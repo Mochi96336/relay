@@ -16,7 +16,8 @@ const presentation = readFileSync(new URL('../public/room-sound-presentation.js'
 const css = readFileSync(new URL('../public/room-sound-ui.css', import.meta.url), 'utf8');
 const layoutCss = readFileSync(new URL('../public/live-p0-layout.css', import.meta.url), 'utf8');
 const listen = readFileSync(new URL('../public/listen.js', import.meta.url), 'utf8');
-const liveCopy = readFileSync(new URL('../public/live-i18n.js', import.meta.url), 'utf8');
+// The section's title is in the first paint, so its copy lives in the base pack.
+const baseCopy = readFileSync(new URL('../public/i18n.js', import.meta.url), 'utf8');
 
 test('Listen publishes room-sound truth while Room sound owns only the product projection', () => {
   assert.match(listen, /relay-listen-state/);
@@ -37,8 +38,8 @@ test('Room sound presentation emits semantic keys rather than inline bilingual c
   assert.match(presentation, /roomSound\.pausedForBacking/);
   assert.match(presentation, /roomSound\.pausedForRecording/);
   assert.match(ui, /relayI18n\?\.t/);
-  assert.match(liveCopy, /'roomSound\.label': 'Room sound'/);
-  assert.match(liveCopy, /'roomSound\.label': '房間聲音'/);
+  assert.match(baseCopy, /'roomSound\.label': 'Room sound'/);
+  assert.match(baseCopy, /'roomSound\.label': '房間聲音'/);
 });
 
 test('Room sound has one CSS geometry owner and no presenter geometry rewrite', () => {

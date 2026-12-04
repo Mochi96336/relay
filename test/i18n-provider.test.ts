@@ -159,3 +159,61 @@ test('every calibration refusal reason has copy in every locale', async () => {
   const painted = [...source.matchAll(/'timing\.blocked\.[a-z-]+'/g)].length;
   assert.equal(painted, reasons.length * 2, 'both locales must define the same reasons');
 });
+
+test('in <head> the copy waits for mount(), then translates the initial copy once', () => {
+  type Node = { dataset: Record<string, string>; textContent: string };
+  const initial: Node = { dataset: { i18nInitial: 'people.connecting' }, textContent: 'Connecting…' };
+  const stat: Node = { dataset: { i18n: 'mic.take' }, textContent: 'Take Mic' };
+  const listeners: Array<() => void> = [];
+  const document = {
+    readyState: 'loading',
+    body: null,
+    documentElement: { lang: '' },
+    querySelectorAll: (selector: string) => (
+      selector === '[data-i18n-initial]' ? [initial] : selector === '[data-i18n]' ? [stat] : []),
+    querySelector: () => null,
+    addEventListener: (type: string, listener: () => void) => { if (type === 'DOMContentLoaded') listeners.push(listener); },
+  };
+  const window = { dispatchEvent: () => true } as any;
+  runInNewContext(source, {
+    window,
+    document,
+    localStorage: { getItem: () => 'zh-Hant', setItem: () => undefined },
+    navigator: { languages: ['en'], language: 'en' },
+    CustomEvent: class {},
+  });
+
+  assert.equal(document.documentElement.lang, 'zh-Hant', 'the language is set before the body exists');
+  assert.equal(stat.textContent, 'Take Mic', 'nothing to translate yet in <head>');
+  window.relayI18n.mount();
+  assert.equal(stat.textContent, '拿 Mic');
+  assert.equal(initial.textContent, '連線中…');
+
+  initial.textContent = 'written by the runtime';
+  window.relayI18n.applyStatic();
+  window.relayI18n.mount();
+  for (const listener of listeners) listener();
+  assert.equal(initial.textContent, 'written by the runtime', 'initial copy is translated once, never again');
+});
+
+test('the room page loads its copy first and applies it before the first paint', async () => {
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const head = html.slice(0, html.indexOf('</head>'));
+  const script = head.indexOf('<script src="/i18n.js"></script>');
+  assert.ok(script > 0, 'i18n.js is a blocking script in <head>');
+  for (const later of ['rel="stylesheet"', 'rel="modulepreload"']) {
+    assert.ok(head.indexOf(later) > script, `i18n.js is fetched before any ${later}`);
+  }
+  const mount = html.indexOf('<script>window.relayI18n.mount();</script>');
+  assert.ok(mount > html.indexOf('</main>'), 'mount runs after the markup');
+  assert.ok(mount < html.indexOf('<script type="module"'), 'and before any runtime');
+  assert.equal(html.split('<script src="/i18n.js"></script>').length, 2, 'loaded once');
+
+  for (const [, key] of html.matchAll(/data-i18n-initial="([^"]+)"/g)) {
+    for (const locale of ['en', 'zh-Hant']) {
+      assert.match(source, new RegExp(`'${key.replaceAll('.', '\\.')}':`), `${key} (${locale}) is in the base pack`);
+    }
+    assert.equal((source.match(new RegExp(`'${key.replaceAll('.', '\\.')}':`, 'g')) ?? []).length, 2,
+      `${key} has both languages in the base pack`);
+  }
+});

@@ -154,6 +154,12 @@ const PAGES: PageSubscription[] = [
     }],
   },
   {
+    page: 'calibration-system-details.js',
+    constant: 'CALIBRATION_DETAILS_BROADCAST_TYPES',
+    handlerStart: "next.addEventListener('message'",
+    handlerEnd: "next.addEventListener('close'",
+  },
+  {
     page: 'recorder.js',
     constant: 'RECORDER_BROADCAST_TYPES',
     handlerStart: "next.addEventListener('message'",
@@ -184,3 +190,18 @@ for (const { page, constant, handlerStart, handlerEnd, otherHandlers = [] } of P
     );
   });
 }
+
+test('system-details.js subscribes to exactly the snapshots its diagnostics read from the socket', async () => {
+  const source = await pageSource('system-details.js');
+  const declared = source.match(/const DIAGNOSTICS_BROADCAST_TYPES = \[([^\]]*)\];/);
+  assert.ok(declared, 'system-details.js must declare DIAGNOSTICS_BROADCAST_TYPES');
+  const named = new Set([...declared[1].matchAll(/'([^']+)'/g)].map((match) => match[1]));
+  // Snapshots the page fills itself (readiness over HTTP, playback-client from
+  // page events) never come from the socket.
+  const local = new Set([...source.matchAll(/snapshots\.set\('([^']+)'/g)].map((match) => match[1]));
+  const read = new Set([...source.matchAll(/snapshots\.get\('([^']+)'\)/g)].map((match) => match[1]));
+  const fromSocket = [...read].filter((type) => !local.has(type) || type === 'product-status').sort();
+  assert.deepEqual([...named].sort(), fromSocket);
+  assert.match(source, /type: 'broadcast-subscribe', types: DIAGNOSTICS_BROADCAST_TYPES/,
+    'system-details.js sends its subscription on every new socket');
+});

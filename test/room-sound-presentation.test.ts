@@ -117,3 +117,27 @@ test('Room sound set aside for this phone\'s Mic, song or Take is paused, never 
   assert.equal(roomSoundControlPresentation({ state: 'muted', muted: true, forcedReason: null }).iconState, 'muted',
     'switched off by this phone: the cross');
 });
+
+test('sound playing at volume 0 shows as off, and its button turns a level back on', async () => {
+  const { roomSoundControlPresentation } = await import('../public/room-sound-presentation.js');
+  const silent = roomSoundControlPresentation({ state: 'audible', muted: false, forcedReason: null, volumePercent: 0 });
+  assert.equal(silent.iconState, 'muted', 'no waves when nothing can be heard');
+  assert.equal(silent.toggleAriaLabelKey, 'roomSound.turnOnAria');
+  const quiet = roomSoundControlPresentation({ state: 'audible', muted: false, forcedReason: null, volumePercent: 1 });
+  assert.equal(quiet.iconState, 'audible');
+  assert.equal(roomSoundControlPresentation({ state: 'mic-muted', muted: true, forcedReason: 'mic', volumePercent: 0 }).iconState, 'paused',
+    'set aside for the Mic still reads as paused');
+
+  const { readFile } = await import('node:fs/promises');
+  const listen = await readFile(new URL('../public/listen.js', import.meta.url), 'utf8');
+  const press = listen.slice(listen.indexOf("toggle.addEventListener('click'"), listen.indexOf("gainControl.addEventListener('input'"));
+  assert.match(press, /const silentByVolume = !userMuted && !heldBack && volumePercent\(\) === 0;/);
+  assert.match(press, /userMuted = retryShown \|\| heldBack \|\| silentByVolume \? false : !userMuted;/,
+    'pressing the off-looking button at 0% never mutes');
+  assert.match(press, /if \(!userMuted && volumePercent\(\) === 0\) \{\s*gainControl\.value = String\(lastAudiblePercent\);\s*storeNumber\(LISTEN_VOLUME_KEY, volumePercent\(\)\);/);
+  assert.ok(press.indexOf('gainControl.value = String(lastAudiblePercent)') < press.indexOf('reconcile()'),
+    'the level is back before reconcile sets the gain');
+  const input = listen.slice(listen.indexOf("gainControl.addEventListener('input'"));
+  assert.match(input, /if \(volumePercent\(\) > 0\) lastAudiblePercent = volumePercent\(\);/);
+  assert.match(listen, /let lastAudiblePercent = storedVolume > 0 \? storedVolume : 100;/);
+});

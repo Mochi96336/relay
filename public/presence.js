@@ -98,6 +98,17 @@ window.relayIdentityReady = (async () => {
   let startAfterTakeover = false;
   let takeoverFailure = null;
   let localPublisherActive = window.relayActiveRole === 'publisher';
+  // A page that held the Mic and was reloaded cannot reopen it: a browser
+  // opens the Mic only on a press. So it lets go at once, instead of showing a
+  // hold that ends on its own. The mark lives in this tab's sessionStorage, so
+  // another tab of the same person never lets go of a Mic that is reconnecting.
+  const HELD_ON_UNLOAD_KEY = 'relay-mic-held-on-unload';
+  let releaseAfterReload = sessionStorage.getItem(HELD_ON_UNLOAD_KEY) === participantId;
+  sessionStorage.removeItem(HELD_ON_UNLOAD_KEY);
+  window.addEventListener('pagehide', () => {
+    if (localPublisherActive) sessionStorage.setItem(HELD_ON_UNLOAD_KEY, participantId);
+    else sessionStorage.removeItem(HELD_ON_UNLOAD_KEY);
+  });
 
   window.relayParticipantId = participantId;
   window.relayParticipantCapability = participantCapability;
@@ -117,6 +128,7 @@ window.relayIdentityReady = (async () => {
     const mine = latestSession?.micOwnerId === participantId;
     const selfRetry =
       mine
+      && !releaseAfterReload
       && !localPublisherActive
       && latestSession?.micConnected === false;
     const commandChannelFresh = socket?.readyState === WebSocket.OPEN;
@@ -270,6 +282,12 @@ window.relayIdentityReady = (async () => {
     if (document.activeElement !== identityInput) identityButton.textContent = nickname;
 
     const mine = latestSession.micOwnerId === participantId;
+    if (releaseAfterReload && (!mine || localPublisherActive)) {
+      releaseAfterReload = false;
+    } else if (releaseAfterReload && latestSession.micConnected === false && send({ type: 'release-mic' })) {
+      releaseAfterReload = false;
+      return;
+    }
     if (startAfterTakeover && mine && latestSession.micConnected === true) {
       hideTakeover();
     } else if (!startAfterTakeover && takeoverOwnerId && latestSession.micOwnerId !== takeoverOwnerId) {

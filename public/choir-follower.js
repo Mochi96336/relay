@@ -112,9 +112,11 @@ function currentRoom() {
 function showFollower() {
   const visible = eligible && role === 'observer'
     && /^[A-Za-z0-9_-]{11}$/.test(latestRoom?.videoId ?? '');
-  if (host) host.hidden = !visible;
-  if (positionNode) positionNode.hidden = !visible;
-  if (stage) stage.dataset.choirFollower = visible ? 'active' : 'off';
+  // Runs on every playback view: write only what changed.
+  if (host && host.hidden !== !visible) host.hidden = !visible;
+  if (positionNode && positionNode.hidden !== !visible) positionNode.hidden = !visible;
+  const follower = visible ? 'active' : 'off';
+  if (stage && stage.dataset.choirFollower !== follower) stage.dataset.choirFollower = follower;
   if (!visible) {
     startAttempts = 0;
     retryAtMs = 0;

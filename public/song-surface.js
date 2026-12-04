@@ -51,8 +51,22 @@ function roomPosition(room) {
  * unconditional writes made Change Song swallow real clicks. Paint text only
  * when it actually changed; that is also less layout churn per sweep.
  */
+// Playback views arrive several times a second with mostly the same state:
+// each write below happens only when the value changes.
 function setText(node, value) {
   if (node.textContent !== value) node.textContent = value;
+}
+
+function setHidden(node, value) {
+  if (node.hidden !== value) node.hidden = value;
+}
+
+function setData(node, key, value) {
+  if (node.dataset[key] !== value) node.dataset[key] = value;
+}
+
+function setAttr(node, name, value) {
+  if (node.getAttribute(name) !== value) node.setAttribute(name, value);
 }
 
 function cleanMetadata(value) {
@@ -94,7 +108,7 @@ if (
     // A video the room cannot play is not a normal state, and everyone needs to
     // see it: the singer's own phone may play it fine.
     if (robotCannotPlay) {
-      deviceNote.hidden = false;
+      setHidden(deviceNote, false);
       setText(deviceNote, t('song.robotCannotPlay'));
       return;
     }
@@ -102,7 +116,7 @@ if (
     // the heading quiet in the normal holder/observer/empty states and surface
     // it only while the user needs to understand a transition or recovery.
     const visible = recoverable || role === 'preparing' || role === 'connecting';
-    deviceNote.hidden = !visible;
+    setHidden(deviceNote, !visible);
     if (!visible) {
       setText(deviceNote, '');
       return;
@@ -125,33 +139,33 @@ if (
 
     if (!videoId && observer.dataset.song === 'none') {
       setText(observerState, t('song.role.empty'));
-      observerAuthor.hidden = true;
-      observerTimeline.hidden = true;
-      observerPlaybackState.hidden = true;
-      observerArtwork.removeAttribute('src');
+      setHidden(observerAuthor, true);
+      setHidden(observerTimeline, true);
+      setHidden(observerPlaybackState, true);
+      if (observerArtwork.hasAttribute('src')) observerArtwork.removeAttribute('src');
       return;
     }
-    observerTimeline.hidden = false;
+    setHidden(observerTimeline, false);
 
     // Observers get the full compact snapshot. Playback holders project only
     // the title into the heading row above the real YouTube controls.
     setText(headingTitle, titleCopy);
     setText(observerState, titleCopy);
     setText(observerAuthor, authorCopy);
-    observerAuthor.hidden = !authorCopy;
+    setHidden(observerAuthor, !authorCopy);
     setText(observerTimeline, `${formatTime(roomPosition(room))} / ${formatTime(room.duration)}`);
     setText(observerPlaybackState, stateLabel);
-    observerPlaybackState.hidden = !recoverable && state === 1;
+    setHidden(observerPlaybackState, !recoverable && state === 1);
 
     if (videoId) {
       // mqdefault is the 16:9 frame; hqdefault is 4:3 with the video's black
       // bars baked in, which the square artwork cell kept above and below.
       const nextSrc = `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/mqdefault.jpg`;
       if (observerArtwork.src !== nextSrc) observerArtwork.src = nextSrc;
-      observerArtwork.alt = '';
+      setAttr(observerArtwork, 'alt', '');
     } else {
-      observerArtwork.removeAttribute('src');
-      observerArtwork.alt = '';
+      if (observerArtwork.hasAttribute('src')) observerArtwork.removeAttribute('src');
+      setAttr(observerArtwork, 'alt', '');
     }
   }
 
@@ -186,21 +200,21 @@ if (
     role = nextRole;
     lastVideoId = videoId;
     canEditCurrentSong = canChange;
-    stage.dataset.playbackRole = role;
-    stage.dataset.songEditing = editing ? 'true' : 'false';
-    document.body.dataset.playbackRole = role;
-    stage.dataset.playbackHealth = playbackLeaderHealth(room);
-    document.body.dataset.playbackHealth = stage.dataset.playbackHealth;
+    setData(stage, 'playbackRole', role);
+    setData(stage, 'songEditing', editing ? 'true' : 'false');
+    setData(document.body, 'playbackRole', role);
+    setData(stage, 'playbackHealth', playbackLeaderHealth(room));
+    setData(document.body, 'playbackHealth', stage.dataset.playbackHealth);
     renderDeviceNote(recoverable);
 
     const holderWithSong = role === 'holder' && Boolean(videoId);
     const choirLocalFollower = choirGuestEnabled && role === 'observer' && Boolean(videoId);
-    stage.dataset.choirFollower = choirLocalFollower ? 'active' : 'off';
-    headingTitle.hidden = !(holderWithSong || choirLocalFollower);
-    form.hidden = !canChange || (Boolean(videoId) && !editing);
-    changeButton.hidden = !canChange || !videoId;
+    setData(stage, 'choirFollower', choirLocalFollower ? 'active' : 'off');
+    setHidden(headingTitle, !(holderWithSong || choirLocalFollower));
+    setHidden(form, !canChange || (Boolean(videoId) && !editing));
+    setHidden(changeButton, !canChange || !videoId);
     setText(changeButton, editing ? t('song.cancel') : t('song.change'));
-    changeButton.setAttribute('aria-expanded', editing ? 'true' : 'false');
+    setAttr(changeButton, 'aria-expanded', editing ? 'true' : 'false');
 
     // Once the old playback transport disappears, resolvePlaybackRole returns
     // `empty` so a new controller may recover the room. A Song still exists,
@@ -212,12 +226,12 @@ if (
     const waitingForSong = role === 'empty' && !videoId && !canChange;
     const observerMode = role === 'observer' || (role === 'empty' && Boolean(videoId)) || waitingForSong;
     const song = waitingForSong ? 'none' : 'room';
-    if (observer.dataset.song !== song) observer.dataset.song = song;
+    setData(observer, 'song', song);
     const metadataMode = observerMode || holderWithSong;
-    observer.hidden = !observerMode || choirLocalFollower;
-    playerShell.hidden = observerMode && !choirLocalFollower;
-    localReadout.hidden = observerMode && !choirLocalFollower;
-    localNote.hidden = observerMode;
+    setHidden(observer, !observerMode || choirLocalFollower);
+    setHidden(playerShell, observerMode && !choirLocalFollower);
+    setHidden(localReadout, observerMode && !choirLocalFollower);
+    setHidden(localNote, observerMode);
 
     if (metadataMode) renderObserver(room, recoverable);
   }

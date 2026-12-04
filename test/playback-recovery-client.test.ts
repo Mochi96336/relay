@@ -30,7 +30,7 @@ test('Song surface uses canonical Mic state to decide shared replace-song access
   assert.match(surface, /canChangeRoomSong/);
   assert.match(surface, /isMicOwner: detail\.isMicOwner === true/);
   assert.match(surface, /isMicFree: detail\.isMicFree === true/);
-  assert.match(surface, /changeButton\.hidden = !canChange \|\| !videoId/);
+  assert.match(surface, /setHidden\(changeButton, !canChange \|\| !videoId/);
   assert.match(surface, /t\('song\.playbackControllerUnavailable'\)/);
   assert.doesNotMatch(surface, /recover-youtube|playback-recovery-actions|在這支手機繼續播放/);
 

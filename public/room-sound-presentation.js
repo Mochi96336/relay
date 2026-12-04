@@ -28,7 +28,10 @@ export function roomSoundControlPresentation(detail = {}) {
       : off
         ? 'roomSound.turnOnAria'
         : 'roomSound.muteAria',
-    iconState: retry ? 'retry' : off ? 'muted' : 'audible',
+    // Paused for this phone's Mic, its own song or a Take's review: the room's
+    // sound is set aside, not switched off, and the song or the Take may well
+    // be playing here. The speaker shows no waves and no cross.
+    iconState: retry ? 'retry' : forced ? 'paused' : off ? 'muted' : 'audible',
   };
 }
 

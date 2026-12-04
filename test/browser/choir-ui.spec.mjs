@@ -109,7 +109,7 @@ test('only someone other than the Mic owner sees + Second Mic, and one tap joins
   // B's own Mic gain, in the same row the Mic owner has.
   await expect(page.locator('.mic-live-control')).toBeVisible();
   await expect(page.locator('.mic-live-control')).toHaveCount(1);
-  await expect(page.locator('.mic-live-control summary span')).toHaveText('Mic');
+  await expect(page.locator('.mic-live-control summary .mic-rail-word')).toHaveText('Mic');
   await expect(page.locator('#mic-gain')).toBeEnabled();
   await page.locator('#mic-gain').fill('12');
   await expect(page.locator('#mic-gain-value')).toHaveText('+12 dB');

@@ -13,6 +13,7 @@
 }
 
 #listen-toggle[data-icon="muted"] .room-sound-icon [data-room-sound-signal="audible"],
+#listen-toggle[data-icon="paused"] .room-sound-icon [data-room-sound-signal="audible"],
 #listen-toggle[data-icon="retry"] .room-sound-icon [data-room-sound-signal="audible"] {
   display: none;
 }
@@ -28,12 +29,17 @@ body[data-listen="review-muted"] .local-sound-control {
   opacity: .82;
 }
 
-body[data-listen="mic-muted"] #listen-gain,
-body[data-listen="playback-muted"] #listen-gain,
-body[data-listen="review-muted"] #listen-gain {
+/* A rail that can't be used right now dims as one piece: speaker, slider
+   and value at the slider's level (the speaker sat at .32 as a disabled
+   button, and the value was not dimmed at all). */
+body[data-listen="mic-muted"] :is(#listen-gain, #listen-toggle, #listen-gain-value),
+body[data-listen="playback-muted"] :is(#listen-gain, #listen-toggle, #listen-gain-value),
+body[data-listen="review-muted"] :is(#listen-gain, #listen-toggle, #listen-gain-value) {
   opacity: .46;
 }
 
-body[data-listen="muted"] #listen-gain {
+/* Switched off here: the value dims with its slider. The speaker stays
+   bright; it is what turns the sound back on. */
+body[data-listen="muted"] :is(#listen-gain, #listen-gain-value) {
   opacity: .58;
 }

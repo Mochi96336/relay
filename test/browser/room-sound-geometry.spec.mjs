@@ -106,6 +106,12 @@ for (const viewport of viewports) {
     expect(baseline.toggle?.height).toBeGreaterThanOrEqual(43);
     expect(baseline.valueScrollWidth).toBeLessThanOrEqual(baseline.valueClientWidth);
     expect(baseline.scrollWidth).toBe(baseline.viewportWidth);
+    // The slider starts right after the speaker's press area (its native
+    // 9 px overhang under it), not a gap later; the speaker keeps all 44 px.
+    expect(Math.abs(baseline.gain.x - (baseline.toggle.right - 9))).toBeLessThan(1);
+    const topAtToggleEdge = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('#listen-toggle') !== null,
+      { x: baseline.toggle.right - 3, y: baseline.toggle.y + baseline.toggle.height / 2 });
+    expect(topAtToggleEdge).toBe(true);
 
     for (const locale of ['zh-Hant', 'en']) {
       await page.evaluate((nextLocale) => {
@@ -131,9 +137,11 @@ for (const viewport of viewports) {
         const retry = detail.phase === 'retry' || detail.phase === 'start-failed';
         const expectedIcon = retry
           ? 'retry'
-          : detail.muted === true || Boolean(detail.forcedReason)
-            ? 'muted'
-            : 'audible';
+          : detail.forcedReason
+            ? 'paused'
+            : detail.muted === true
+              ? 'muted'
+              : 'audible';
         expect(current.iconState).toBe(expectedIcon);
         if (retry) {
           expect(current.toggleAria.toLowerCase()).toContain(locale === 'zh-Hant' ? '重試' : 'retry');

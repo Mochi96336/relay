@@ -388,3 +388,36 @@ body[data-listen="review-muted"] #listen-note {
   font-weight: var(--weight-strong);
   touch-action: manipulation;
 }
+
+/* The Mic as one line (mic-presence.js draws its phases). */
+
+/* The band's slot is never empty. Free: the line you press (60 px, the
+   band's own height). Starting, live, draining: the band. Interrupted,
+   reconnecting, stopped or the room's state unknown: the band's own line,
+   dimmed, with no sound. */
+.performance-stage:has(.voice-input-meter[data-phase="stopped"]) > .voice-input-evidence {
+  display: flex;
+}
+.performance-stage:has(.voice-input-meter[data-phase="stopped"]) #start-publisher:not([data-presence-label]) {
+  display: none !important;
+}
+
+/* The band, a little lower and a little larger: 16 px under the sentence
+   (still well inside the Mic group: the step from the song card is 32 px)
+   and 68 px tall instead of 56. The free line keeps the band's own height
+   and margin, so taking the Mic still moves nothing. The wave's stroke does
+   not thicken with the stretch. */
+body .performance-stage > .voice-input-evidence,
+body .performance-stage > .mic-actions:has(> #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)) {
+  margin-top: var(--space-group);
+}
+body .performance-stage > .voice-input-evidence { min-height: 72px; }
+body .voice-input-meter { height: 68px; }
+body #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled) { min-height: 72px; }
+body .voice-presence-wave { vector-effect: non-scaling-stroke; }
+@media (max-height: 760px) {
+  body .performance-stage > .voice-input-evidence,
+  body .performance-stage > .mic-actions:has(> #start-publisher:not([data-presence-label]):not([hidden]):not(:disabled)) {
+    margin-top: var(--space-related);
+  }
+}

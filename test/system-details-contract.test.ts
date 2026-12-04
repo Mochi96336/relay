@@ -154,3 +154,12 @@ test('every localized label thunk is called before it reaches the DOM', () => {
     }
   }
 });
+
+test('a failed readiness refresh shows readiness as unknown, not the last answer', () => {
+  const refresh = system.slice(system.indexOf('async function refreshReadiness()'), system.indexOf('function stopReadinessRefresh()'));
+  assert.match(refresh, /catch \{[\s\S]*?latestReadiness = null;[\s\S]*?renderDiagnostics\(\);/);
+  // Nothing else keeps an older /readyz answer to fall back on.
+  assert.doesNotMatch(system, /snapshots\.(set|get)\('readiness'/);
+  const render = system.slice(system.indexOf('function renderDiagnostics()'));
+  assert.match(render, /const readiness = latestReadiness;/);
+});

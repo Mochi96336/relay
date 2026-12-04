@@ -333,10 +333,10 @@ if (
       ]);
       const payload = await response.json();
       latestReadiness = payload;
-      snapshots.set('readiness', payload);
       renderDiagnostics();
       return payload;
     } catch {
+      // The last answer is not the Relay's state now: say unknown, and copy none.
       latestReadiness = null;
       renderDiagnostics();
       return null;
@@ -439,7 +439,7 @@ if (
 
   function renderDiagnostics() {
     const product = latestProduct ?? snapshots.get('product-status');
-    const readiness = latestReadiness ?? snapshots.get('readiness');
+    const readiness = latestReadiness;
     const session = snapshots.get('session-status');
     const source = snapshots.get('source-status');
     const timing = snapshots.get('timing-calibration-status');

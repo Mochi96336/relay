@@ -337,6 +337,41 @@ html body[data-choir-guest="joined"] .performance-stage > .mic-live-control {
   border-bottom: 1px solid #202227;
 }
 
+/* The floor stack is held to the bottom, so the Mic rail appearing under
+   Record lifted Record by the rail's height in one frame. The rail grows from
+   nothing instead, and shrinks back when the Mic is put down, so Record slides
+   with it, at the speed of the gap above the Mic section (live-ia.css). */
+@media (prefers-reduced-motion: no-preference) {
+  html body .performance-stage > .mic-live-control {
+    height: 0;
+    min-height: 0;
+    /* While it shrinks it keeps the live rail's box, not the base one. */
+    margin-top: 0;
+    border-top: 0;
+    opacity: 0;
+    overflow: hidden;
+    transition:
+      height 200ms cubic-bezier(.2, .7, .2, 1),
+      min-height 200ms cubic-bezier(.2, .7, .2, 1),
+      opacity 200ms cubic-bezier(.2, .7, .2, 1),
+      display 200ms allow-discrete;
+  }
+
+  html body[data-self-mic="live"] .performance-stage > .mic-live-control,
+  html body[data-choir-guest="joined"] .performance-stage > .mic-live-control {
+    opacity: 1;
+  }
+
+  @starting-style {
+    html body[data-self-mic="live"] .performance-stage > .mic-live-control,
+    html body[data-choir-guest="joined"] .performance-stage > .mic-live-control {
+      height: 0;
+      min-height: 0;
+      opacity: 0;
+    }
+  }
+}
+
 html body[data-self-mic="live"] .performance-stage > .mic-live-control > summary,
 html body[data-choir-guest="joined"] .performance-stage > .mic-live-control > summary {
   display: block !important;

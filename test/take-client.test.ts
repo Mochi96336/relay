@@ -70,12 +70,6 @@ test('durable Take history keeps Live compact and reuses one review player in a 
     'Live retains only a compact latest-Take continuation');
   assert.match(history, /recentButton\.textContent = t\('takeHistory\.last'/);
   assert.match(history, /recordingPlayer\.src = href/);
-  assert.equal((history.match(/new Intl\.DateTimeFormat\(/g) ?? []).length, 1,
-    'Take times share one formatter per locale and day form');
-  assert.match(history, /if \(!format\) \{[\s\S]*?new Intl\.DateTimeFormat\([\s\S]*?recordedAtFormats\.set\(key, format\);/);
-  assert.match(history, /if \(listKey !== builtListKey\) \{[\s\S]*?groupsNode\.replaceChildren\(/,
-    'a replayed snapshot keeps the history list instead of rebuilding every row');
-  assert.match(history, /const listKey = `\$\{intlLocale\(\)\}\|\$\{new Date\(\)\.toDateString\(\)\}\|\$\{JSON\.stringify\(historyEntries\)\}`/);
   assert.match(history, /recordingDownload\.href = href/);
   assert.match(history, /recordingDownload\.download = `relay-take-/);
   assert.match(history, /selectedTakeId = status\.take\.takeId/,
@@ -83,6 +77,12 @@ test('durable Take history keeps Live compact and reuses one review player in a 
   assert.match(history, /status\.take\.takeId !== lastReadyTakeId\) \{\s*lastReadyTakeId = status\.take\.takeId;\s*selectedTakeId = status\.take\.takeId;/,
     'a replayed ready snapshot (every recorder reconnect) keeps the Take being reviewed');
   assert.match(history, /takeBusy = status\?\.lifecycle === 'recording' \|\| status\?\.lifecycle === 'finalizing'/);
+  assert.equal((history.match(/new Intl\.DateTimeFormat\(/g) ?? []).length, 1,
+    'Take times share one formatter per locale and day form');
+  assert.match(history, /if \(!format\) \{[\s\S]*?new Intl\.DateTimeFormat\([\s\S]*?recordedAtFormats\.set\(key, format\);/);
+  assert.match(history, /if \(listKey !== builtListKey\) \{[\s\S]*?groupsNode\.replaceChildren\(/,
+    'a replayed snapshot keeps the history list instead of rebuilding every row');
+  assert.match(history, /const listKey = `\$\{intlLocale\(\)\}\|\$\{new Date\(\)\.toDateString\(\)\}\|\$\{JSON\.stringify\(historyEntries\)\}`/);
   assert.match(history, /if \(!recordingPlayer\.paused\) recordingPlayer\.pause\(\)/,
     'history review must stop while a new Take is recording or finalizing');
   assert.doesNotMatch(history, /legacyToggle\?\.remove\(\)/,

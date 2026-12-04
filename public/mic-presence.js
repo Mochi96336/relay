@@ -532,6 +532,15 @@ if (meter && wave) {
     offered();
   }
 
+  // Putting the Mic down drains the band for up to 1.6 s, with Take Mic held
+  // back so the two never show together. The room is free the whole time, so
+  // a press on the draining band takes the Mic: the band is where Take Mic
+  // will be, and the light rises from where the drain has got to.
+  meter?.closest?.('.voice-input-evidence')?.addEventListener('click', () => {
+    if (meter.dataset.phase !== 'draining' || document.body?.dataset.takeLine !== 'on') return;
+    takeButton?.click();
+  });
+
   // Pressing the free line starts the light at once, before the room answers;
   // if no Mic follows, the line goes back to free.
   document.querySelector('#start-publisher')?.addEventListener('click', (event) => {

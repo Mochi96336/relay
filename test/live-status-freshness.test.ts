@@ -258,7 +258,8 @@ test('OPEN status socket expires stale ProductStatus truth and a fresh snapshot 
     assert.equal(body.dataset.health, 'unknown');
     assert.equal(body.dataset.timing, 'unknown');
     assert.equal(body.dataset.roomMic, 'off');
-    assert.equal(body.dataset.selfMic, 'off');
+    assert.equal(body.dataset.selfMic, 'live',
+      'the singer\'s layout holds while the room\'s state is late; only the Mic changing hands changes it');
     assert.deepEqual(fakeWindow.roomPresenceEvents.at(-1), { active: false, ownerId: null },
       'stale authority also withdraws waveform/presence truth');
     assert.ok(sentTypes(socket).filter((type) => type === 'product-status-request').length >= 5,

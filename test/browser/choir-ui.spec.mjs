@@ -403,11 +403,17 @@ test('Second Mic can keep lyrics open without covering its leave or gain control
   await expect(panel).toBeVisible();
   await expect(panel).toContainText('副 Mic 示意歌詞');
 
-  const panelBox = await panel.boundingBox();
-  const leaveBox = await leave.boundingBox();
-  const gainBox = await page.locator('.mic-live-control').boundingBox();
-  expect(panelBox.y).toBeGreaterThanOrEqual(leaveBox.y + leaveBox.height);
-  expect(panelBox.y + panelBox.height).toBeLessThanOrEqual(gainBox.y);
+  // Joining eases the song section's and the sentence's heights: measure once they settle.
+  const layout = async () => {
+    const panelBox = await panel.boundingBox();
+    const leaveBox = await leave.boundingBox();
+    const gainBox = await page.locator('.mic-live-control').boundingBox();
+    return {
+      belowLeave: panelBox.y >= leaveBox.y + leaveBox.height,
+      aboveGain: panelBox.y + panelBox.height <= gainBox.y,
+    };
+  };
+  await expect.poll(layout).toEqual({ belowLeave: true, aboveGain: true });
   await page.locator('#mic-gain').fill('12');
   await expect(page.locator('#mic-gain-value')).toHaveText('+12 dB');
 

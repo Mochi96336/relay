@@ -65,8 +65,8 @@ test('Mic gain is the rail immediately above Room sound', async () => {
   assert.match(css, /\.live-actions[\s\S]*margin-top:\s*0 !important/);
   assert.match(
     liveIa,
-    /micLiveControl\.open = primaryMicActive \|\| secondaryMicActive[\s\S]*relay-microphone-local-state[\s\S]*primaryMicActive = event\.detail\?\.active === true/,
-    'the fixed Mic rail must be open while this phone owns the live microphone',
+    /micLiveControl\.open = primaryMicHeld \|\| primaryMicActive \|\| secondaryMicActive[\s\S]*relay-microphone-local-state[\s\S]*primaryMicActive = event\.detail\?\.active === true/,
+    'the fixed Mic rail must be open while this phone holds or runs the microphone',
   );
   assert.doesNotMatch(
     liveIa,

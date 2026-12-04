@@ -477,10 +477,12 @@ window.relayIdentityReady = (async () => {
     identityInput.select();
   }
 
+  // Hiding the focused field blurs it, and blur commits: the field is reset
+  // before it hides, and a blur on a hidden field commits nothing.
   function cancelRename() {
+    identityInput.value = nickname;
     identityInput.hidden = true;
     identityButton.hidden = false;
-    identityInput.value = nickname;
   }
 
   function commitRename() {
@@ -538,6 +540,8 @@ window.relayIdentityReady = (async () => {
 
   identityButton.addEventListener('click', beginRename);
   identityInput.addEventListener('keydown', (event) => {
+    // Enter and Escape while an input method composes belong to the composition.
+    if (event.isComposing || event.keyCode === 229) return;
     if (event.key === 'Enter') {
       event.preventDefault();
       commitRename();
@@ -546,7 +550,9 @@ window.relayIdentityReady = (async () => {
       cancelRename();
     }
   });
-  identityInput.addEventListener('blur', commitRename);
+  identityInput.addEventListener('blur', () => {
+    if (!identityInput.hidden) commitRename();
+  });
 
   publishMicActionState();
   publishPresenceState();

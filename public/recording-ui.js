@@ -46,6 +46,26 @@ function blockedCopy(reason, issue) {
   return t(key);
 }
 
+/**
+ * Reasons Record can't start that are always said elsewhere: the Mic
+ * sentence (connecting, the Mic starting, reconnecting or stopped, getting
+ * ready), the Take Mic line (no Mic), or the System line (the room's
+ * problems). The row then shows Record, dimmed and without words, so it
+ * never turns into words or goes while problems come and go.
+ */
+const SAID_ELSEWHERE = new Set([
+  'reconnecting',
+  'mix-not-active',
+  'timing-calibration-active',
+  'mic-required',
+  'mic-starting',
+  'mic-reconnecting',
+  'mic-audio-stalled',
+  'room-blocked',
+]);
+/** Of those, the ones the System line names: Record can't start because of the line's problem. */
+const LINE_BLOCKS = new Set(['mic-audio-stalled', 'room-blocked']);
+
 function commandErrorCopy(reason, issue) {
   if (reason === 'reconnecting') return t('recording.blocked.reconnecting');
   if (reason === 'storage-unavailable') return t('recording.error.storage-unavailable');
@@ -89,6 +109,16 @@ if (strip && startButton && stopButton && status) {
     stopButton.textContent = t('recording.stop');
   }
 
+  /** Record can't start, for a reason said elsewhere: the dimmed button alone. */
+  function presentBlocked(reason) {
+    strip.dataset.recordingSlot = 'blocked';
+    status.textContent = '';
+    startButton.hidden = false;
+    startButton.disabled = true;
+    startButton.textContent = t('recording.record');
+    if (LINE_BLOCKS.has(reason) && document.body) document.body.dataset.recordBlockedBy = reason;
+  }
+
   function presentSlot(mode, copy, detail = latestState) {
     strip.dataset.recordingSlot = mode;
     status.textContent = copy;
@@ -115,6 +145,7 @@ if (strip && startButton && stopButton && status) {
     }
 
     renderControls(detail);
+    if (document.body) delete document.body.dataset.recordBlockedBy;
 
     if (finishFlash && lifecycle === 'ready') {
       presentSlot('status', t('recording.ready'), detail);
@@ -130,6 +161,8 @@ if (strip && startButton && stopButton && status) {
       const copy = commandErrorCopy(commandError, blockingIssue);
       if (lifecycle !== 'recording' && lifecycle !== 'finalizing' && detail.canStart === true) {
         presentSlot('status-action', copy, detail);
+      } else if (lifecycle !== 'recording' && lifecycle !== 'finalizing' && SAID_ELSEWHERE.has(commandError)) {
+        presentBlocked(commandError);
       } else if (lifecycle !== 'recording' && lifecycle !== 'finalizing') {
         presentSlot('status', copy, detail);
       } else {
@@ -186,6 +219,10 @@ if (strip && startButton && stopButton && status) {
       return;
     }
 
+    if (SAID_ELSEWHERE.has(detail.startBlockedReason)) {
+      presentBlocked(detail.startBlockedReason);
+      return;
+    }
     presentSlot(
       'status',
       blockedCopy(detail.startBlockedReason, detail.startBlockingIssue),

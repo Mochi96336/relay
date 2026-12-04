@@ -58,8 +58,8 @@ test('terminal browser media degradation is composed without rewriting server Mi
   const liveCopy = functionCode(liveStatus, 'liveCopy');
   const stalledFact = liveCopy.indexOf("issue?.code === 'mic-audio-stalled'");
   const selfOwner = liveCopy.indexOf('if (selfOwner)');
-  const interruptedSelf = liveCopy.indexOf('if (micAudioStalled)', selfOwner);
-  const ordinaryLive = liveCopy.indexOf("return { title: t('voice.live')", interruptedSelf);
+  const interruptedSelf = liveCopy.indexOf('if (micProblem)', selfOwner);
+  const ordinaryLive = liveCopy.indexOf("return { title: t('voice.live'), detail: t('voice.toRoom') }", interruptedSelf);
   assert.ok(stalledFact >= 0, 'Live UI must consume the ProductStatus Mic stall issue');
   assert.ok(
     interruptedSelf > selfOwner,
@@ -69,6 +69,8 @@ test('terminal browser media degradation is composed without rewriting server Mi
     ordinaryLive > interruptedSelf,
     'ordinary Live copy must be lower priority than terminal media degradation',
   );
+  // The title follows the Mic's state; the line under it says the cost.
+  assert.match(liveCopy, /title: t\(micLive \? 'voice\.live' : 'voice\.interruptedYours'\)/);
 
   // System's Mic audio impact and legacy attention fallback are exercised by
   // live-status-freshness.test.ts against the actual presenter.

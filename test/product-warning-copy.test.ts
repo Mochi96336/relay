@@ -34,9 +34,9 @@ test('clock loss describes missing progress and suggests a check without promisi
 test('delayed or intermittent Mic audio and estimated timing retain their observed meaning', () => {
   const i18n = copy(); i18n.setLocale('zh-Hant', { persist: false });
   for (const [cause, expected] of [
-    ['mic-uplink-delayed', '麥克風音訊延遲'],
-    ['mic-timeline-behind', '麥克風音訊延遲'],
-    ['mic-audio-intermittent', '麥克風音訊不連續'],
+    ['mic-uplink-delayed', 'Mic 音訊延遲'],
+    ['mic-timeline-behind', 'Mic 音訊延遲'],
+    ['mic-audio-intermittent', 'Mic 音訊斷斷續續'],
     ['backing-not-ready', '伴奏正在準備中'],
     ['timing-calibrating', '正在測量時間對齊'],
     ['timing-fallback', '時間對齊目前使用估計'],

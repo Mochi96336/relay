@@ -90,21 +90,28 @@ test('recording reconnect stays distinct from stale room truth on an OPEN status
   await expect(page.locator('#recording-status')).toContainText('● 0:18');
 
   await openState(page, 'reconnecting');
-  await expect(page.locator('#live-state-title')).toHaveText('未知');
-  await expect(page.locator('#live-state-detail')).toHaveText('已連線');
+  // The sentence says what a closed connection says; the System panel keeps
+  // the transport fact. Record waits, dimmed, without words of its own.
+  await expect(page.locator('#live-state-title')).toHaveText('連線中…');
+  await expect(page.locator('#live-state-detail')).toHaveText('');
   await expect(page.locator('#system-relay')).toHaveText('已連線');
-  await expect(page.locator('#recording-status')).toHaveText('重新連線中…');
+  await expect(page.locator('#start-recording')).toBeVisible();
+  await expect(page.locator('#start-recording')).toBeDisabled();
+  await expect(page.locator('#recording-status')).toBeHidden();
 });
 
 test('recording blocker uses the authoritative ProductIssue cause and rerenders locale', async ({ page }) => {
   await openState(page, 'recording-blocked');
 
-  await expect(page.locator('#start-recording')).toBeHidden();
-  await expect(page.locator('#recording-status')).toHaveText('伴奏音訊中斷');
-  await expect(page.locator('#recording-status')).not.toHaveText('目前無法錄音');
+  // The System line names the cause and turns red: Record can't start
+  // because of it. The Record row is the dimmed button, without words.
+  await expect(page.locator('#start-recording')).toBeVisible();
+  await expect(page.locator('#start-recording')).toBeDisabled();
+  await expect(page.locator('#recording-status')).toBeHidden();
+  await expect(page.locator('body')).toHaveAttribute('data-record-blocked-by', 'room-blocked');
 
   await page.evaluate(() => window.relayI18n.setLocale('en', { persist: false }));
-  await expect(page.locator('#recording-status')).toHaveText('Backing track interrupted');
+  await expect(page.locator('#start-recording')).toHaveText('Record');
 });
 
 test('takeover, People, More and System use production DOM and presenter state', async ({ page }) => {
@@ -134,13 +141,13 @@ test('System issue cause, impact and recovery rerender through product i18n', as
   const issue = page.locator('#system-product .system-issue');
   await expect(page.locator('#system-panel')).toHaveJSProperty('open', true);
   await expect(issue).toHaveCount(1);
-  await expect(issue.locator('strong')).toHaveText('麥克風音訊不穩定');
+  await expect(issue.locator('strong')).toHaveText('Mic 音訊不穩定');
   await expect(issue.locator('p')).toHaveText('Mic 仍連線，但音訊未能穩定送達。');
   await expect(issue.locator('.system-issue-meta span').first()).toHaveText('影響：人聲 · 錄音');
   await expect(issue.locator('.system-issue-recovery')).toHaveText('重新連接 Mic 後再試一次。');
 
   await page.evaluate(() => window.relayI18n.setLocale('en', { persist: false }));
-  await expect(issue.locator('strong')).toHaveText('Microphone audio unstable');
+  await expect(issue.locator('strong')).toHaveText('Mic audio unstable');
   await expect(issue.locator('p')).toHaveText('The Mic is connected, but its audio is not arriving reliably.');
   await expect(issue.locator('.system-issue-meta span').first()).toHaveText('Affects：Voice · Recording');
   await expect(issue.locator('.system-issue-recovery')).toHaveText('Reconnect the Mic, then try again.');

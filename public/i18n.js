@@ -69,7 +69,7 @@
 
       'song.label': 'Song',
       'song.change': 'Change song',
-      'song.done': 'Done',
+      'song.cancel': 'Cancel',
       'song.roomSong': 'Room song',
       'song.pastePlaceholder': 'Paste a YouTube link',
       'song.inputLabel': 'YouTube URL or video ID',
@@ -311,7 +311,7 @@
 
       'song.label': '歌曲',
       'song.change': '換歌',
-      'song.done': '完成',
+      'song.cancel': '取消',
       'song.roomSong': '房間歌曲',
       'song.pastePlaceholder': '貼上 YouTube 連結',
       'song.inputLabel': 'YouTube 網址或影片 ID',

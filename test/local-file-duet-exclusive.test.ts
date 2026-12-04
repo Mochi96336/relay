@@ -6,7 +6,9 @@ const ui = await readFile(new URL('../public/local-file-ui.js', import.meta.url)
 
 test('a file confirmed after a second singer joined is refused and explained', () => {
   const change = ui.slice(ui.indexOf("fileInput.addEventListener('change'"), ui.indexOf("closeButton.addEventListener('click'"));
-  assert.match(change, /if \(roomHasDuet\) \{\s*showDuetNotice\('localFile\.blockedDuet'\);\s*return;\s*\}[\s\S]*localFileMix\.open\(file\);/);
+  assert.match(change, /const blocked = openBlockedReason\(\);\s*if \(blocked\) \{\s*showDuetNotice\(blocked\);\s*return;\s*\}[\s\S]*localFileMix\.open\(file\);/);
+  const rule = ui.slice(ui.indexOf('function openBlockedReason()'), ui.indexOf('function render()'));
+  assert.match(rule, /^[\s\S]*?if \(roomHasDuet\) return 'localFile\.blockedDuet';/, 'a duet refuses before anything else');
 });
 
 test('a join admitted just before the file took effect keeps the singer and closes the file', () => {

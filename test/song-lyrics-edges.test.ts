@@ -30,3 +30,19 @@ test('cramped lyrics move beside the room only when the column is short and the 
   assert.match(layout, /#song-lyrics-slot\[data-side="true"\] \{\s*overflow: visible;/,
     'the slot clips, so lyrics placed outside it would vanish');
 });
+
+test('a lookup that gave up on a passing error asks again once the phone or the page comes back', () => {
+  const load = script.slice(script.indexOf('async function load('), script.indexOf('function selectSong()'));
+  // An answer (404 and the like) is final; network errors, 409 and 5xx are not.
+  assert.match(load, /if \(!response\.ok\) \{\s*lookupState = 'failed';\s*failedTransiently = false;/);
+  assert.match(load, /lookupState = retriesLeft > 0 \? 'retrying' : 'failed';\s*failedTransiently = retriesLeft <= 0;/);
+
+  const retry = script.slice(script.indexOf('function retryAfterRecovery()'), script.indexOf("window.addEventListener('relay:playback-view'"));
+  assert.match(retry, /if \(!videoId \|\| lookupState !== 'failed' \|\| !failedTransiently\) return;/);
+  assert.match(retry, /void load\(videoId\);/);
+  assert.match(retry, /window\.addEventListener\('online', retryAfterRecovery\);/);
+  assert.match(retry, /document\.addEventListener\('visibilitychange', retryAfterRecovery\);/);
+
+  const select = script.slice(script.indexOf('function selectSong()'));
+  assert.match(select, /videoId = next;\s*failedTransiently = false;/, 'a new song starts with a clean slate');
+});

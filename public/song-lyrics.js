@@ -12,6 +12,8 @@ let roomVideoId = null;
 let request = null;
 let retryTimer = null;
 let lookupState = 'idle';
+// The lookup gave up on errors that may pass (network, 409, 5xx), not on an answer.
+let failedTransiently = false;
 let httpStatus = null;
 let open = false;
 
@@ -114,6 +116,7 @@ async function load(song, retriesLeft = 2) {
     }
     if (!response.ok) {
       lookupState = 'failed';
+      failedTransiently = false;
       render();
       return;
     }
@@ -129,6 +132,7 @@ async function load(song, retriesLeft = 2) {
   } catch {
     if (controller !== request) return;
     lookupState = retriesLeft > 0 ? 'retrying' : 'failed';
+    failedTransiently = retriesLeft <= 0;
     render();
     if (retriesLeft > 0) {
       retryTimer = setTimeout(() => load(song, retriesLeft - 1), retryDelay);
@@ -147,6 +151,7 @@ function selectSong() {
   request = null;
   clearTimeout(retryTimer);
   videoId = next;
+  failedTransiently = false;
   lookupState = next ? 'loading' : 'idle';
   httpStatus = null;
   open = false;
@@ -156,6 +161,20 @@ function selectSong() {
   render();
   if (videoId) void load(videoId);
 }
+
+// Retries are spent within a minute or so; a lookup that gave up on a
+// passing error asks again when the phone is back online or the page is
+// looked at again, for the same song.
+function retryAfterRecovery() {
+  if (!videoId || lookupState !== 'failed' || !failedTransiently) return;
+  if (document.visibilityState === 'hidden') return;
+  failedTransiently = false;
+  lookupState = 'loading';
+  render();
+  void load(videoId);
+}
+window.addEventListener('online', retryAfterRecovery);
+document.addEventListener('visibilitychange', retryAfterRecovery);
 
 window.addEventListener('relay:playback-view', ({ detail }) => {
   roomVideoId = detail?.room?.videoId ?? null;

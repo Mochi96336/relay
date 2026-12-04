@@ -63,6 +63,7 @@ export function withVariantImports(css: string, variant: string) {
 export const DESIGN_LAB_STATES = [
   { state: 'listener', zh: '聽眾：歌曲播放中', en: 'Listener, song playing' },
   { state: 'sound-held', zh: '聲音被瀏覽器擋住', en: 'Sound held back' },
+  { state: 'no-song', zh: '別人在唱、還沒有歌（聽眾）', en: 'Someone singing, no song yet, listener' },
   { state: 'lyrics', zh: '歌詞開著（捲到中間）', en: 'Lyrics open, scrolled' },
   { state: 'lyrics-free', zh: '歌詞開著（Mic 空著）', en: 'Lyrics open, Mic free' },
   { state: 'lyrics-singer', zh: '歌詞開著（自己在唱）', en: 'Lyrics open, singing' },

@@ -284,3 +284,56 @@ body[data-self-mic="off"] .performance-stage:has(.voice-input-meter[data-phase="
   margin-top: 0;
   font-size: var(--font-support);
 }
+
+/* Load is the field's own arrow, at the end of its underline: no second
+   button beside Cancel. The keyboard's Go / Enter loads as well. The arrow
+   stays pressable when the field is empty, only dimmer. Its name is still
+   the button's own text ("Load"); the arrow is drawn, not read. */
+body .youtube-form {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0;
+  align-items: stretch;
+}
+body #load-youtube {
+  justify-self: auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: transparent;
+  color: #d4d5d8;
+  /* stylelint-disable-next-line declaration-property-value-allowed-list -- the spoken name stays as text; the arrow is drawn */
+  font-size: 0;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+/* The arrow is drawn in the same line as the page's other icons (24 grid,
+   1.7 stroke, round ends), and takes the button's colour. */
+body #load-youtube {
+  display: grid;
+  place-items: center;
+}
+body #load-youtube::before {
+  content: "";
+  width: 20px;
+  height: 20px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h13'/%3E%3Cpath d='M13 7l5 5-5 5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h13'/%3E%3Cpath d='M13 7l5 5-5 5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+body #load-youtube:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: transparent;
+  color: #fff;
+}
+body #youtube-url:placeholder-shown + #load-youtube {
+  color: #6f7279;
+}
+body #youtube-url:focus + #load-youtube {
+  border-bottom-color: #8d9097;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body #load-youtube { transition: none; }
+}

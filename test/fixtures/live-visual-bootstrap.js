@@ -1,7 +1,9 @@
 const params = new URLSearchParams(location.search);
 const state = params.get('state') || 'listener';
 // States that are a listener's room with one more thing on top.
-const LISTENER_VARIANTS = new Set(['lyrics', 'sound-held', 'duet-invite', 'duet', 'replay', 'system-warning', 'system-progress', 'recordings']);
+const LISTENER_VARIANTS = new Set(['lyrics', 'sound-held', 'duet-invite', 'duet', 'replay', 'system-warning', 'system-progress', 'recordings', 'no-song']);
+// A listener while someone sings with no song loaded: this page cannot load one.
+const noSong = state === 'no-song';
 // Design Lab only: a room that the Lab drives through a Mic's life (free,
 // starting, live, interrupted, handed to someone else; live with its audio
 // dropping out or delayed (or stopped by the network, or live with its audio
@@ -400,7 +402,8 @@ if (ownerId === selfId) {
   document.querySelector('#mic-gain')?.removeAttribute('disabled');
 }
 
-const playbackRole = roomState === 'empty'
+if (noSong && productStatus) productStatus.room.song = { state: 'empty', videoId: null };
+const playbackRole = roomState === 'empty' || noSong
   ? 'empty'
   : roomState === 'singer' || roomState === 'recording'
     ? 'holder'
@@ -408,9 +411,9 @@ const playbackRole = roomState === 'empty'
 window.dispatchEvent(new CustomEvent('relay:playback-view', {
   detail: {
     role: playbackRole,
-    timeline: roomState === 'empty' ? { videoId: null, handoffState: 'idle' } : songSnapshot,
+    timeline: roomState === 'empty' || noSong ? { videoId: null, handoffState: 'idle' } : songSnapshot,
     // The room's song as the server reports it; song-lyrics reads the song from here.
-    ...(roomState === 'empty' ? {} : { room: songSnapshot }),
+    ...(roomState === 'empty' || noSong ? {} : { room: songSnapshot }),
     isMicOwner: roomState === 'singer' || roomState === 'recording',
     isMicFree: roomState === 'empty' || roomState === 'change-song',
   },

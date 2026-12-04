@@ -123,6 +123,16 @@ if (
         ? t(STATE_LABELS.get(state))
         : t('song.roomSong');
 
+    if (!videoId && observer.dataset.song === 'none') {
+      setText(observerState, t('song.role.empty'));
+      observerAuthor.hidden = true;
+      observerTimeline.hidden = true;
+      observerPlaybackState.hidden = true;
+      observerArtwork.removeAttribute('src');
+      return;
+    }
+    observerTimeline.hidden = false;
+
     // Observers get the full compact snapshot. Playback holders project only
     // the title into the heading row above the real YouTube controls.
     setText(headingTitle, titleCopy);
@@ -189,14 +199,20 @@ if (
     headingTitle.hidden = !(holderWithSong || choirLocalFollower);
     form.hidden = !canChange || (Boolean(videoId) && !editing);
     changeButton.hidden = !canChange || !videoId;
-    setText(changeButton, editing ? t('song.done') : t('song.change'));
+    setText(changeButton, editing ? t('song.cancel') : t('song.change'));
     changeButton.setAttribute('aria-expanded', editing ? 'true' : 'false');
 
     // Once the old playback transport disappears, resolvePlaybackRole returns
     // `empty` so a new controller may recover the room. A Song still exists,
     // though: keep showing its compact music surface instead of replacing it
     // with an empty iframe/form. Mic state decides who receives the edit action.
-    const observerMode = role === 'observer' || (role === 'empty' && Boolean(videoId));
+    // No song, and this page cannot load one (someone else holds the Mic):
+    // the card stays and says so, instead of an empty player frame the size
+    // of a video. A song arriving fills the same card.
+    const waitingForSong = role === 'empty' && !videoId && !canChange;
+    const observerMode = role === 'observer' || (role === 'empty' && Boolean(videoId)) || waitingForSong;
+    const song = waitingForSong ? 'none' : 'room';
+    if (observer.dataset.song !== song) observer.dataset.song = song;
     const metadataMode = observerMode || holderWithSong;
     observer.hidden = !observerMode || choirLocalFollower;
     playerShell.hidden = observerMode && !choirLocalFollower;
@@ -214,7 +230,7 @@ if (
     editingVideoId = editing ? lastVideoId : null;
     stage.dataset.songEditing = editing ? 'true' : 'false';
     form.hidden = !editing;
-    setText(changeButton, editing ? t('song.done') : t('song.change'));
+    setText(changeButton, editing ? t('song.cancel') : t('song.change'));
     changeButton.setAttribute('aria-expanded', editing ? 'true' : 'false');
     if (editing) input.focus();
   });
@@ -236,10 +252,11 @@ if (
   window.addEventListener('relay-locale-changed', () => {
     const recoverable = canRecoverPlayback({ role, timeline: lastRoom });
     renderDeviceNote(recoverable);
-    setText(changeButton, editing ? t('song.done') : t('song.change'));
+    setText(changeButton, editing ? t('song.cancel') : t('song.change'));
     if (
       role === 'observer'
       || (Boolean(lastVideoId) && (role === 'holder' || role === 'empty'))
+      || observer.dataset.song === 'none'
     ) {
       renderObserver(lastRoom, recoverable);
     }

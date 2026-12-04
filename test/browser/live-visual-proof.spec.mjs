@@ -36,6 +36,29 @@ test('singer state uses production forced Room sound and Mic ownership projectio
   await expect(page.locator('.youtube-player-shell')).toBeVisible();
 });
 
+test('with no song and someone else singing, the song card stays and says so', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openState(page, 'no-song');
+
+  const card = page.locator('#song-observer');
+  await expect(card).toBeVisible();
+  await expect(card).toHaveAttribute('data-song', 'none');
+  await expect(page.locator('#room-song-state')).toHaveText('還沒有歌曲');
+  await expect(page.locator('#room-song-timeline')).toBeHidden();
+  await expect(page.locator('.youtube-player-shell')).toBeHidden();
+  await expect(page.locator('.youtube-form')).toBeHidden();
+  const box = await card.boundingBox();
+  expect(Math.round(box.height)).toBe(92);
+  // A status, not a box: no border, no fill, and its words start at the column's edge.
+  const look = await card.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return { border: style.borderTopWidth, fill: style.backgroundColor };
+  });
+  expect(look).toEqual({ border: '0px', fill: 'rgba(0, 0, 0, 0)' });
+  const words = await page.locator('#room-song-state').boundingBox();
+  expect(Math.round(words.x)).toBe(Math.round(box.x));
+});
+
 test('recording reconnect stays distinct from stale room truth on an OPEN status transport', async ({ page }) => {
   await openState(page, 'recording');
   await expect(page.locator('#stop-recording')).toBeVisible();

@@ -32,6 +32,10 @@ test('a recoverable Mic owner keeps the music snapshot and Change Song action', 
     'the painted Change Song permission must also gate its click handler');
   assert.match(source, /nextRole === 'empty' && !videoId && canChange/,
     'first Song selection must use the same canonical Mic permission');
+  assert.match(source, /const waitingForSong = role === 'empty' && !videoId && !canChange;/,
+    'with no song and no way to load one, the card stays instead of an empty player frame');
+  assert.match(styles, /#song-observer:not\(\[hidden\]\):not\(\[data-song="none"\]\)\) #room-sound-mic-hint/,
+    'an empty card is not what is silent: the hint stays with the live Mic');
   assert.match(source, /form\.hidden = !canChange/,
     'a non-owner must not see an actionable empty-room Song form');
   assert.match(source, /!canChange && !handoffInProgress/,
@@ -55,7 +59,7 @@ test('the Song surface repaint never rewrites unchanged text', async () => {
   // 12/12 after.
   assert.match(source, /function setText\(node, value\) \{\s+if \(node\.textContent !== value\) node\.textContent = value;/,
     'repainted text must be compared before it is written');
-  assert.match(source, /setText\(changeButton, editing \? t\('song\.done'\) : t\('song\.change'\)\)/,
+  assert.match(source, /setText\(changeButton, editing \? t\('song\.cancel'\) : t\('song\.change'\)\)/,
     'the Change Song label is the click target and must not be rebuilt per sweep');
   assert.doesNotMatch(source, /changeButton\.textContent =/,
     'an unconditional label write drops real desktop clicks');

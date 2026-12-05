@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -62,5 +62,27 @@ test('a gain that is not a number stops the remix instead of writing silence', (
     assert.equal(existsSync(out), true);
   } finally {
     t.cleanup();
+  }
+});
+
+test('stems of different lengths are named; the remix keeps the longer one whole', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'take-balance-uneven-'));
+  try {
+    mkdirSync(path.join(dir, 'stems'));
+    wav(path.join(dir, 'stems', `${COMPLETE}-voice.wav`), 4000, 1);
+    wav(path.join(dir, 'stems', `${COMPLETE}-backing.wav`), 2000, 2);
+    const run = (...args: string[]) => spawnSync(process.execPath, [script, '--dir', dir, ...args], { encoding: 'utf8' });
+
+    const analysed = run();
+    assert.equal(analysed.status, 0, analysed.stderr);
+    assert.match(analysed.stderr, /bbbbbbbb stems differ: voice 1\.0 s, song 2\.0 s; only the time both cover is analysed/);
+
+    const out = path.join(dir, 'remix.wav');
+    const remixed = run('--remix', COMPLETE, '--out', out);
+    assert.equal(remixed.status, 0, remixed.stderr);
+    assert.match(remixed.stderr, /stems differ: .*padded with silence/);
+    assert.equal(readFileSync(out).readUInt32LE(40), 2 * 48_000 * 2, 'two seconds, not one');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

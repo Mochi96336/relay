@@ -80,7 +80,18 @@ function writeWav(file, sampleRate, samples) {
 function stems(dir, takeId) {
   const voice = readWav(path.join(dir, 'stems', `${takeId}-voice.wav`));
   const backing = readWav(path.join(dir, 'stems', `${takeId}-backing.wav`));
+  if (voice.sampleRate !== backing.sampleRate) {
+    throw new Error(`${takeId.slice(0, 8)}: voice is ${voice.sampleRate} Hz, song ${backing.sampleRate} Hz`);
+  }
   return { sampleRate: voice.sampleRate, voice: voice.samples, backing: backing.samples };
+}
+
+// Stems of one Take are written side by side and end together; if one runs
+// longer, say so rather than let a comparison or a remix pass over it quietly.
+function warnUneven(takeId, take, consequence) {
+  if (take.voice.length === take.backing.length) return;
+  const seconds = (samples) => (samples / take.sampleRate).toFixed(1);
+  console.error(`${takeId.slice(0, 8)} stems differ: voice ${seconds(take.voice.length)} s, song ${seconds(take.backing.length)} s; ${consequence}`);
 }
 
 function analyse({ sampleRate, voice, backing }, timeline) {
@@ -132,9 +143,10 @@ function main() {
     const take = stems(options.dir, options.remix);
     const voiceGain = 10 ** (options.voiceDb / 20);
     const backingGain = 10 ** (options.backingDb / 20);
-    const out = new Int16Array(Math.min(take.voice.length, take.backing.length));
+    warnUneven(options.remix, take, 'the shorter one is padded with silence');
+    const out = new Int16Array(Math.max(take.voice.length, take.backing.length));
     for (let i = 0; i < out.length; i += 1) {
-      const value = Math.max(-1, Math.min(1, (take.voice[i] * voiceGain + take.backing[i] * backingGain) / 32768));
+      const value = Math.max(-1, Math.min(1, ((take.voice[i] ?? 0) * voiceGain + (take.backing[i] ?? 0) * backingGain) / 32768));
       out[i] = Math.round(value < 0 ? value * 32768 : value * 32767);
     }
     const file = options.out ?? `${options.remix}.remix-v${options.voiceDb}-b${options.backingDb}.wav`;
@@ -161,6 +173,7 @@ function main() {
       if (options.takeIds.length > 0) process.exitCode = 1;
       continue;
     }
+    warnUneven(takeId, take, 'only the time both cover is analysed');
     const result = analyse(take, options.timeline);
     const { p10, p50, p90 } = result.vocalToBacking;
     console.log(`${takeId.slice(0, 8)} ${fmt(result.seconds, 6)} ${fmt(result.singingSeconds, 7)} ${fmt(result.singingVoiceLufs, 11)} ${fmt(result.backingLufs)}   ${fmt(p10)} ${fmt(p50)} ${fmt(p90)}`);

@@ -45,6 +45,23 @@ function sliderIsBusy(element) {
   return touchedAt !== undefined && performance.now() - touchedAt < SLIDER_HOLD_MS;
 }
 
+// A confirmation held back while the slider was busy is drawn once it is
+// not: on leaving it, after the hold, if the Relay has since said otherwise.
+let settleTimer = null;
+
+function settleWhenIdle() {
+  clearTimeout(settleTimer);
+  const touchedAt = sliderTouchedAt.get(micGain);
+  const waitMs = touchedAt === undefined ? 0 : Math.max(0, SLIDER_HOLD_MS - (performance.now() - touchedAt));
+  settleTimer = setTimeout(() => {
+    settleTimer = null;
+    if (secondaryActive || sliderIsBusy(micGain)) return;
+    if (Number(micGain.value) === lastKnownControlSnapshot.micGainDb) return;
+    showMicGain(lastKnownControlSnapshot.micGainDb);
+    updateMixLabels();
+  }, waitMs);
+}
+
 // The slider set from a confirmed or restored value rather than by the hand:
 // no input event fires, so say so for anything applying the gain itself
 // (local file mode mixes the voice on this phone).
@@ -77,7 +94,10 @@ export function acceptMixSettings(message) {
       ...lastKnownControlSnapshot,
       micGainDb: nextGain,
     };
-    if (!secondaryActive && !sliderIsBusy(micGain)) showMicGain(nextGain);
+    if (!secondaryActive) {
+      if (sliderIsBusy(micGain)) settleWhenIdle();
+      else showMicGain(nextGain);
+    }
   }
   updateMixLabels();
   return accepted;
@@ -114,6 +134,9 @@ export function listenForSingerInput({ onMix }) {
   micGain.addEventListener('change', () => {
     markSliderTouched(micGain);
     if (secondaryActive) sendSecondaryGain();
+  });
+  micGain.addEventListener('blur', () => {
+    if (!secondaryActive) settleWhenIdle();
   });
 }
 

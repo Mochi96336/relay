@@ -70,3 +70,18 @@ test('after a drag, the hold runs out before the confirmed value is drawn', () =
   advance(1000);
   assert.equal(micGain.value, '30', 'the echo of the drag agrees');
 });
+
+test('a value the hand set and the Relay has not confirmed yet is not drawn over', () => {
+  acceptMixSettings({ micGainDb: 10 });
+  advance(3000);
+  doc.activeElement = micGain;
+  micGain.value = '35';
+  micGain.dispatchEvent(new Event('input'));
+  doc.activeElement = null;
+  micGain.dispatchEvent(new Event('blur'));
+  advance(5000);
+  assert.equal(micGain.value, '35', 'a slow echo: the slider keeps the hand');
+  acceptMixSettings({ micGainDb: 35 });
+  advance(10);
+  assert.equal(micGain.value, '35');
+});

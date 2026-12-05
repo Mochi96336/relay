@@ -47,7 +47,10 @@ function sliderIsBusy(element) {
 
 // A confirmation held back while the slider was busy is drawn once it is
 // not: on leaving it, after the hold, if the Relay has since said otherwise.
+// A value the hand set after the last confirmation is still on its way (a
+// slow connection can take longer than the hold); it is not drawn over.
 let settleTimer = null;
+let confirmedAtMs = Number.NEGATIVE_INFINITY;
 
 function settleWhenIdle() {
   clearTimeout(settleTimer);
@@ -56,6 +59,7 @@ function settleWhenIdle() {
   settleTimer = setTimeout(() => {
     settleTimer = null;
     if (secondaryActive || sliderIsBusy(micGain)) return;
+    if ((sliderTouchedAt.get(micGain) ?? Number.NEGATIVE_INFINITY) > confirmedAtMs) return;
     if (Number(micGain.value) === lastKnownControlSnapshot.micGainDb) return;
     showMicGain(lastKnownControlSnapshot.micGainDb);
     updateMixLabels();
@@ -90,6 +94,7 @@ export function acceptMixSettings(message) {
   const nextGain = Number(message.micGainDb ?? 24);
   const accepted = Number.isFinite(nextGain);
   if (accepted) {
+    confirmedAtMs = performance.now();
     lastKnownControlSnapshot = {
       ...lastKnownControlSnapshot,
       micGainDb: nextGain,

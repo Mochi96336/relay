@@ -11,6 +11,10 @@ function show() {
 }
 
 window.addEventListener('relay-page-outdated', show);
+// The Relay is back on this page's build (a rollback): nothing to reload for.
+window.addEventListener('relay-page-current', () => {
+  if (notice) notice.hidden = true;
+});
 // Announced before this module loaded (participant-auth.js keeps it).
 if (window.relayPageOutdated) show();
 

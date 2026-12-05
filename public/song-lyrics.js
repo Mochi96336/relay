@@ -16,6 +16,10 @@ let lookupState = 'idle';
 let failedTransiently = false;
 let httpStatus = null;
 let open = false;
+// When the Relay last answered that this song has no lyrics. It keeps that
+// answer five minutes (src/song-lyrics.ts), then asks the lyrics service again.
+const MISSING_KEPT_MS = 5 * 60_000;
+let missingAtMs = 0;
 
 // On a wide screen, lyrics that would be cramped in the room's column (fewer
 // than six lines, e.g. while the playback holder sings under the YouTube
@@ -128,6 +132,7 @@ async function load(song, retriesLeft = 2) {
       source.hidden = !source.textContent;
     }
     lookupState = result.lyrics?.text ? 'available' : 'missing';
+    missingAtMs = Date.now();
     render();
   } catch {
     if (controller !== request) return;
@@ -145,7 +150,12 @@ async function load(song, retriesLeft = 2) {
 function selectSong() {
   const next = songStage.dataset.localFile !== 'on'
     && typeof roomVideoId === 'string' && /^[A-Za-z0-9_-]{11}$/.test(roomVideoId) ? roomVideoId : null;
-  if (next === videoId) return;
+  if (next === videoId) {
+    // Room updates come often: only an expired answer of no lyrics is asked
+    // again here, never a failing service.
+    if (missingExpired()) retryAfterRecovery();
+    return;
+  }
 
   request?.abort();
   request = null;
@@ -164,9 +174,16 @@ function selectSong() {
 
 // Retries are spent within a minute or so; a lookup that gave up on a
 // passing error asks again when the phone is back online or the page is
-// looked at again, for the same song.
+// looked at again. So does an answer of no lyrics, once the Relay no longer keeps
+// it (then also when the room says the same song again): lyrics added since
+// are found.
+function missingExpired() {
+  return lookupState === 'missing' && Date.now() - missingAtMs > MISSING_KEPT_MS;
+}
+
 function retryAfterRecovery() {
-  if (!videoId || lookupState !== 'failed' || !failedTransiently) return;
+  if (!videoId) return;
+  if (!(lookupState === 'failed' && failedTransiently) && !missingExpired()) return;
   if (document.visibilityState === 'hidden') return;
   failedTransiently = false;
   lookupState = 'loading';

@@ -38,11 +38,24 @@ test('a lookup that gave up on a passing error asks again once the phone or the 
   assert.match(load, /lookupState = retriesLeft > 0 \? 'retrying' : 'failed';\s*failedTransiently = retriesLeft <= 0;/);
 
   const retry = script.slice(script.indexOf('function retryAfterRecovery()'), script.indexOf("window.addEventListener('relay:playback-view'"));
-  assert.match(retry, /if \(!videoId \|\| lookupState !== 'failed' \|\| !failedTransiently\) return;/);
+  assert.match(retry, /if \(!\(lookupState === 'failed' && failedTransiently\) && !missingExpired\(\)\) return;/);
   assert.match(retry, /void load\(videoId\);/);
   assert.match(retry, /window\.addEventListener\('online', retryAfterRecovery\);/);
   assert.match(retry, /document\.addEventListener\('visibilitychange', retryAfterRecovery\);/);
 
   const select = script.slice(script.indexOf('function selectSong()'));
   assert.match(select, /videoId = next;\s*failedTransiently = false;/, 'a new song starts with a clean slate');
+});
+
+test('an answer of no lyrics is asked again once the Relay no longer keeps it', () => {
+  const server = readFileSync(new URL('../src/song-lyrics.ts', import.meta.url), 'utf8');
+  assert.match(server, /const missingTtlMs = 5 \* 60_000;/, 'the page waits as long as the Relay keeps the answer');
+  assert.match(script, /const MISSING_KEPT_MS = 5 \* 60_000;/);
+  assert.match(script, /lookupState = result\.lyrics\?\.text \? 'available' : 'missing';\s*missingAtMs = Date\.now\(\);/);
+  assert.match(script, /function missingExpired\(\) \{\s*return lookupState === 'missing' && Date\.now\(\) - missingAtMs > MISSING_KEPT_MS;/);
+
+  // The room says the same song often: only the expired answer is asked again
+  // there, never a lookup that failed, or a failing service is asked every update.
+  const select = script.slice(script.indexOf('function selectSong()'), script.indexOf('function missingExpired()'));
+  assert.match(select, /if \(next === videoId\) \{[^}]*if \(missingExpired\(\)\) retryAfterRecovery\(\);\s*return;\s*\}/);
 });

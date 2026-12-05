@@ -32,9 +32,11 @@ window.relayIdentityReady = (async () => {
     'Whale', 'Finch', 'Koala', 'Lynx', 'Sparrow', 'Rabbit', 'Dolphin', 'Bear',
   ];
 
+  const NICKNAME_MAX_CHARACTERS = 32;
+
   function normalizeNickname(value) {
     if (typeof value !== 'string') return null;
-    const normalized = Array.from(value.replace(/\s+/g, ' ').trim()).slice(0, 32).join('');
+    const normalized = Array.from(value.replace(/\s+/g, ' ').trim()).slice(0, NICKNAME_MAX_CHARACTERS).join('');
     return normalized || null;
   }
 
@@ -250,7 +252,23 @@ window.relayIdentityReady = (async () => {
     }));
   });
 
+  // This person's other tabs share the stored names. A tab back from offline
+  // may hold a pending name that another tab has since replaced (still
+  // pending there) or that the room has since confirmed past (no pending
+  // left): what is stored now is the latest word, not this tab's memory.
+  function adoptSharedRename() {
+    const shared = normalizeNickname(localStorage.getItem(PENDING_NICKNAME_KEY));
+    if (shared === pendingNickname) return;
+    pendingNickname = shared;
+    const stored = normalizeNickname(localStorage.getItem(NICKNAME_KEY));
+    if (!stored) return;
+    nickname = stored;
+    window.relayNickname = nickname;
+    if (document.activeElement !== identityInput) identityButton.textContent = nickname;
+  }
+
   function sendPendingRename() {
+    adoptSharedRename();
     if (!pendingNickname) return false;
     return send({ type: 'participant-rename', nickname: pendingNickname });
   }
@@ -550,6 +568,20 @@ window.relayIdentityReady = (async () => {
       cancelRename();
     }
   });
+  // The field's maxlength counts UTF-16 units, so an emoji spends two; the
+  // name's limit is 32 characters (code points), as Relay counts them. The
+  // field allows 64 units and is cut back here, outside a composition.
+  function limitRenameLength() {
+    const characters = Array.from(identityInput.value);
+    if (characters.length > NICKNAME_MAX_CHARACTERS) {
+      identityInput.value = characters.slice(0, NICKNAME_MAX_CHARACTERS).join('');
+    }
+  }
+  identityInput.addEventListener('input', (event) => {
+    if (!event.isComposing) limitRenameLength();
+  });
+  identityInput.addEventListener('compositionend', limitRenameLength);
+
   identityInput.addEventListener('blur', () => {
     if (!identityInput.hidden) commitRename();
   });

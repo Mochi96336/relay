@@ -53,6 +53,7 @@ function renameEditor(initial: string) {
     'identityInput', 'identityButton', 'localStorage', 'window', 'sendPendingRename', 'initial',
     `const NICKNAME_KEY = 'nickname';
      const PENDING_NICKNAME_KEY = 'pending';
+     const NICKNAME_MAX_CHARACTERS = 32;
      const normalizeNickname = (value) => value.trim().slice(0, 32);
      let nickname = initial;
      let pendingNickname = null;
@@ -106,4 +107,83 @@ test('leaving the field commits the name', () => {
   editor.input.blur();
   assert.equal(editor.nickname(), 'Cy');
   assert.equal(editor.input.hidden, true);
+});
+
+test('the field holds 32 characters as Relay counts them, emoji included', () => {
+  const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.match(html, /id="identity-input"[^>]*maxlength="64"/, 'room for 32 characters of two UTF-16 units');
+  assert.match(presence, /Array\.from\(value\.replace\(\/\\s\+\/g, ' '\)\.trim\(\)\)\.slice\(0, NICKNAME_MAX_CHARACTERS\)/);
+
+  const editor = renameEditor('Ann');
+  editor.button.emit('click');
+  const name = '一'.repeat(24) + '🎤'.repeat(8);
+  editor.input.value = name;
+  editor.input.emit('input', { isComposing: false });
+  assert.equal(editor.input.value, name, '24 characters and 8 emoji are 32, all kept');
+
+  editor.input.value = name + '🎤';
+  editor.input.emit('input', { isComposing: true });
+  assert.equal(editor.input.value, name + '🎤', 'not cut inside a composition');
+  editor.input.emit('compositionend');
+  assert.equal(editor.input.value, name, 'cut back to 32 when it ends, never through an emoji');
+});
+
+/** sendPendingRename and adoptSharedRename over one person's shared storage. */
+function tab(shared: Map<string, string>, initial: { nickname: string; pending: string | null }) {
+  const start = presence.indexOf('  function adoptSharedRename()');
+  const end = presence.indexOf('  function reconcileSessionState()');
+  assert.ok(start > 0 && end > start);
+  const sent: string[] = [];
+  const button = { textContent: initial.nickname };
+  const window: Record<string, unknown> = {};
+  const run = new Function(
+    'localStorage', 'window', 'document', 'identityInput', 'identityButton', 'send', 'initial',
+    `const NICKNAME_KEY = 'nickname';
+     const PENDING_NICKNAME_KEY = 'pending';
+     const normalizeNickname = (value) => (typeof value === 'string' && value.trim()) || null;
+     let nickname = initial.nickname;
+     let pendingNickname = initial.pending;
+     ${presence.slice(start, end)}
+     return { sendPendingRename, state: () => ({ nickname, pendingNickname }) };`,
+  )(
+    {
+      getItem: (key: string) => shared.get(key) ?? null,
+      setItem: (key: string, value: string) => shared.set(key, value),
+      removeItem: (key: string) => shared.delete(key),
+    },
+    window,
+    { activeElement: null },
+    {},
+    button,
+    (message: { nickname: string }) => { sent.push(message.nickname); return true; },
+    initial,
+  );
+  return { ...run, sent, button };
+}
+
+test('a tab back from offline does not send a name another tab has since replaced', () => {
+  const shared = new Map<string, string>();
+  // A, offline, renames: pending in shared storage.
+  shared.set('nickname', 'Earlier');
+  shared.set('pending', 'Earlier');
+  const a = tab(shared, { nickname: 'Earlier', pending: 'Earlier' });
+  // B, online, renames after it, and the room confirms: nothing pending left.
+  shared.set('nickname', 'Latest');
+  shared.delete('pending');
+
+  assert.equal(a.sendPendingRename(), false);
+  assert.deepEqual(a.sent, []);
+  assert.deepEqual(a.state(), { nickname: 'Latest', pendingNickname: null });
+  assert.equal(a.button.textContent, 'Latest');
+});
+
+test('a later pending name from another tab is the one sent', () => {
+  const shared = new Map<string, string>([['nickname', 'Later'], ['pending', 'Later']]);
+  const a = tab(shared, { nickname: 'Earlier', pending: 'Earlier' });
+  assert.equal(a.sendPendingRename(), true);
+  assert.deepEqual(a.sent, ['Later']);
+
+  const own = tab(new Map([['nickname', 'Mine'], ['pending', 'Mine']]), { nickname: 'Mine', pending: 'Mine' });
+  own.sendPendingRename();
+  assert.deepEqual(own.sent, ['Mine'], 'its own pending name is still sent');
 });

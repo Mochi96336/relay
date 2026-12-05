@@ -33,7 +33,10 @@ function advance(ms: number) {
   }
 }
 
-const { acceptMixSettings, listenForSingerInput } = await import('../public/mix-controls.js');
+// The page module has no declarations; a path in a variable keeps tsc from
+// resolving it.
+const page = '../public/mix-controls.js';
+const { acceptMixSettings, listenForSingerInput } = await import(page);
 listenForSingerInput({ onMix() {} });
 
 test('a confirmation that came while the slider had focus is drawn after leaving it', () => {

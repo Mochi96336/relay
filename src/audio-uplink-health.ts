@@ -364,7 +364,7 @@ function parseRecoveryEvidence(value: unknown): MicRecoveryEvidence | null {
 
 export function parseAudioUplinkHealth(value: unknown): AudioUplinkHealth | null {
   const payload = record(decodeAudioUplinkHealth(value));
-  if (!payload || Number(payload.version) !== 1) return null;
+  if (!payload || payload.version !== 1) return null;
 
   const captureGeneration = uint32(payload.captureGeneration);
   const captureGenerationReason = payload.captureGenerationReason;

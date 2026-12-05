@@ -4281,8 +4281,6 @@ function backingClosed(socket: RelaySocket) {
   broadcastStatus();
 }
 
-let shuttingDown = false;
-
 /**
  * A message whose handling throws is dropped, not allowed to end the Relay.
  * Every handler reads fields a browser sent, and a field that is an object
@@ -4312,6 +4310,8 @@ function messageHandlingFailed(socket: RelaySocket, type: unknown, error: unknow
   messageErrorsSuppressed = 0;
 }
 
+let shuttingDown = false;
+
 wss.on('connection', (rawSocket, request) => {
   const socket = rawSocket as RelaySocket;
   if (shuttingDown) {
@@ -4328,6 +4328,7 @@ wss.on('connection', (rawSocket, request) => {
   }
 
   socket.on('message', (data, isBinary) => {
+    if (shuttingDown) return;
     let type: unknown = isBinary ? 'binary' : null;
     try {
       handleSocketMessage(data as Buffer, isBinary, (messageType) => { type = messageType; });
@@ -4337,10 +4338,9 @@ wss.on('connection', (rawSocket, request) => {
   });
 
   function handleSocketMessage(data: Buffer, isBinary: boolean, noteType: (type: unknown) => void) {
-    if (shuttingDown) return;
     micRuntime.noteInbound(socket);
     if (isBinary) {
-      audioUplinkReceived(socket, data);
+      audioUplinkReceived(socket, data as Buffer);
       return;
     }
 

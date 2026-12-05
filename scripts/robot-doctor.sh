@@ -89,10 +89,18 @@ if command -v curl >/dev/null 2>&1; then
     fail "Relay health endpoint is unavailable: $relay_base/healthz"
   fi
 
-  if curl --fail --silent --show-error --max-time 3 "$relay_base/source.html?robot=1" >/dev/null; then
+  # The robot loads the page itself, not whatever a redirect points at (a
+  # login page also answers 200), so only a direct 200 counts.
+  source_answer="$(curl --silent --show-error --max-time 3 -o /dev/null \
+    -w '%{http_code} %{redirect_url}' "$relay_base/source.html?robot=1" 2>/dev/null)" || source_answer="000"
+  source_status="${source_answer%% *}"
+  source_redirect="${source_answer#* }"
+  if [ "$source_status" = "200" ]; then
     ok "robot source page uses the required localhost origin"
+  elif [ "${source_status#3}" != "$source_status" ]; then
+    fail "robot source page redirects ($source_status) to ${source_redirect:-an unnamed location}: $relay_base/source.html?robot=1"
   else
-    fail "robot source page is unavailable: $relay_base/source.html?robot=1"
+    fail "robot source page is unavailable (HTTP $source_status): $relay_base/source.html?robot=1"
   fi
 fi
 

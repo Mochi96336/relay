@@ -84,6 +84,10 @@ while :; do sleep 1; done
   executable(bin, 'chromium', 'exit 0\n');
   executable(bin, 'curl', `
 printf '%s\\n' "$@" >>"$TEST_STATE/curl-arguments"
+# A request that asks for its status (-w) gets the mocked answer.
+for argument in "$@"; do
+  if [[ "$argument" == "-w" ]]; then printf '%s' "\${MOCK_SOURCE_ANSWER:-200 }"; fi
+done
 exit 0
 `);
   // Matches the pattern (an ERE, as for `pgrep -f`) against one fake command
@@ -249,6 +253,15 @@ describe('robot doctor', () => {
     assert.match(curlArguments, /http:\/\/localhost:3100\/healthz/);
     assert.match(curlArguments, /http:\/\/localhost:3100\/source\.html\?robot=1/);
     assert.doesNotMatch(curlArguments, /127\.0\.0\.1/);
+  });
+
+  test('a source page that redirects (to a login page, say) is not ready', { skip: FLOCK_SKIP }, () => {
+    const { env } = mockedEnvironment();
+    const result = run('robot-doctor.sh', { ...env, PORT: '3100', MOCK_SOURCE_ANSWER: '302 http://localhost:3100/login' });
+
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /robot source page redirects \(302\) to http:\/\/localhost:3100\/login/);
+    assert.doesNotMatch(result.stdout, /RESULT ready for robot:source/);
   });
 
   test('sees the backing bridge under the command npm starts it with', { skip: FLOCK_SKIP }, () => {

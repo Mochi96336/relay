@@ -668,6 +668,15 @@ export class TakeLibrary {
       const metadataPartPath = path.join(this.options.directory, metadataPartName);
       const wavPath = path.join(this.options.directory, name);
 
+      // A WAV that does not read cannot say whether its metadata is wrong:
+      // keep both as they are, so a repaired WAV pairs with what was known
+      // of it (quality, who sang) instead of coming back as a bare recovery.
+      try {
+        readWavArtifact(wavPath, takeId, this.artifactBaseUrl);
+      } catch {
+        continue;
+      }
+
       if (names.has(metadataName)) {
         let committed: TakeLibraryEntry | null = null;
         try {

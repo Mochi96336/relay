@@ -146,7 +146,7 @@ function main() {
   const stemDir = path.join(options.dir, 'stems');
   const takeIds = options.takeIds.length > 0
     ? options.takeIds
-    : [...new Set(readdirSync(stemDir).map((name) => /^(.+)-voice\.wav$/.exec(name)?.[1]).filter(Boolean))];
+    : [...new Set(readdirSync(stemDir).map((name) => /^(.+)-(?:voice|backing)\.wav$/.exec(name)?.[1]).filter(Boolean))];
   console.log('take       secs  singing  voice(sing)  song   voice−song p10/p50/p90');
   for (const takeId of takeIds) {
     // A Take with a stem missing (dropped, pruned, or cut off by a restart)

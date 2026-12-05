@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const script = fileURLToPath(new URL('../scripts/take-balance.mjs', import.meta.url));
 const COMPLETE = 'bbbbbbbb-0000-4000-8000-000000000000';
 const HALF = 'aaaaaaaa-0000-4000-8000-000000000000';
+const SONG_ONLY = 'cccccccc-0000-4000-8000-000000000000';
 
 function wav(file: string, amplitude: number, seconds = 1) {
   const samples = 48_000 * seconds;
@@ -28,6 +29,7 @@ function takes() {
   wav(path.join(dir, 'stems', `${COMPLETE}-voice.wav`), 4000);
   wav(path.join(dir, 'stems', `${COMPLETE}-backing.wav`), 2000);
   wav(path.join(dir, 'stems', `${HALF}-voice.wav`), 4000);
+  wav(path.join(dir, 'stems', `${SONG_ONLY}-backing.wav`), 2000);
   return { dir, run: (...args: string[]) => spawnSync(process.execPath, [script, '--dir', dir, ...args], { encoding: 'utf8' }), cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
@@ -37,6 +39,7 @@ test('a Take missing a stem is passed over, and the others are still analysed', 
     const all = t.run();
     assert.equal(all.status, 0, all.stderr);
     assert.match(all.stderr, /aaaaaaaa skipped: .*-backing\.wav is missing/);
+    assert.match(all.stderr, /cccccccc skipped: .*-voice\.wav is missing/, 'a Take left with only its song is named too');
     assert.match(all.stdout, /^bbbbbbbb /m);
 
     const named = t.run(HALF);

@@ -36,6 +36,7 @@ import { MicUplinkBacklog } from './mic-uplink-backlog.js';
 import { MicWebTransportReport } from './mic-webtransport-report.js';
 import { ProductMicSteadiness } from './product-mic-steadiness.js';
 import { youtubeErrorMeansUnplayable } from '../shared/robot-player-errors.js';
+import { RobotPlayerErrorReport } from './robot-player-error-report.js';
 import { MicRuntime } from './mic-runtime.js';
 import { MicTransportGraceRuntime } from './mic-transport-grace-runtime.js';
 import { watchEventLoopStalls } from './event-loop-stall.js';
@@ -2215,17 +2216,23 @@ function roomHasSong(nowMs = performance.now()) {
  * reason, beyond a stale timing delta.
  */
 let robotPlayerError: RobotPlayerError | null = null;
+/** Every change the Robot reports is journaled; the room hears it once steady. */
+let robotPlayerReported: RobotPlayerError | null = null;
+const robotPlayerErrorReport = new RobotPlayerErrorReport((error) => {
+  robotPlayerError = error;
+  broadcastProductStatus();
+});
 
 function noteRobotPlayerStatus(videoId: string | null, errorCode: number | null) {
   const next = videoId !== null && errorCode !== null ? { videoId, code: errorCode } : null;
-  if (JSON.stringify(next) === JSON.stringify(robotPlayerError)) return;
-  robotPlayerError = next;
+  if (JSON.stringify(next) === JSON.stringify(robotPlayerReported)) return;
+  robotPlayerReported = next;
   console.warn('[robot-player]', JSON.stringify({
     videoId,
     errorCode,
     unplayable: next !== null && youtubeErrorMeansUnplayable(next.code),
   }));
-  broadcastProductStatus();
+  robotPlayerErrorReport.note(next);
 }
 
 function roomSongPlaying(nowMs = performance.now()) {

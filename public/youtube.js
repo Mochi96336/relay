@@ -110,9 +110,23 @@ const playbackHandoff = new PlaybackHandoff({
 });
 
 function parseVideoId(rawValue) {
-  const value = rawValue.trim();
+  // Zero-width characters ride along with links copied from chat apps.
+  const value = rawValue.replace(/[\u200b-\u200d\u2060\ufeff]/g, '').trim();
   if (/^[A-Za-z0-9_-]{11}$/.test(value)) return value;
+  const whole = videoIdFromLink(value);
+  if (whole) return whole;
+  // A share often comes with words around it ("分享 https://youtu.be/…",
+  // "<https://…>", a title on the line above): take the first link in it
+  // that names a video.
+  const links = value.match(/(?:https?:\/\/)?(?:[a-z0-9-]+\.)*(?:youtube(?:-nocookie)?\.com|youtu\.be)\/[^\s<>"'`）」』】]*/gi) ?? [];
+  for (const link of links) {
+    const id = videoIdFromLink(link);
+    if (id) return id;
+  }
+  return null;
+}
 
+function videoIdFromLink(value, depth = 0) {
   let url;
   try {
     url = new URL(value);
@@ -130,6 +144,10 @@ function parseVideoId(rawValue) {
 
   if (host === 'youtu.be') {
     candidate = url.pathname.split('/').filter(Boolean)[0] ?? null;
+  } else if (host === 'consent.youtube.com' && depth === 0) {
+    // The cookie wall wraps the real link.
+    const next = url.searchParams.get('continue');
+    return next ? videoIdFromLink(next, depth + 1) : null;
   } else if (
     host === 'youtube.com' ||
     host === 'm.youtube.com' ||
@@ -138,9 +156,12 @@ function parseVideoId(rawValue) {
   ) {
     if (url.pathname === '/watch') {
       candidate = url.searchParams.get('v');
+    } else if (url.pathname === '/attribution_link' && depth === 0) {
+      const inner = url.searchParams.get('u');
+      return inner ? videoIdFromLink(`https://www.youtube.com${inner.startsWith('/') ? '' : '/'}${inner}`, depth + 1) : null;
     } else {
       const [kind, id] = url.pathname.split('/').filter(Boolean);
-      if (['embed', 'shorts', 'live'].includes(kind)) candidate = id ?? null;
+      if (['embed', 'shorts', 'live', 'v', 'watch'].includes(kind)) candidate = id ?? null;
     }
   }
 

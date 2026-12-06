@@ -4440,6 +4440,9 @@ async function gracefulShutdown(signal: NodeJS.Signals) {
     await takeController.shutdown(Date.now());
     await takeStems.shutdown();
     rememberFollowedVoice();
+    // The loudness memories write off the mixer's thread; the process exits
+    // right after this transaction, so wait until both are on disk.
+    await Promise.all([voiceLoudnessMemory?.flush(), youtubeLoudness?.flush()]);
     await webTransportMedia.stop();
 
     for (const client of wss.clients) client.terminate();

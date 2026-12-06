@@ -1,6 +1,5 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
-import { performance } from 'node:perf_hooks';
+import { readFileSync } from 'node:fs';
+import { CoalescingFileWriter } from './coalescing-file-writer.js';
 
 /**
  * How loud each Mic sings, remembered across turns, so a song's gain can
@@ -12,19 +11,23 @@ import { performance } from 'node:perf_hooks';
  * measured at; a later gain shifts the prediction by the difference. Its
  * floor is kept too, so the next turn knows when it is singing from the start.
  *
- * Written synchronously on the mixer's thread, at most every 30 s and only
- * when something changed; a write slower than `SLOW_WRITE_MS` is logged.
+ * Asked to be written at most every 30 s, and only when something changed;
+ * the write itself happens off the mixer's thread (CoalescingFileWriter).
  */
 
 type Entry = { lufs: number; gainDb: number; floorLufs?: number; updatedAtMs: number };
 const MAX_ENTRIES = 500;
-const SLOW_WRITE_MS = 5;
 const tenth = (value: number) => Math.round(value * 10) / 10;
 
 export class VoiceLoudnessMemory {
   private readonly entries = new Map<string, Entry>();
+  private readonly writer: CoalescingFileWriter | null;
 
   constructor(private readonly options: { file: string | null; log?: (event: Record<string, unknown>) => void }) {
+    this.writer = options.file ? new CoalescingFileWriter(options.file, {
+      failed: (error) => options.log?.({ event: 'memory-write-failed', error: error instanceof Error ? error.message : String(error) }),
+      slow: (ms) => options.log?.({ event: 'memory-write-slow', ms: Math.round(ms), entries: this.entries.size }),
+    }) : null;
     if (!options.file) return;
     try {
       const stored = JSON.parse(readFileSync(options.file, 'utf8')) as Record<string, Entry>;
@@ -63,18 +66,12 @@ export class VoiceLoudnessMemory {
     this.persist();
   }
 
+  /** Resolves once what has been remembered is on disk. */
+  flush() {
+    return this.writer?.flush() ?? Promise.resolve();
+  }
+
   private persist() {
-    const file = this.options.file;
-    if (!file) return;
-    const startedAt = performance.now();
-    try {
-      mkdirSync(path.dirname(file), { recursive: true });
-      writeFileSync(`${file}.part`, `${JSON.stringify(Object.fromEntries(this.entries))}\n`);
-      renameSync(`${file}.part`, file);
-    } catch (error) {
-      this.options.log?.({ event: 'memory-write-failed', error: error instanceof Error ? error.message : String(error) });
-    }
-    const ms = performance.now() - startedAt;
-    if (ms > SLOW_WRITE_MS) this.options.log?.({ event: 'memory-write-slow', ms: Math.round(ms), entries: this.entries.size });
+    this.writer?.write(() => `${JSON.stringify(Object.fromEntries(this.entries))}\n`);
   }
 }

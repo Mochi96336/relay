@@ -300,7 +300,11 @@ export function createWebTransportMediaSessions(hooks: WebTransportMediaHooks) {
     let reader: any = null;
     try {
       try {
-        const writable = session.datagrams.writable ?? session.datagrams.createWritable();
+        // createWritable() first: the library warns on every read of the
+        // deprecated `writable` (one journal line per Mic connection).
+        const writable = typeof session.datagrams.createWritable === 'function'
+          ? session.datagrams.createWritable()
+          : session.datagrams.writable;
         outbound = { writer: writable.getWriter() };
         sessionWriters.set(ticket, outbound);
       } catch {

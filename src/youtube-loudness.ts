@@ -1,6 +1,5 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
-import { performance } from 'node:perf_hooks';
+import { readFileSync } from 'node:fs';
+import { CoalescingFileWriter } from './coalescing-file-writer.js';
 
 /**
  * A YouTube video's loudness, as YouTube itself measured it, before it plays.
@@ -23,11 +22,11 @@ const FETCH_TIMEOUT_MS = 8_000;
 /** A miss is retried after this long: a page can fail transiently. */
 const MISS_RETRY_MS = 24 * 60 * 60 * 1000;
 /**
- * The cache is rewritten whole, synchronously, on the mixer's thread, once per
- * newly seen video. Capped so that write stays small; the oldest go first.
+ * The cache is rewritten whole, once per newly seen video, off the mixer's
+ * thread (CoalescingFileWriter). Capped so that write stays small; the
+ * oldest go first.
  */
 export const YOUTUBE_LOUDNESS_MAX_ENTRIES = 2_000;
-const SLOW_WRITE_MS = 5;
 
 type CacheEntry = { lkfs: number | null; fetchedAtMs: number };
 
@@ -53,8 +52,13 @@ export function parseYoutubeLoudness(html: string) {
 export class YoutubeLoudness {
   private readonly cache = new Map<string, CacheEntry>();
   private readonly pending = new Map<string, Promise<number | null>>();
+  private readonly writer: CoalescingFileWriter | null;
 
   constructor(private readonly options: YoutubeLoudnessOptions) {
+    this.writer = options.cacheFile ? new CoalescingFileWriter(options.cacheFile, {
+      failed: (error) => options.log?.({ event: 'cache-write-failed', error: error instanceof Error ? error.message : String(error) }),
+      slow: (ms) => options.log?.({ event: 'cache-write-slow', ms: Math.round(ms), entries: this.cache.size }),
+    }) : null;
     if (!options.cacheFile) return;
     try {
       const stored = JSON.parse(readFileSync(options.cacheFile, 'utf8')) as Record<string, CacheEntry>;
@@ -112,18 +116,12 @@ export class YoutubeLoudness {
     return lkfs;
   }
 
+  /** Resolves once the cache is on disk. */
+  flush() {
+    return this.writer?.flush() ?? Promise.resolve();
+  }
+
   private persist() {
-    const file = this.options.cacheFile;
-    if (!file) return;
-    const startedAt = performance.now();
-    try {
-      mkdirSync(path.dirname(file), { recursive: true });
-      writeFileSync(`${file}.part`, `${JSON.stringify(Object.fromEntries(this.cache))}\n`);
-      renameSync(`${file}.part`, file);
-    } catch (error) {
-      this.options.log?.({ event: 'cache-write-failed', error: error instanceof Error ? error.message : String(error) });
-    }
-    const ms = performance.now() - startedAt;
-    if (ms > SLOW_WRITE_MS) this.options.log?.({ event: 'cache-write-slow', ms: Math.round(ms), entries: this.cache.size });
+    this.writer?.write(() => `${JSON.stringify(Object.fromEntries(this.cache))}\n`);
   }
 }

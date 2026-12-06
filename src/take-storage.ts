@@ -25,10 +25,19 @@ export type TakeStoragePolicy = {
   minFreeBytes: number;
 };
 
+/** A finalized Take that retention deleted, and which limit it passed. */
+export type RemovedTake = {
+  takeId: string;
+  reason: 'age' | 'budget';
+  sizeBytes: number;
+  mtimeMs: number;
+};
+
 export type TakeStoragePreparation = {
   removedPartialFiles: number;
   removedArtifactFiles: number;
   removedMetadataFiles: number;
+  removedTakes: RemovedTake[];
   maxTakeDataBytes: number;
 };
 
@@ -57,20 +66,24 @@ export function takeStoragePolicyFromEnv(): TakeStoragePolicy {
   };
 }
 
+function removedTake(record: ArtifactRecord, reason: RemovedTake['reason']): RemovedTake {
+  return { takeId: record.takeId, reason, sizeBytes: record.sizeBytes, mtimeMs: record.mtimeMs };
+}
+
 function artifactNamesToRemove(
   records: ArtifactRecord[],
   policy: TakeStoragePolicy,
   preserveFileName: string | null,
   nowMs: number,
 ) {
-  const removals = new Set<string>();
+  const removals = new Map<string, RemovedTake['reason']>();
 
   if (policy.maxAgeMs > 0) {
     for (const record of records) {
       if (
         record.fileName !== preserveFileName
         && nowMs - record.mtimeMs > policy.maxAgeMs
-      ) removals.add(record.fileName);
+      ) removals.set(record.fileName, 'age');
     }
   }
 
@@ -86,7 +99,7 @@ function artifactNamesToRemove(
     for (const record of oldestFirst) {
       if (retainedBytes <= policy.maxBytes) break;
       if (record.fileName === preserveFileName) continue;
-      removals.add(record.fileName);
+      removals.set(record.fileName, 'budget');
       retainedBytes -= record.sizeBytes;
     }
   }
@@ -174,11 +187,14 @@ export function prepareTakeStorage(
 
   const removals = artifactNamesToRemove(artifacts, policy, null, nowMs);
   let removedMetadataFiles = 0;
+  const removedTakes: RemovedTake[] = [];
   for (const record of artifacts) {
-    if (!removals.has(record.fileName)) continue;
+    const reason = removals.get(record.fileName);
+    if (!reason) continue;
     // The WAV is the recovery authority. Make its deletion durable before
     // touching metadata so a crash cannot resurrect a retention-pruned Take.
     durableRemoveSync(path.join(directory, record.fileName));
+    removedTakes.push(removedTake(record, reason));
     const metadataPath = path.join(directory, pairedMetadataFileName(record.takeId));
     if (existsSync(metadataPath)) {
       durableRemoveSync(metadataPath);
@@ -196,6 +212,7 @@ export function prepareTakeStorage(
     removedPartialFiles,
     removedArtifactFiles: removals.size,
     removedMetadataFiles,
+    removedTakes,
     maxTakeDataBytes: currentTakeBudget(directory, policy),
   };
 }
@@ -241,12 +258,15 @@ export async function pruneTakeArtifacts(
   const removals = artifactNamesToRemove(artifacts, policy, preserveFileName, nowMs);
   let removedBytes = 0;
   let removedMetadataFiles = 0;
+  const removedTakes: RemovedTake[] = [];
   for (const record of artifacts) {
-    if (!removals.has(record.fileName)) continue;
+    const reason = removals.get(record.fileName);
+    if (!reason) continue;
     // Invalidate the recoverable artifact durably before metadata cleanup. Once
     // this await resolves, restart recovery cannot legitimately revive the Take.
     await durableRemove(path.join(directory, record.fileName));
     removedBytes += record.sizeBytes;
+    removedTakes.push(removedTake(record, reason));
     const metadataPath = path.join(directory, pairedMetadataFileName(record.takeId));
     try {
       await stat(metadataPath);
@@ -265,5 +285,5 @@ export async function pruneTakeArtifacts(
     removedMetadataFiles += 1;
   }
 
-  return { removedFiles: removals.size, removedBytes, removedMetadataFiles };
+  return { removedFiles: removals.size, removedBytes, removedMetadataFiles, removedTakes };
 }

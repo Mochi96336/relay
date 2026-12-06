@@ -5,7 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import { TakeController } from '../src/take-controller.js';
 import {
+  type RemovedTake,
   prepareTakeStorage,
   pruneTakeArtifacts,
   takeStorageBudget,
@@ -52,6 +54,15 @@ test('Take storage preparation removes partials and prunes WAV/metadata as one a
     assert.equal(prepared.removedPartialFiles, 2);
     assert.equal(prepared.removedArtifactFiles, 2);
     assert.equal(prepared.removedMetadataFiles, 3);
+    assert.deepEqual(
+      prepared.removedTakes.map(({ takeId, reason, sizeBytes }) => ({ takeId, reason, sizeBytes }))
+        .sort((a, b) => a.takeId.localeCompare(b.takeId)),
+      [
+        { takeId: TAKE_1, reason: 'age', sizeBytes: 100 },
+        { takeId: TAKE_2, reason: 'budget', sizeBytes: 100 },
+      ],
+      'which Takes went, and which limit each passed',
+    );
     assert.ok(prepared.maxTakeDataBytes > 0);
 
     const names = await readdir(directory);
@@ -87,6 +98,7 @@ test('asynchronous retention never removes the currently preserved Take or its m
 
     assert.equal(result.removedFiles, 1);
     assert.equal(result.removedMetadataFiles, 1);
+    assert.deepEqual(result.removedTakes.map(({ takeId, reason }) => ({ takeId, reason })), [{ takeId: TAKE_1, reason: 'age' }]);
     const names = await readdir(directory);
     assert.equal(names.includes(`${TAKE_1}.wav`), false);
     assert.equal(names.includes(`${TAKE_1}.json`), false);
@@ -140,6 +152,37 @@ test('Take storage refuses a new recording when the configured free-space reserv
       }),
       /free-space reserve/,
     );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+/**
+ * Retention deletes a Take for good. Two reference Takes kept for an A/B
+ * listen aged out on 2026-12-06 with no line in the journal; only their
+ * stems were logged.
+ */
+test('the Take controller reports each Take retention removes', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'relay-take-retention-log-'));
+  try {
+    const nowMs = Date.now();
+    const old = path.join(directory, `${TAKE_1}.wav`);
+    await writeFile(old, Buffer.alloc(100));
+    await setMtime(old, nowMs - 8 * 86_400_000);
+    await writeFile(path.join(directory, `${TAKE_2}.wav`), Buffer.alloc(100));
+
+    const reported: RemovedTake[] = [];
+    const controller = new TakeController({
+      directory,
+      sampleRate: 48_000,
+      storagePolicy: { maxBytes: 0, maxAgeMs: 7 * 86_400_000, minFreeBytes: 0 },
+      onStorageError: (error) => { throw error; },
+      onTakesRemoved: (removed) => reported.push(...removed),
+    });
+    assert.deepEqual(reported.map(({ takeId, reason, sizeBytes }) => ({ takeId, reason, sizeBytes })), [
+      { takeId: TAKE_1, reason: 'age', sizeBytes: 100 },
+    ]);
+    await controller.shutdown();
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

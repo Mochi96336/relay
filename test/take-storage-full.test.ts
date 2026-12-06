@@ -69,7 +69,7 @@ test('a Take that reaches its storage budget keeps what it recorded', async () =
     const [take] = controller.listHistory();
     assert.equal(take.takeId, started.takeId);
     assert.equal(take.stopReason, 'storage-full');
-    assert.equal(take.quality.evidence.recordingInterrupted, true, 'marked as cut short');
+    assert.equal(take.quality?.evidence.recordingInterrupted, true, 'marked as cut short');
     assert.equal(take.artifact?.durationMs, 3_000);
     const wav = await stat(path.join(directory, `${started.takeId}.wav`));
     assert.equal(wav.size, 44 + 3 * RATE * 2);

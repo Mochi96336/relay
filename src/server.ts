@@ -3697,13 +3697,15 @@ const infrastructureEventProtocol = createRelayInfrastructureEventProtocol<Relay
     // the Robot source lifecycle. Replacement clears the active flag to
     // false, but must not restore seek authority to that old socket.
     if (!sourceRuntime.canReportSeek(socket)) return;
+    // Read the report before clearing anything: a field Number() cannot
+    // convert throws, and the message is then dropped with the state intact.
+    const requestedFollowerCorrection = payload.reason === 'follower-correction';
+    const fromMediaTime = Number(payload.fromMediaTime);
+    const toMediaTime = Number(payload.toMediaTime);
     sampleSongFallback.clear('backing');
     robotSongObservation = null;
     const nowMs = performance.now();
     robotContentTransitionRuntime.clearPendingBoundary();
-    const requestedFollowerCorrection = payload.reason === 'follower-correction';
-    const fromMediaTime = Number(payload.fromMediaTime);
-    const toMediaTime = Number(payload.toMediaTime);
     const context = calibrationContext();
     const preDeltaMs = robotContentTimeline.currentDeltaMs;
     const referenceDeltaMs = robotContentTimeline.referenceDeltaMs;

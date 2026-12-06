@@ -1,3 +1,4 @@
+import { limitDisplayText, normalizeNickname, NICKNAME_MAX_GRAPHEMES, NICKNAME_MAX_UNITS } from '../shared/display-text.js';
 import { authorityState } from './authority-freshness.js';
 import { choirCommandMessage, ChoirSeatCommands } from './choir-commands.js';
 import { sendParticipantAuthentication } from './participant-auth.js';
@@ -32,13 +33,6 @@ window.relayIdentityReady = (async () => {
     'Whale', 'Finch', 'Koala', 'Lynx', 'Sparrow', 'Rabbit', 'Dolphin', 'Bear',
   ];
 
-  const NICKNAME_MAX_CHARACTERS = 32;
-
-  function normalizeNickname(value) {
-    if (typeof value !== 'string') return null;
-    const normalized = Array.from(value.replace(/\s+/g, ' ').trim()).slice(0, NICKNAME_MAX_CHARACTERS).join('');
-    return normalized || null;
-  }
 
   function randomNickname() {
     const random = new Uint32Array(3);
@@ -568,14 +562,12 @@ window.relayIdentityReady = (async () => {
       cancelRename();
     }
   });
-  // The field's maxlength counts UTF-16 units, so an emoji spends two; the
-  // name's limit is 32 characters (code points), as Relay counts them. The
-  // field allows 64 units and is cut back here, outside a composition.
+  // The name's limit is 32 whole characters (a flag or a family emoji is one)
+  // within 64 UTF-16 units, the field's maxlength, as Relay counts them; the
+  // field is cut back here, outside a composition, never through a character.
   function limitRenameLength() {
-    const characters = Array.from(identityInput.value);
-    if (characters.length > NICKNAME_MAX_CHARACTERS) {
-      identityInput.value = characters.slice(0, NICKNAME_MAX_CHARACTERS).join('');
-    }
+    const limited = limitDisplayText(identityInput.value, NICKNAME_MAX_GRAPHEMES, NICKNAME_MAX_UNITS);
+    if (limited !== identityInput.value) identityInput.value = limited;
   }
   identityInput.addEventListener('input', (event) => {
     if (!event.isComposing) limitRenameLength();

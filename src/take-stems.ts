@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import { IntegratedLoudness, LoudnessMeter } from '../shared/loudness-meter.js';
 import type { MixFrameStems } from './audio-session.js';
+import { takeStoragePolicyFromEnv } from './take-storage.js';
 import { WavTakeWriter } from './wav-take-writer.js';
 
 /**
@@ -44,12 +45,24 @@ function envNumber(name: string, fallback: number) {
   return Number.isFinite(value) && value >= 0 ? value : fallback;
 }
 
+/**
+ * The stems' free-space floor sits above the Take's own reserve
+ * (`RELAY_TAKE_MIN_FREE_GIB`): by default 1 GiB above it, and never below it
+ * when set. It was a fixed 2 GiB, which assumed the Take's default 1 GiB
+ * reserve; the Pi runs the Take with 3 GiB, so stems could eat into the space
+ * the Take keeps and get a new Take refused.
+ */
 export function takeStemPolicyFromEnv(): TakeStemPolicy {
+  const takeReserveBytes = takeStoragePolicyFromEnv().minFreeBytes;
+  const configuredFloor = Number(process.env.RELAY_TAKE_STEM_MIN_FREE_GIB);
+  const floorBytes = Number.isFinite(configuredFloor) && configuredFloor >= 0
+    ? Math.floor(configuredFloor * GIB)
+    : takeReserveBytes + GIB;
   return {
     enabled: process.env.RELAY_TAKE_STEMS !== '0',
     maxBytes: Math.floor(envNumber('RELAY_TAKE_STEM_MAX_GIB', 4) * GIB),
     maxAgeMs: envNumber('RELAY_TAKE_STEM_RETENTION_DAYS', 7) * DAY_MS,
-    minFreeBytes: Math.floor(envNumber('RELAY_TAKE_STEM_MIN_FREE_GIB', 2) * GIB),
+    minFreeBytes: Math.max(takeReserveBytes, floorBytes),
   };
 }
 

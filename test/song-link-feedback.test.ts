@@ -31,6 +31,33 @@ test('a YouTube link pasted without https:// loads like the same link with it', 
   }
 });
 
+test('a share with words around the link still loads the video', () => {
+  const parse = parseVideoId();
+  const zeroWidthSpace = String.fromCharCode(0x200b);
+  for (const shared of [
+    '分享 https://youtu.be/dQw4w9WgXcQ',
+    '歌名 https://youtu.be/dQw4w9WgXcQ?si=x',
+    'https://youtu.be/dQw4w9WgXcQ 來唱這首',
+    '<https://youtu.be/dQw4w9WgXcQ>',
+    `${zeroWidthSpace}https://youtu.be/dQw4w9WgXcQ`,
+    '第一首\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://youtu.be/aaaaaaaaaaa',
+    '（https://youtu.be/dQw4w9WgXcQ）',
+    'youtube.com/v/dQw4w9WgXcQ',
+    'youtube.com/watch/dQw4w9WgXcQ',
+    'https://www.youtube.com/attribution_link?a=x&u=%2Fwatch%3Fv%3DdQw4w9WgXcQ%26feature%3Dshare',
+    'https://consent.youtube.com/m?continue=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DdQw4w9WgXcQ',
+  ]) {
+    assert.equal(parse(shared), 'dQw4w9WgXcQ', shared);
+  }
+  for (const notAVideo of [
+    '分享 https://example.com/watch?v=dQw4w9WgXcQ',
+    '看這個 https://youtube.com/@someone',
+    'https://consent.youtube.com/m?continue=https%3A%2F%2Fexample.com%2F',
+  ]) {
+    assert.equal(parse(notAVideo), null, notAVideo);
+  }
+});
+
 test('a link that is not a video is said in every layout that shows the field', () => {
   // The empty room and a listener's Change song hide #youtube-note; the
   // complaint about the link overrides that while it has words.

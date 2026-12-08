@@ -492,6 +492,8 @@ export class SongSession {
       serverTime: hasSong ? timeline.serverTime ?? null : null,
       duration: hasSong ? timeline.duration ?? null : null,
       playbackRate: hasSong ? timeline.playbackRate ?? null : null,
+      // A Take keeps the title it reads here at Start (takeSongSnapshotFromRoom).
+      videoTitle: hasSong ? timeline.videoTitle ?? null : null,
       handoffState: this.handoff?.state ?? 'idle',
       handoffTargetParticipantId: this.handoff?.target.participantId ?? null,
     };

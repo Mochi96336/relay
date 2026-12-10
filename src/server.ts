@@ -4294,6 +4294,35 @@ function backingClosed(socket: RelaySocket) {
   broadcastStatus();
 }
 
+/**
+ * A message whose handling throws is dropped, not allowed to end the Relay.
+ * Every handler reads fields a browser sent, and a field that is an object
+ * where a number belongs makes `Number()` throw: before this, one such
+ * message from any socket (none needs to authenticate first) stopped the
+ * process, dropped the whole room and lost the Take being recorded. Logged
+ * at most every 10 s, with how many were dropped meanwhile, so a flood
+ * cannot fill the journal.
+ */
+const MESSAGE_ERROR_LOG_MS = 10_000;
+let messageErrorLoggedAtMs = Number.NEGATIVE_INFINITY;
+let messageErrorsSuppressed = 0;
+function messageHandlingFailed(socket: RelaySocket, type: unknown, error: unknown) {
+  const nowMs = performance.now();
+  if (nowMs - messageErrorLoggedAtMs < MESSAGE_ERROR_LOG_MS) {
+    messageErrorsSuppressed += 1;
+    return;
+  }
+  messageErrorLoggedAtMs = nowMs;
+  console.warn('[message-error]', JSON.stringify({
+    type: typeof type === 'string' ? type.slice(0, 64) : null,
+    participant: socket.participantId ? participantLogLabel(socket.participantId) : null,
+    role: socket.role ?? null,
+    error: error instanceof Error ? error.message.slice(0, 200) : String(error).slice(0, 200),
+    suppressed: messageErrorsSuppressed,
+  }));
+  messageErrorsSuppressed = 0;
+}
+
 let shuttingDown = false;
 
 wss.on('connection', (rawSocket, request) => {
@@ -4313,6 +4342,15 @@ wss.on('connection', (rawSocket, request) => {
 
   socket.on('message', (data, isBinary) => {
     if (shuttingDown) return;
+    let type: unknown = isBinary ? 'binary' : null;
+    try {
+      handleSocketMessage(data as Buffer, isBinary, (messageType) => { type = messageType; });
+    } catch (error) {
+      messageHandlingFailed(socket, type, error);
+    }
+  });
+
+  function handleSocketMessage(data: Buffer, isBinary: boolean, noteType: (type: unknown) => void) {
     micRuntime.noteInbound(socket);
     if (isBinary) {
       audioUplinkReceived(socket, data as Buffer);
@@ -4329,6 +4367,7 @@ wss.on('connection', (rawSocket, request) => {
 
     if (!message || typeof message !== 'object') return;
     const payload = message as Record<string, unknown>;
+    noteType(payload.type);
     // Before the ordinary protocols: B's media socket carries only its
     // packets, and a socket registering for B never takes a main Mic or
     // Robot role.
@@ -4342,7 +4381,7 @@ wss.on('connection', (rawSocket, request) => {
     if (authenticationProtocol.dispatch(socket, payload)) return;
     if (registrationProtocol.dispatch(socket, payload)) return;
     if (robotLifecycleProtocol.dispatch(socket, payload)) return;
-  });
+  }
 
   socket.on('close', (code: number) => {
     choir?.socketClosed(socket);

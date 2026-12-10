@@ -93,7 +93,17 @@ export function createRelayHttpServer(options: RelayHttpServerOptions): Server {
     }
     res.setHeader('Cache-Control', 'private, no-store');
     res.type('audio/wav');
-    res.sendFile(path.join(options.takeDir, takeId + '.wav'));
+    // A Take retention removed (or never finished) is simply not there: 404,
+    // not express's default handler and an ENOENT stack in the journal.
+    res.sendFile(path.join(options.takeDir, takeId + '.wav'), (error) => {
+      if (!error) return;
+      if (res.headersSent) {
+        res.end();
+        return;
+      }
+      res.removeHeader('Content-Type');
+      res.sendStatus((error as NodeJS.ErrnoException).code === 'ENOENT' ? 404 : 500);
+    });
   });
 
   // The recording's shape for the review waveform, read from its WAV.

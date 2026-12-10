@@ -132,10 +132,6 @@ Choosing which step each place belongs to is the design decision. The lint only 
 
 The page does not meet these rules everywhere yet. Fix one, then remove it from this list.
 
-- **Change song is a capsule** (`song-surface.css`), against §3. It should be a text action like Lyrics.
-- **The name button in People** (`#identity-name`) measures 16 × 14 px, against §10.
 - **Release Mic is 29 px tall** while singing, against §10. Text actions keep their visible shape but still get a 44 px touch area.
-- **Record is 40 px wide**, against §10.
-- **Done in System is a capsule**, against §3, and 34 px wide, against §10.
 - **The People popover starts 2 px past the left edge of the screen.**
 - **A wide screen shows the phone column**, 520 px and centred, against §10. Only lyrics use the width: when fewer than six lines fit in the column, they sit beside the room, from the Song row down to the Mic's sentence.

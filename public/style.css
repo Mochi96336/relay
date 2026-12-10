@@ -163,7 +163,7 @@ button:disabled { cursor: default; opacity: .32; }
   font-weight: var(--weight-strong);
   cursor: pointer;
 }
-.identity-name { min-width: 0; max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.identity-name { min-width: 44px; min-height: 44px; max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .identity-name:hover:not(:disabled),
 .text-action:hover:not(:disabled) { background: rgba(255, 255, 255, .055); }
 .identity-input {

@@ -43,8 +43,10 @@ test('playback holder compresses song identity into the heading row above the re
   assert.doesNotMatch(song, /data-playback-role="holder"\] \.song-observer/);
 });
 
-test('holder Change song is visible as a real phone touch target instead of tiny utility text', () => {
-  assert.match(song, /#change-youtube \{[\s\S]*?min-height: 44px;[\s\S]*?padding: 0 var\(--space-related\);/);
+test('holder Change song is a 44 px word like Lyrics, not tiny utility text or a capsule', () => {
+  // A word like Lyrics, with the same 44 px reach: no capsule (DESIGN §3).
+  assert.match(song, /#show-song-lyrics,\s*#change-youtube \{[^}]*?min-height: 44px;/);
+  assert.doesNotMatch(song, /#change-youtube \{[^}]*?(border|border-radius|padding):/);
   assert.match(song, /\.youtube-form\[hidden\] \{ display: none; \}/);
   assert.match(song, /data-playback-role="holder"\]\[data-song-editing="false"\] \.youtube-form[\s\S]*?display: none;/);
 });
@@ -162,4 +164,24 @@ test('forced Room sound state keeps the same rail geometry and changes appearanc
   assert.match(roomSoundCss, /body\[data-listen="mic-muted"\] :is\(#listen-gain, #listen-toggle, #listen-gain-value\),[\s\S]*?opacity:\s*\.46/);
   assert.doesNotMatch(roomSoundCss, /#listen-adjust-state/, 'state paint must not regain geometry ownership');
   assert.ok(paintsOnly(roomSoundCss, /#listen-gain-value/), 'state paint must not regain geometry ownership');
+});
+
+test('Record, Stop, the People name and Done reach 44 px both ways (DESIGN §10)', () => {
+  const style = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
+  const ia = readFileSync(new URL('../public/live-ia.css', import.meta.url), 'utf8');
+  for (const [css, selector] of [
+    [actions, '#start-recording'],
+    [actions, '#stop-recording:not(:disabled)'],
+    [style, '.identity-name'],
+    [ia, '.panel-done'],
+  ] as const) {
+    const at = css.indexOf(`${selector} {`);
+    assert.notEqual(at, -1, selector);
+    const body = css.slice(at, css.indexOf('}', at));
+    assert.match(body, /min-width: 44px;/, selector);
+    assert.match(body, /min-height: 44px;/, selector);
+  }
+  // Wider than its word, each keeps its text on the edge it sits on.
+  assert.match(actions, /#start-recording \{[^}]*?text-align: left;/);
+  assert.match(ia, /\.panel-done \{[^}]*?text-align: right;/);
 });

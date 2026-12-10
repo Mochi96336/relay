@@ -107,7 +107,9 @@
    stays typographic so Take can morph in place to elapsed time + Stop. */
 #start-recording {
   position: relative;
+  min-width: 44px;
   min-height: 44px;
+  text-align: left;
   border: 0;
   border-radius: 0;
   padding: 0;
@@ -127,6 +129,7 @@
 
 /* Once recording is underway, elapsed time is the state surface; Stop is text. */
 #stop-recording:not(:disabled) {
+  min-width: 44px;
   min-height: 44px;
   border: 0;
   border-radius: 0;

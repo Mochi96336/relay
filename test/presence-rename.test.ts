@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import * as displayText from '../shared/display-text.js';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
@@ -50,10 +51,10 @@ function renameEditor(initial: string) {
   const stored = new Map<string, string>();
   const sent: string[] = [];
   const editor = new Function(
-    'identityInput', 'identityButton', 'localStorage', 'window', 'sendPendingRename', 'initial',
+    'identityInput', 'identityButton', 'localStorage', 'window', 'sendPendingRename', 'initial', 'displayText',
     `const NICKNAME_KEY = 'nickname';
      const PENDING_NICKNAME_KEY = 'pending';
-     const NICKNAME_MAX_CHARACTERS = 32;
+     const { limitDisplayText, NICKNAME_MAX_GRAPHEMES, NICKNAME_MAX_UNITS } = displayText;
      const normalizeNickname = (value) => value.trim().slice(0, 32);
      let nickname = initial;
      let pendingNickname = null;
@@ -67,6 +68,7 @@ function renameEditor(initial: string) {
     {},
     () => sent.push('rename'),
     initial,
+    displayText,
   );
   return { input, button, stored, sent, nickname: editor.nickname as () => string };
 }
@@ -112,7 +114,8 @@ test('leaving the field commits the name', () => {
 test('the field holds 32 characters as Relay counts them, emoji included', () => {
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   assert.match(html, /id="identity-input"[^>]*maxlength="64"/, 'room for 32 characters of two UTF-16 units');
-  assert.match(presence, /Array\.from\(value\.replace\(\/\\s\+\/g, ' '\)\.trim\(\)\)\.slice\(0, NICKNAME_MAX_CHARACTERS\)/);
+  assert.match(presence, /import \{[^}]*\bnormalizeNickname\b[^}]*\} from '\.\.\/shared\/display-text\.js'/,
+    'the page counts a name as the server does');
 
   const editor = renameEditor('Ann');
   editor.button.emit('click');
@@ -126,6 +129,11 @@ test('the field holds 32 characters as Relay counts them, emoji included', () =>
   assert.equal(editor.input.value, name + '🎤', 'not cut inside a composition');
   editor.input.emit('compositionend');
   assert.equal(editor.input.value, name, 'cut back to 32 when it ends, never through an emoji');
+
+  // A flag is one character of two code points: never cut in half.
+  editor.input.value = 'a'.repeat(31) + '🇹🇼🇹🇼';
+  editor.input.emit('input', { isComposing: false });
+  assert.equal(editor.input.value, 'a'.repeat(31) + '🇹🇼');
 });
 
 /** sendPendingRename and adoptSharedRename over one person's shared storage. */

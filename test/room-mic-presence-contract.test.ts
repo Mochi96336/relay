@@ -102,3 +102,13 @@ test('center-origin production renderer mirrors one history and never uses five 
   assert.match(targets, /half\(1\)\.slice\(1\)/);
   assert.doesNotMatch(presenceCode, /centroid/);
 });
+
+test('easing frames reuse the wave of unchanged slots at an unchanged size', () => {
+  const targets = functionCode(presence, 'targets');
+  assert.match(targets, /if \(goalCache && goalFor\.slots === slots && goalFor\.width === width && goalFor\.height === height\) return goalCache;/);
+  assert.match(targets, /goalFor = \{ slots, width, height \};/);
+  // The cache keys on the slots array itself: a slot changed in place would
+  // leave a stale wave on screen.
+  assert.doesNotMatch(presenceCode, /slots\[[^\]]+\]\s*=[^=]|slots\.(push|pop|shift|unshift|splice|fill|sort|reverse|copyWithin)\(/);
+  assert.doesNotMatch(presenceCode, /(here|next|slot)\.(level|density|strength)\s*=[^=]/);
+});

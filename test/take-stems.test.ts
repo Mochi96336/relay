@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { TakeStemRecorder, type TakeStemPolicy } from '../src/take-stems.js';
+import { TakeStemRecorder, takeStemPolicyFromEnv, type TakeStemPolicy } from '../src/take-stems.js';
 
 const RATE = 48_000;
 const FRAME = 960;
@@ -268,5 +268,30 @@ test('a Take skipped for free space still clears stems past their age', async ()
     assert.deepEqual(readdirSync(f.stems), []);
   } finally {
     f.cleanup();
+  }
+});
+
+/**
+ * The stems' floor was a fixed 2 GiB, below the 3 GiB the Pi keeps free for
+ * the Take itself: stems could take the Take's room and get a Start refused.
+ */
+test('the stems keep clear of the Take\'s own free-space reserve', () => {
+  const GIB = 1024 ** 3;
+  const keys = ['RELAY_TAKE_MIN_FREE_GIB', 'RELAY_TAKE_STEM_MIN_FREE_GIB'] as const;
+  const saved = keys.map((key) => process.env[key]);
+  const policyWith = (take: string | undefined, stem: string | undefined) => {
+    if (take === undefined) delete process.env.RELAY_TAKE_MIN_FREE_GIB; else process.env.RELAY_TAKE_MIN_FREE_GIB = take;
+    if (stem === undefined) delete process.env.RELAY_TAKE_STEM_MIN_FREE_GIB; else process.env.RELAY_TAKE_STEM_MIN_FREE_GIB = stem;
+    return takeStemPolicyFromEnv().minFreeBytes / GIB;
+  };
+  try {
+    assert.equal(policyWith(undefined, undefined), 2, 'the defaults: 1 GiB reserve, stems 1 GiB above it');
+    assert.equal(policyWith('3', undefined), 4, 'the Pi: stems stop 1 GiB above the Take\'s 3 GiB');
+    assert.equal(policyWith('3', '5'), 5, 'a higher floor is kept');
+    assert.equal(policyWith('3', '2'), 3, 'a floor below the Take\'s reserve is raised to it');
+  } finally {
+    keys.forEach((key, index) => {
+      if (saved[index] === undefined) delete process.env[key]; else process.env[key] = saved[index];
+    });
   }
 });

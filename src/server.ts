@@ -323,8 +323,16 @@ const takeController = new TakeController({
   directory: takeDir,
   sampleRate: MIX_SAMPLE_RATE,
   timingDivergenceToleranceMs: BOOT_DELTA_REAPPLY_MS,
-  onChange: (status) => broadcastJson(status),
+  onChange: (status) => broadcastJson(takeStatusMessage(status)),
 });
+/**
+ * Take status as sent to pages: with this server's wall clock, against which
+ * a page measures a recording's elapsed time (`take.startedAtMs` is on the
+ * same clock), so a phone's own clock being off does not show in it.
+ */
+function takeStatusMessage(status = takeController.statusPayload()) {
+  return { ...status, serverNowMs: Date.now() };
+}
 /** Voice and song stems beside each Take, for balance analysis; `RELAY_TAKE_STEMS=0` turns them off. */
 const takeStems = new TakeStemRecorder({ takeDir, sampleRate: MIX_SAMPLE_RATE });
 
@@ -2947,7 +2955,7 @@ const queryProtocol = createRelayQueryProtocol<RelaySocket>({
   sendJson,
   sessionStatusPayload: () => sessionStatusPayload(),
   productStatusPayload: () => productStatusPayload(),
-  takeStatusPayload: () => takeController.statusPayload(),
+  takeStatusPayload: () => takeStatusMessage(),
   roomSongStatusPayload: () => youtubeTimeline.roomStatusPayload(),
   roomSongCommandStatusPayload: () => roomSongCommandStatusPayload(),
   youtubeTimelineStatusPayload: () => youtubeTimeline.statusPayload(),
@@ -3895,7 +3903,7 @@ function publisherActivated(request: {
   sendJson(request.socket, youtubeTimeline.statusPayload());
   sendJson(request.socket, youtubeTimeline.roomStatusPayload());
   sendJson(request.socket, roomSongCommandStatusPayload());
-  sendJson(request.socket, takeController.statusPayload());
+  sendJson(request.socket, takeStatusMessage());
   sendJson(request.socket, sourceStatusPayload());
   sendJson(request.socket, timingCalibrationStatusPayload());
   broadcastStatus();
@@ -4143,7 +4151,7 @@ const registrationProtocol = createRelayRegistrationProtocol<RelaySocket>({
     sendJson(socket, youtubeTimeline.statusPayload());
     sendJson(socket, youtubeTimeline.roomStatusPayload());
     sendJson(socket, roomSongCommandStatusPayload());
-    sendJson(socket, takeController.statusPayload());
+    sendJson(socket, takeStatusMessage());
     if (socket.participantId) sendJson(socket, sessionStatusPayload());
     return;
   },

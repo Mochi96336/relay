@@ -79,6 +79,10 @@ if (strip && startButton && stopButton && status) {
   let latestState = window.relayRecordingState ?? null;
   let finishFlash = false;
   let finishTimer = null;
+  // The elapsed time last shown for the recording Take: the clock never
+  // runs backwards, and while the Take's status is out of reach it holds.
+  // Keyed by the Take's start, which tells Takes apart without naming one.
+  let shownElapsed = { startedAtMs: null, ms: 0 };
 
   strip.hidden = false;
   strip.dataset.recordingSlot = 'action';
@@ -98,11 +102,11 @@ if (strip && startButton && stopButton && status) {
     const finalizing = lifecycle === 'finalizing';
     const startPending = detail.startPending === true;
     const canStart = detail.canStart === true && !startPending && !recording && !finalizing;
-    const canStop = detail.canStop === true && recording;
+    const canStop = detail.canStop === true && recording && detail.stopPending !== true;
 
     strip.hidden = false;
     startButton.hidden = recording || finalizing;
-    stopButton.hidden = !recording;
+    stopButton.hidden = !recording || detail.stopPending === true;
     startButton.disabled = !canStart;
     stopButton.disabled = !canStop;
     startButton.textContent = t('recording.record');
@@ -180,15 +184,25 @@ if (strip && startButton && stopButton && status) {
     const take = detail.take ?? null;
     const authorityFresh = detail.authorityFresh === true
       && detail.commandChannelFresh === true;
+    if (lifecycle === 'recording' && take && detail.stopPending === true) {
+      // Stop was pressed: say the Take is being saved while Relay answers.
+      presentSlot('status', t('recording.finishing'), detail);
+      return;
+    }
+
     if (lifecycle === 'recording' && take) {
       const startedAtMs = Number(take.startedAtMs);
+      // startedAtMs is on Relay's clock; so is now, through the offset.
+      const offsetMs = Number(detail.serverClockOffsetMs) || 0;
       const snapshotObservedAt = Number(detail.snapshotObservedAt);
       const clockNow = authorityFresh
-        ? Date.now()
-        : Number.isFinite(snapshotObservedAt) ? snapshotObservedAt : startedAtMs;
-      const elapsed = Number.isFinite(startedAtMs) && Number.isFinite(clockNow)
+        ? Date.now() + offsetMs
+        : Number.isFinite(snapshotObservedAt) ? snapshotObservedAt + offsetMs : startedAtMs;
+      let elapsed = Number.isFinite(startedAtMs) && Number.isFinite(clockNow)
         ? clockNow - startedAtMs
         : 0;
+      if (shownElapsed.startedAtMs === startedAtMs) elapsed = Math.max(elapsed, shownElapsed.ms);
+      shownElapsed = { startedAtMs, ms: elapsed };
       strip.dataset.recordingSlot = 'recording';
       status.textContent = authorityFresh
         ? `● ${formatDuration(elapsed)}`

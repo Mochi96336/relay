@@ -15,8 +15,10 @@ export function roomSoundControlPresentation(detail = {}) {
   const phase = String(detail.phase ?? '');
   const retry = phase === 'retry' || phase === 'start-failed';
   // Not playing yet because the browser holds it back: shown as off, and
-  // pressing it starts sound.
-  const off = muted || forced || String(detail.state ?? '') === 'ready';
+  // pressing it starts sound. So is sound playing at volume 0: nothing is
+  // heard, and pressing it brings a level back (listen.js).
+  const silentByVolume = detail.volumePercent !== undefined && Number(detail.volumePercent) === 0;
+  const off = muted || forced || silentByVolume || String(detail.state ?? '') === 'ready';
 
   return {
     labelKey: 'roomSound.label',

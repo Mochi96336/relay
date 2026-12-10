@@ -311,6 +311,23 @@ if (
     return readyzUrl().replace('/readyz', '/statusz');
   }
 
+  // /readyz and /statusz are asked on the same cadence but answer apart: one
+  // that hangs must not hold the other's answer back, and neither waits
+  // longer than this before it reads as unknown.
+  const REFRESH_TIMEOUT_MS = 3_000;
+  let statuszRefreshInFlight = false;
+
+  async function fetchJson(url) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REFRESH_TIMEOUT_MS);
+    try {
+      const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
+      return await response.json();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /**
    * Mic transport evidence lives on /statusz, not in any pushed message: it
    * is counters and windows that only make sense sampled while someone is
@@ -318,28 +335,29 @@ if (
    * is open.
    */
   async function refreshStatusz() {
+    if (statuszRefreshInFlight) return;
+    statuszRefreshInFlight = true;
     try {
-      const response = await fetch(statuszUrl(), { cache: 'no-store' });
-      latestStatusz = await response.json();
+      latestStatusz = await fetchJson(statuszUrl());
     } catch {
       latestStatusz = null;
+    } finally {
+      statuszRefreshInFlight = false;
     }
+    renderDiagnostics();
   }
 
   async function refreshReadiness() {
+    void refreshStatusz();
     if (readinessRefreshInFlight) return latestReadiness;
     readinessRefreshInFlight = true;
     try {
-      const [response] = await Promise.all([
-        fetch(readyzUrl(), { cache: 'no-store' }),
-        refreshStatusz(),
-      ]);
-      const payload = await response.json();
+      const payload = await fetchJson(readyzUrl());
       latestReadiness = payload;
-      snapshots.set('readiness', payload);
       renderDiagnostics();
       return payload;
     } catch {
+      // The last answer is not the Relay's state now: say unknown, and copy none.
       latestReadiness = null;
       renderDiagnostics();
       return null;
@@ -454,7 +472,7 @@ if (
 
   function renderDiagnostics() {
     const product = latestProduct ?? snapshots.get('product-status');
-    const readiness = latestReadiness ?? snapshots.get('readiness');
+    const readiness = latestReadiness;
     const session = snapshots.get('session-status');
     const source = snapshots.get('source-status');
     const timing = snapshots.get('timing-calibration-status');

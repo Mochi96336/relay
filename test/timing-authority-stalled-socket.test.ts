@@ -15,7 +15,19 @@ const source = wsUrlSource
 type Listener = (event?: { data?: string }) => void;
 
 /** The adapter on a virtual clock with scripted sockets. */
-function adapter() {
+type FakeMenu = { open: boolean; toggle(open: boolean): void };
+
+/** The room menu that holds Realign: a details element with a toggle event. */
+function fakeMenu(): FakeMenu {
+  const listeners: Array<() => void> = [];
+  return {
+    open: false,
+    addEventListener(type: string, listener: () => void) { if (type === 'toggle') listeners.push(listener); },
+    toggle(open: boolean) { this.open = open; for (const listener of listeners) listener(); },
+  } as FakeMenu;
+}
+
+function adapter(menu: FakeMenu | null = null) {
   let now = 0;
   let nextId = 1;
   const timers = new Map<number, { at: number; every: number | null; run: () => void }>();
@@ -59,6 +71,7 @@ function adapter() {
     return id;
   };
   runInNewContext(source, {
+    ...(menu ? { document: { querySelector: (selector: string) => (selector === '#room-more' ? menu : null) } } : {}),
     window,
     WebSocket: FakeSocket,
     location: { protocol: 'https:', host: 'relay.test', search: '' },
@@ -138,4 +151,32 @@ test('a healthy socket and short delays keep the same socket and value', () => {
   assert.equal(a.sockets.length, 1);
   assert.equal(a.window.relayTimingAuthority?.valueMs, 37);
   assert.equal(a.window.relayTimingAuthority?.authorityFresh, true);
+});
+
+test('the value is polled only while the room menu that shows it is open', () => {
+  const menu = fakeMenu();
+  const { window, advance, intervals, current } = adapter(menu);
+  current().open();
+  assert.equal(current().polls(), 0, 'a closed menu asks for nothing');
+  assert.equal(intervals(), 0);
+  advance(10_000);
+  assert.equal(current().polls(), 0);
+  assert.equal(current().readyState, 1, 'an unpolled socket is not mistaken for a stalled one');
+
+  menu.toggle(true);
+  assert.equal(current().polls(), 1, 'opening the menu asks at once');
+  current().answer(15);
+  assert.equal(window.relayTimingAuthority?.valueMs, 15);
+  advance(1_000, () => current().answer(15));
+  assert.equal(current().polls(), 5, 'four polls a second while shown');
+
+  menu.toggle(false);
+  const polled = current().polls();
+  advance(10_000);
+  assert.equal(current().polls(), polled, 'closing the menu stops polling');
+  assert.equal(window.relayTimingAuthority?.authorityFresh, false, 'the last value still expires');
+  assert.equal(current().readyState, 1);
+
+  menu.toggle(true);
+  assert.equal(current().polls(), polled + 1, 'reopening asks at once on the same socket');
 });

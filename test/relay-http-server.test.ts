@@ -7,6 +7,7 @@ import test from 'node:test';
 import { createRelayHttpServer } from '../src/relay-http-server.js';
 
 const TAKE_ID = '11111111-1111-4111-8111-111111111111';
+const GONE_TAKE_ID = '99999999-9999-4999-8999-999999999999';
 
 async function withHttpServer(
   options: Partial<Parameters<typeof createRelayHttpServer>[0]>,
@@ -132,6 +133,23 @@ test('Take artifact route keeps UUID fencing, private caching and relay-key auth
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
     assert.equal(Buffer.from(await response.arrayBuffer()).toString(), 'RIFFfixture');
   });
+});
+
+test('a Take that is no longer there is a plain 404, with no stack in the journal', async () => {
+  const errors: unknown[] = [];
+  const originalError = console.error;
+  console.error = (...args: unknown[]) => { errors.push(args); };
+  try {
+    await withHttpServer({}, async (baseUrl) => {
+      const gone = await fetch(baseUrl + '/takes/' + GONE_TAKE_ID + '.wav');
+      assert.equal(gone.status, 404);
+      assert.equal(gone.headers.get('content-type')?.startsWith('audio/wav') ?? false, false);
+      await gone.arrayBuffer();
+    });
+  } finally {
+    console.error = originalError;
+  }
+  assert.deepEqual(errors, [], 'express\'s default handler printed nothing');
 });
 
 test('server delegates only the physical HTTP surface to the adapter', async () => {

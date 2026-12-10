@@ -706,10 +706,16 @@ export class ChoirRuntime {
         return;
       }
       case 'choir-secondary-page': {
-        const report = JSON.stringify(payload.page ?? null).slice(0, 600);
+        const json = JSON.stringify(payload.page ?? null);
+        const report = json.slice(0, 600);
         if (report === this.lastPageReport) return;
         this.lastPageReport = report;
-        logChoir('b-page', { participant: deps.logLabel(joined.secondaryId), page: payload.page ?? null });
+        // A page report is a few hundred characters; anything longer is
+        // journaled only as far as it is compared.
+        logChoir('b-page', {
+          participant: deps.logLabel(joined.secondaryId),
+          page: json.length <= 600 ? payload.page ?? null : `${report}…`,
+        });
         return;
       }
       default: {

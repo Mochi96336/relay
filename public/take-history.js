@@ -28,10 +28,23 @@ function formatRecordedAt(endedAtMs) {
   const sameDay = date.getFullYear() === now.getFullYear()
     && date.getMonth() === now.getMonth()
     && date.getDate() === now.getDate();
-  // To the second: two short Takes in one minute must not read the same.
-  return new Intl.DateTimeFormat(intlLocale(), sameDay
-    ? { hour: '2-digit', minute: '2-digit', second: '2-digit' }
-    : { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(date);
+  return recordedAtFormat(intlLocale(), sameDay).format(date);
+}
+
+// One formatter per locale and day form: building one per Take cost a
+// 100-Take history about 20 ms on every snapshot.
+const recordedAtFormats = new Map();
+function recordedAtFormat(locale, sameDay) {
+  const key = `${locale}|${sameDay}`;
+  let format = recordedAtFormats.get(key);
+  if (!format) {
+    // To the second: two short Takes in one minute must not read the same.
+    format = new Intl.DateTimeFormat(locale, sameDay
+      ? { hour: '2-digit', minute: '2-digit', second: '2-digit' }
+      : { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    recordedAtFormats.set(key, format);
+  }
+  return format;
 }
 
 
@@ -149,6 +162,7 @@ if (root && recentButton && review && recordingPlayer && recordingDownload
   let historyEntries = [];
   // Each shown Take's distinct label, rebuilt with the list (locale, day).
   let recordedAtLabels = new Map();
+  let builtListKey = null;
   const recordedAtLabel = (takeId) => recordedAtLabels.get(takeId) ?? t('takeHistory.unknownTime');
   let selectedTakeId = null;
   let currentArtifactHref = null;
@@ -407,18 +421,24 @@ if (root && recentButton && review && recordingPlayer && recordingDownload
     if (!historyEntries.some((entry) => entry.takeId === selectedTakeId)) {
       selectedTakeId = historyEntries[0]?.takeId ?? null;
     }
-    // The list is rebuilt on every snapshot (a reconnect replays the same
-    // one): a Take button that had focus hands it to its replacement.
-    const focused = document.activeElement;
-    const focusedTakeId = focused instanceof HTMLElement && groupsNode.contains(focused)
-      ? focused.dataset.takeId ?? null
-      : null;
-    recordedAtLabels = takeTimeLabels(historyEntries, formatRecordedAt);
-    groupsNode.replaceChildren(...groupHistory(historyEntries).map(createGroup));
-    if (focusedTakeId !== null) {
-      const replacement = [...groupsNode.querySelectorAll('[data-take-id]')]
-        .find((button) => button.dataset.takeId === focusedTakeId);
-      replacement?.focus({ preventScroll: true });
+    // Status arrives on every Take change and every reconnect replays the
+    // same snapshot: the list is rebuilt only when what it shows has changed
+    // (the entries, the language, or the day that decides the date form).
+    const listKey = `${intlLocale()}|${new Date().toDateString()}|${JSON.stringify(historyEntries)}`;
+    if (listKey !== builtListKey) {
+      builtListKey = listKey;
+      // A Take button that had focus hands it to its replacement.
+      const focused = document.activeElement;
+      const focusedTakeId = focused instanceof HTMLElement && groupsNode.contains(focused)
+        ? focused.dataset.takeId ?? null
+        : null;
+      recordedAtLabels = takeTimeLabels(historyEntries, formatRecordedAt);
+      groupsNode.replaceChildren(...groupHistory(historyEntries).map(createGroup));
+      if (focusedTakeId !== null) {
+        const replacement = [...groupsNode.querySelectorAll('[data-take-id]')]
+          .find((button) => button.dataset.takeId === focusedTakeId);
+        replacement?.focus({ preventScroll: true });
+      }
     }
     renderSelection();
     renderRecent();

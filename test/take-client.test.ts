@@ -85,7 +85,15 @@ test('durable Take history keeps Live compact and reuses one review player in a 
     'history must reuse the one existing review player');
   assert.equal((html.match(/<audio\b/g) ?? []).length, 1,
     'Relay must expose exactly one Take review player');
-  assert.match(html, /id="recording-player" controls preload="metadata"/);
+  // The browser's own player is not shown: its look is the browser's, and its
+  // menu repeats Download. The page's transport drives the same <audio>.
+  assert.match(html, /<audio id="recording-player" preload="metadata"><\/audio>/);
+  assert.doesNotMatch(html, /<audio\b[^>]*\bcontrols\b/);
+  assert.match(html, /id="take-transport" class="media-transport"[\s\S]*?id="take-play"[\s\S]*?id="take-seek" class="adjust-range"[\s\S]*?id="take-time" class="media-transport-time"/);
+  assert.match(html, /class="local-file-transport media-transport"/,
+    'the local file plays through the same transport look');
+  // Holding a Mic, the button refuses before play(): nothing reaches the Mic.
+  assert.match(history, /if \(phoneOwnsMic\(\)\) \{\s*reviewNoticeKind = 'release';\s*renderNotice\(\);\s*return;\s*\}\s*if \(!recordingPlayer\.getAttribute\('src'\)\) return;\s*recordingPlayer\.play\(\)/);
   assert.match(html, /id="download-recording"[^>]*download[^>]*data-i18n="take\.download"[^>]*>Download WAV<\/a>/);
   assert.doesNotMatch(`${history}\n${model}`, /new WebSocket|start-take|stop-take|product-status/,
     'history review must not reconstruct Take or product authority');

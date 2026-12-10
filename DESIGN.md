@@ -51,6 +51,7 @@ Two controls look different only if they do different kinds of things, and they 
 - **Taking over lives in the More menu.** Take over Mic and Take over second Mic stop someone who is singing, so they never sit on the stage beside that singer's band.
 - **Record is the deliberate exception.** It commits too, but it is pressed while someone sings, when the voice is the protagonist (§1). So it stays visually quiet: a typographic action in a stable 44 px row. Stop becomes a text action once elapsed time shows.
 - **Context and mode actions** change only this device's view, or enter or leave a mode: Lyrics, Change song and its Cancel, Release Mic, Cancel, the room-sound toggle and language. They are typographic text actions, with no fill and no capsule. They get a 44 px touch area, but their visible shape stays text.
+- **Playing a sound on this phone** is one transport wherever it is, for the local file and for a recording under review: the play word, the position line, the muted time (`media-transport.css`). The browser's own audio player never shows: the browser decides its look, a light capsule on a dark page, and its menu repeats Download.
 - Change song affects the whole room, but pressing it only opens the editor. The commit is Load, so the weight belongs on Load.
 
 `test/action-language-contract.test.ts` pins the commit buttons, Record, Stop and most of the text actions.

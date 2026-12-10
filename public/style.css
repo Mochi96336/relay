@@ -327,7 +327,6 @@ body[data-choir-guest="joined"] #start-publisher { display: none !important; }
 .record-action:hover:not(:disabled) { background: rgba(255, 255, 255, .055); }
 #stop-recording:disabled { display: none; }
 .take-actions:has(#stop-recording:not(:disabled)) #start-recording { display: none; }
-#recording-player { width: 100%; margin-top: var(--space-related); }
 .take-link {
   display: inline-block;
   margin-top: var(--space-item);

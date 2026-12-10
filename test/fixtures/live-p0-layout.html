@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/live-state.css">
   <link rel="stylesheet" href="/adjust.css">
+  <link rel="stylesheet" href="/media-transport.css">
   <link rel="stylesheet" href="/song-surface.css">
   <link rel="stylesheet" href="/live-ia.css">
   <style>
@@ -102,7 +103,12 @@
         <div id="last-take" class="last-take" hidden>
           <button id="last-take-toggle" class="take-link text-action" type="button" aria-expanded="false">上一段錄音</button>
           <div id="last-take-review" class="take-review" hidden>
-            <audio id="recording-player" controls preload="metadata"></audio>
+            <audio id="recording-player" preload="metadata"></audio>
+            <div id="take-transport" class="media-transport" role="group" aria-label="所選錄音播放">
+              <button id="take-play" class="text-action media-transport-play" type="button">播放</button>
+              <input id="take-seek" class="adjust-range" type="range" min="0" max="0" step="any" value="0" disabled aria-label="播放位置" />
+              <span id="take-time" class="media-transport-time">0:00 / --:--</span>
+            </div>
             <a id="download-recording" class="take-download text-action" download>下載 WAV</a>
           </div>
         </div>
@@ -343,7 +349,7 @@
       if (state.startsWith('take-history-')) {
         const sheetNode = document.querySelector('.take-history-sheet');
         const sheet = box(sheetNode);
-        const audio = box(recordingPlayer);
+        const transportBox = box(document.querySelector('#take-transport'));
         if (viewportWidth < 760) {
           const sheetStyle = sheetNode ? getComputedStyle(sheetNode) : null;
           const contentWidth = sheetNode && sheetStyle
@@ -352,7 +358,7 @@
           checks.push(['take-x', closeEnough(sheet?.left ?? -999, 0), sheet?.left]);
           checks.push(['take-width', closeEnough(sheet?.width ?? -999, viewportWidth), sheet?.width]);
           checks.push(['take-right', closeEnough(sheet?.right ?? -999, viewportWidth), sheet?.right]);
-          checks.push(['audio-content-width', closeEnough(audio?.width ?? -999, contentWidth), `${audio?.width}/${contentWidth}`]);
+          checks.push(['transport-content-width', closeEnough(transportBox?.width ?? -999, contentWidth), `${transportBox?.width}/${contentWidth}`]);
         } else {
           checks.push(['take-desktop-width', (sheet?.width ?? 9999) <= 720.5, sheet?.width]);
           checks.push(['take-desktop-center', closeEnough(sheet?.left ?? -999, (viewportWidth - (sheet?.width ?? 0)) / 2), sheet?.left]);

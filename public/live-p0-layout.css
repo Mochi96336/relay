@@ -72,12 +72,12 @@ html body .live-actions > * {
 }
 
 .take-history-panel[open] .take-history-review,
-.take-history-panel[open] .take-history-review #recording-player {
+.take-history-panel[open] .take-history-review #take-transport {
   width: 100%;
   min-width: 0;
 }
 
-.take-history-panel[open] .take-history-review #recording-player {
+.take-history-panel[open] .take-history-review #take-transport {
   min-height: 44px;
   margin-top: var(--space-item);
 }

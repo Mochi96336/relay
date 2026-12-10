@@ -30,7 +30,7 @@ test('Take History pins only the phone sheet and preserves desktop overlay cente
   assert.doesNotMatch(desktopMedia, /position:\s*fixed|bottom:\s*0|transform:\s*translateX/);
   assert.match(layoutCss, /\.take-history-item \{[\s\S]*?min-height:\s*64px/);
   assert.match(layoutCss, /\.take-history-item::after \{[\s\S]*?height:\s*2px/);
-  assert.match(layoutCss, /#recording-player \{[\s\S]*?min-height:\s*44px/);
+  assert.match(layoutCss, /#take-transport \{[\s\S]*?min-height:\s*44px/);
 });
 
 test('Room sound is one fixed 44px rail whose geometry lives only in the P0 layout', () => {

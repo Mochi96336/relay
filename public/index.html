@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/live-state.css" />
     <link rel="stylesheet" href="/adjust.css" />
+    <link rel="stylesheet" href="/media-transport.css" />
     <link rel="stylesheet" href="/song-surface.css" />
     <link rel="stylesheet" href="/system-details.css" />
     <link rel="stylesheet" href="/live-ia.css" />
@@ -188,10 +189,10 @@
             <span id="local-file-source" class="local-file-source"></span>
             <button id="local-file-close" class="text-action" type="button" data-i18n="localFile.close">Close</button>
           </div>
-          <div class="local-file-transport">
-            <button id="local-file-play" class="text-action local-file-play" type="button" data-i18n="localFile.play">Play</button>
+          <div class="local-file-transport media-transport">
+            <button id="local-file-play" class="text-action media-transport-play" type="button" data-i18n="localFile.play">Play</button>
             <input id="local-file-seek" class="adjust-range" type="range" min="0" max="0" step="0.1" value="0" aria-label="Position" data-i18n-aria-label="localFile.position" />
-            <span id="local-file-time" class="local-file-time">0:00 / --:--</span>
+            <span id="local-file-time" class="media-transport-time">0:00 / --:--</span>
           </div>
           <p id="local-file-note" class="microcopy local-file-note" role="status" aria-live="polite"></p>
           <details id="local-file-mix" class="local-file-mix">
@@ -307,7 +308,12 @@
           <div id="last-take" class="last-take" hidden>
             <button id="last-take-toggle" class="take-link text-action" type="button" aria-expanded="false" data-i18n="take.lastReady">Last take</button>
             <div id="last-take-review" class="take-review" hidden>
-              <audio id="recording-player" controls preload="metadata"></audio>
+              <audio id="recording-player" preload="metadata"></audio>
+              <div id="take-transport" class="media-transport" role="group" aria-label="Selected recording playback" data-i18n-aria-label="takeHistory.selectedPlaybackAria">
+                <button id="take-play" class="text-action media-transport-play" type="button" data-i18n="localFile.play">Play</button>
+                <input id="take-seek" class="adjust-range" type="range" min="0" max="0" step="any" value="0" disabled aria-label="Position" data-i18n-aria-label="localFile.position" />
+                <span id="take-time" class="media-transport-time">0:00 / --:--</span>
+              </div>
               <a id="download-recording" class="take-download text-action" download data-i18n="take.download">Download WAV</a>
             </div>
           </div>

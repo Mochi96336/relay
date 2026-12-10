@@ -70,6 +70,10 @@ let autoplayRecoveryRequired = false;
 // page while a song plays. A problem lasts until the player is seen playing
 // or another song is loaded.
 let playerProblem = null;
+// A link that is not a video is said under the field, in every layout the
+// field shows in (song-surface.css), until the next Load or Cancel.
+const songStage = input?.closest?.('.song-stage') ?? null;
+let invalidLinkProblem = null;
 let localPlaybackTarget = null;
 
 function applyLocalPlayback(desired, { mode = 'reuse', seek = false, isCurrent = () => true } = {}) {
@@ -113,7 +117,12 @@ function parseVideoId(rawValue) {
   try {
     url = new URL(value);
   } catch {
-    return null;
+    // A link copied without its scheme (youtu.be/..., www.youtube.com/watch?v=...).
+    try {
+      url = new URL(`https://${value}`);
+    } catch {
+      return null;
+    }
   }
 
   const host = url.hostname.toLowerCase().replace(/^www\./, '');
@@ -469,8 +478,9 @@ function renderSnapshot(snapshot) {
 
   // Telemetry repaints the note through quietNote(), which keeps a post-handoff
   // recovery CTA or a player problem; only observed PLAYING (or a stronger
-  // explicit lifecycle transition) clears them.
-  if (snapshot.state === 1) playerProblem = null;
+  // explicit lifecycle transition) clears them. A bad link typed while the
+  // song plays is not the player's problem: Load or Cancel clears that.
+  if (snapshot.state === 1 && playerProblem !== invalidLinkProblem) playerProblem = null;
   quietNote();
 
   const mutationContext = activeServerMutation();
@@ -1181,14 +1191,28 @@ function completeRoomSong(message) {
   }
 }
 
+function clearInvalidLink() {
+  if (!invalidLinkProblem) return;
+  if (playerProblem === invalidLinkProblem) playerProblem = null;
+  invalidLinkProblem = null;
+  if (songStage) delete songStage.dataset.songLinkInvalid;
+  input.removeAttribute('aria-invalid');
+  quietNote();
+}
+
 function loadVideo() {
   const videoId = parseVideoId(input.value);
   if (!videoId) {
-    stateNode.textContent = t('song.invalidVideo');
-    showPlayerProblem(() => t('song.invalidVideoHelp'));
+    // The player's state line still describes the player; the note under
+    // the field says what is wrong with the link.
+    invalidLinkProblem = () => `${t('song.invalidVideo')} · ${t('song.invalidVideoHelp')}`;
+    showPlayerProblem(invalidLinkProblem);
+    if (songStage) songStage.dataset.songLinkInvalid = 'true';
+    input.setAttribute('aria-invalid', 'true');
     return;
   }
 
+  clearInvalidLink();
   playerProblem = null;
   quietNote();
   requestRoomSongCommand({ action: 'load', videoId, positionSeconds: 0 });
@@ -1426,9 +1450,17 @@ window.addEventListener('relay:song-handoff-cancelled', () => {
 });
 
 loadButton.addEventListener('click', loadVideo);
+// Cancel (or a song change) closes the editor: its complaint goes with it.
+if (songStage && typeof MutationObserver === 'function') {
+  // Every playback view writes the attribute again; only true -> false closes.
+  new MutationObserver((records) => {
+    if (songStage.dataset.songEditing !== 'false') return;
+    if (records.some((record) => record.oldValue === 'true')) clearInvalidLink();
+  }).observe(songStage, { attributes: true, attributeOldValue: true, attributeFilter: ['data-song-editing'] });
+}
 
 input.addEventListener('keydown', (event) => {
-  if (event.key !== 'Enter') return;
+  if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
   event.preventDefault();
   loadVideo();
 });

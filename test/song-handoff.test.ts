@@ -70,6 +70,7 @@ describe('prepared song handoff', () => {
       serverTime: null,
       duration: null,
       playbackRate: null,
+      videoTitle: null,
       handoffState: 'idle',
       handoffTargetParticipantId: null,
     });

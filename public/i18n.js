@@ -164,6 +164,9 @@
       'adjust.voiceGainAria': 'Voice gain',
       'timing.label': 'Timing',
       'timing.realign': 'Realign',
+      'roomSound.label': 'Room sound',
+      'roomSound.scope': 'This device only',
+      'roomSound.volume': 'Volume',
       'timing.aligning': 'Aligning…',
       'timing.unavailable': 'Unable to realign right now',
       'timing.pending.mixIdle': 'A value appears while the room song plays with the Mic on.',
@@ -403,6 +406,9 @@
       'adjust.voiceGainAria': '人聲增益',
       'timing.label': '時間對齊',
       'timing.realign': '重新對齊',
+      'roomSound.label': '房間聲音',
+      'roomSound.scope': '只影響這台裝置',
+      'roomSound.volume': '音量',
       'timing.aligning': '對齊中…',
       'timing.unavailable': '目前無法重新對齊',
       'timing.pending.mixIdle': '開著 Mic 並播放房間歌曲時才會顯示數值。',
@@ -617,6 +623,25 @@
     applyAdjustSummary();
   }
 
+  let mounted = false;
+  /**
+   * Puts the page's copy in the chosen language. The room page loads this
+   * file in <head> and calls mount() inline right after its markup, so the
+   * first paint is already translated; the markup's English used to show
+   * until this file arrived from the network at the end of <body>.
+   * `data-i18n-initial` is copy a runtime replaces later: translated once
+   * here, never again (applyStatic would overwrite what the runtime wrote).
+   */
+  function mount() {
+    if (mounted) return;
+    mounted = true;
+    document.querySelectorAll('[data-i18n-initial]').forEach((node) => {
+      node.textContent = t(node.dataset.i18nInitial);
+    });
+    applyStatic();
+    bindLocaleControls();
+  }
+
   window.relayI18n = {
     t,
     getLocale: () => locale,
@@ -624,9 +649,15 @@
     setLocale,
     applyStatic,
     registerMessages,
+    mount,
   };
 
   document.documentElement.lang = locale;
-  applyStatic();
-  bindLocaleControls();
+  // Loaded after the markup (other pages, fixtures): mount now. Loaded in
+  // <head>: the page calls mount(); DOMContentLoaded is the backstop.
+  if (document.readyState === 'loading' && !document.body) {
+    document.addEventListener('DOMContentLoaded', mount, { once: true });
+  } else {
+    mount();
+  }
 })();

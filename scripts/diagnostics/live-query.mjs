@@ -7,12 +7,14 @@ ws.on('open', () => {
   ws.send(JSON.stringify({ type: 'take-status-request' }));
   ws.send(JSON.stringify({ type: 'timing-calibration-status-request' }));
 });
-let count = 0;
+// One of each, not two messages: the Relay may send take-status twice before
+// the calibration answer, and a query missing either one is not a snapshot.
+const seen = new Set();
 ws.on('message', data => {
   const m = JSON.parse(data.toString());
-  if (m.type === 'take-status') { console.log(JSON.stringify({ type: m.type, lifecycle: m.lifecycle, takeId: m.take?.takeId ?? null })); count++; }
-  if (m.type === 'timing-calibration-status') { console.log(JSON.stringify({ type: m.type, sampleSongFallback: m.sampleSongFallback, timingMode: m.timingMode })); count++; }
-  if (count >= 2) { clearTimeout(timeout); ws.close(); }
+  if (m.type === 'take-status' && !seen.has(m.type)) { console.log(JSON.stringify({ type: m.type, lifecycle: m.lifecycle, takeId: m.take?.takeId ?? null })); seen.add(m.type); }
+  if (m.type === 'timing-calibration-status' && !seen.has(m.type)) { console.log(JSON.stringify({ type: m.type, sampleSongFallback: m.sampleSongFallback, timingMode: m.timingMode })); seen.add(m.type); }
+  if (seen.size >= 2) { clearTimeout(timeout); ws.close(); }
 });
 
 ws.on('error', () => {
@@ -20,4 +22,10 @@ ws.on('error', () => {
   console.error('Live query connection failed');
   process.exitCode = 1;
 });
-ws.on('close', () => clearTimeout(timeout));
+ws.on('close', () => {
+  clearTimeout(timeout);
+  if (seen.size < 2 && !process.exitCode) {
+    console.error('Live query closed before both statuses arrived');
+    process.exitCode = 1;
+  }
+});

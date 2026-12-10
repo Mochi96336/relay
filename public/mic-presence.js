@@ -425,7 +425,9 @@ if (meter && wave) {
     } else if (fresh && mic.state === 'starting' && ownerId !== null) {
       clearTimeout(startingTimer);
       // Someone takes over a live Mic: the last singer flows out under the light.
-      if (was.live) drain(false);
+      // Taken again while the band drains: it keeps flowing out, but no longer
+      // ends on the free line (that showed Take Mic under a starting Mic).
+      if (was.live || drainTimer !== null) drain(false);
       setPhase('starting');
     } else if (was.live && fresh && (mic.state === 'free' || ownerId === null)) {
       drain();
@@ -434,6 +436,14 @@ if (meter && wave) {
       stopDrain();
       resetVoice();
       setPhase(held ? 'stopped' : 'free');
+    } else if (meter.dataset.phase === 'starting' && was.ownerId !== null) {
+      // The room had heard this start, and the Mic came free before it went
+      // live (put down at once). Kept as starting, the band hid Take Mic for
+      // good: the 4 s fallback belongs to a press the room never heard.
+      clearTimeout(startingTimer);
+      stopDrain();
+      resetVoice();
+      setPhase('free');
     } else if (meter.dataset.phase !== 'starting' && meter.dataset.phase !== 'draining') {
       setPhase(held ? 'stopped' : 'free');
     }

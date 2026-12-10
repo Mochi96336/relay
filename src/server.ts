@@ -38,6 +38,7 @@ import { ProductMicSteadiness } from './product-mic-steadiness.js';
 import { youtubeErrorMeansUnplayable } from '../shared/robot-player-errors.js';
 import { RobotPlayerErrorReport } from './robot-player-error-report.js';
 import { normalizeDisplayText } from '../shared/display-text.js';
+import { ProbeSilenceHold } from './probe-silence-hold.js';
 import { MicRuntime } from './mic-runtime.js';
 import { MicTransportGraceRuntime } from './mic-transport-grace-runtime.js';
 import { watchEventLoopStalls } from './event-loop-stall.js';
@@ -296,6 +297,8 @@ const session = new AudioSession({
  * cannot see these shapes.
  */
 const micAudibility = new MicAudibilityMonitor({ sampleRate: MIX_SAMPLE_RATE });
+/** Holds a Mic probe while the capture is exact zeros (probe-silence-hold.ts). */
+const probeSilenceHold = new ProbeSilenceHold();
 const micLevel = new MicLevelMonitor({ sampleRate: MIX_SAMPLE_RATE });
 /**
  * A new Mic owner starts from the gain its own device last chose, sent with
@@ -1158,7 +1161,7 @@ const bootProbe = new BootProbeCoordinator({
   robotRouteActive,
   topology: () => ({ backingIsRobot: backingRuntime.isRobot, robotSourceConnected: sourceRuntime.connected() }),
   pathReady: (target, nowMs) => target === 'mic'
-    ? micRuntime.controlConnected() && micPlayable(nowMs)
+    ? micRuntime.controlConnected() && micPlayable(nowMs) && !probeSilenceHold.holds(nowMs)
     : backingRuntime.connected() && backingPlayable(nowMs) && sourceRuntime.connected(),
   deltaMs: currentDeltaMs,
   playbackRate: currentPlaybackRate,
@@ -2377,7 +2380,11 @@ const mixerTimer = setInterval(() => {
       micGapSamples: evidence.micGapSamples,
       micStarvedSamples: evidence.micStarvedSamples,
     });
-    if (audibility) reportMicAudibility(audibility, nowMs);
+    if (audibility) {
+      reportMicAudibility(audibility, nowMs);
+      const window = audibility.window;
+      probeSilenceHold.noteWindow(window.receivedSamples > 0 && window.nonZeroReceivedSamples === 0, nowMs);
+    }
     const levelChanged = micLevel.observeFrame({
       micLive: micPlayable(nowMs),
       frameSamples: frame.byteLength / 2,
@@ -2803,6 +2810,7 @@ function restoreMicGainFor(participantId: string, requestedGainDb: number | null
 }
 
 function resetMicAudibility() {
+  probeSilenceHold.reset();
   const events = micAudibility.reset();
   micAudibilityReceiverBaseline = null;
   if (events.length > 0) {

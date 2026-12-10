@@ -1,5 +1,6 @@
 import { performance } from 'node:perf_hooks';
 import { ingestPcmTimeline, type PcmIngestResult } from './pcm-ingest.js';
+import { MicLeadGuard } from './mic-lead-guard.js';
 
 import { CaptureRestartBoundaries } from './capture-restart-boundaries.js';
 import type { PcmFrame } from './pcm-frame.js';
@@ -277,6 +278,8 @@ export class AudioSession {
   private readonly micTrackOptions: ConstructorParameters<typeof MicTrack>[0];
   private readonly micWalkLimitMs: number;
   private readonly mic: PcmTimeline;
+  /** Refuses a voice's PCM once it runs too far ahead of the room clock. */
+  private readonly micLead: MicLeadGuard;
   private readonly backing = emptyPcmTimeline();
 
   private running = false;
@@ -356,6 +359,7 @@ export class AudioSession {
     // Keep the existing single-Mic methods literally unchanged: their fields
     // point to exactly the same component instances owned by micTrack.
     this.mic = this.micTrack.timeline;
+    this.micLead = new MicLeadGuard(this.sampleRate);
     this.micGain = this.micTrack.gain;
     this.roomMicGainDb = this.micGain.targetDb;
     this.micLimiter = this.micTrack.limiter;
@@ -610,6 +614,11 @@ export class AudioSession {
   ingestSecondaryMic(frame: PcmFrame, sourceRate: number | null, nowMs = performance.now()) {
     const secondary = this.secondary;
     if (!secondary || secondary.detaching) return null;
+    const timeline = secondary.track.timeline;
+    const reach = placementReach(timeline, frame, sourceRate, this.sampleRate);
+    if (!this.micLead.admits('secondary', reach, this.currentSessionSample(nowMs), nowMs)) {
+      return refusedAhead(timeline);
+    }
     return secondary.track.ingestCapture({
       frame, sourceRate, running: this.running,
       roomSampleNow: () => this.currentSessionSample(nowMs),
@@ -912,7 +921,11 @@ export class AudioSession {
     this.micFrontier.unfolded(unfold, correctionBefore, measuredAcross);
   }
 
-  ingestMic(frame: PcmFrame, sourceRate: number | null, nowMs = performance.now()) {
+  ingestMic(frame: PcmFrame, sourceRate: number | null, nowMs = performance.now()): PcmIngestResult {
+    const reach = placementReach(this.mic, frame, sourceRate, this.sampleRate);
+    if (!this.micLead.admits('mic', reach, this.currentSessionSample(nowMs), nowMs)) {
+      return refusedAhead(this.mic);
+    }
     return this.micTrack.ingestCapture({
       frame, sourceRate, running: this.running,
       roomSampleNow: () => this.currentSessionSample(nowMs),
@@ -1589,6 +1602,28 @@ export class AudioSession {
     track.clipping.trimBefore(startSample - this.retentionSamples);
     if (secondary.detaching && secondary.blend === 0) this.secondary = null;
   }
+}
+
+/**
+ * How far a voice's timeline would reach with this packet placed: where the
+ * packet starts, if it continues the timeline's capture (pcm-ingest places it
+ * by its own source position), and never less than what is already placed. A
+ * packet of a new capture is anchored at the room clock, so only what is
+ * placed counts for it. Checking only what is placed would let a sender whose
+ * refused packets kept counting land its next one far ahead.
+ */
+function placementReach(timeline: PcmTimeline, frame: PcmFrame, sourceRate: number | null, mixRate: number) {
+  if (
+    frame.firstSampleIndex === null || !sourceRate
+    || timeline.generation !== frame.generation || timeline.sourceRate !== sourceRate
+  ) return timeline.totalSamples;
+  const start = Math.ceil((frame.firstSampleIndex * mixRate) / sourceRate) + timeline.originOffset;
+  return Math.max(timeline.totalSamples, start);
+}
+
+/** A packet refused for running ahead: nothing placed, as a fully late packet. */
+function refusedAhead(timeline: PcmTimeline): PcmIngestResult {
+  return { samples: new Int16Array(0), start: timeline.totalSamples, captureRestarted: false };
 }
 
 /** How long B takes to fade in or out of the room mix. */

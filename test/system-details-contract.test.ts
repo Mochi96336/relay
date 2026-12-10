@@ -52,7 +52,8 @@ test('ProductStatus stays live while readiness refresh belongs only to Technical
   assert.match(system, /diagnosticsPanel\.addEventListener\('toggle', followDiagnostics\);\s*systemPanel\.addEventListener\('toggle', followDiagnostics\);/);
   assert.match(system, /setInterval\([\s\S]*?refreshReadiness\(\)[\s\S]*?READINESS_REFRESH_MS/);
   assert.match(system, /if \(readinessRefreshInFlight\) return latestReadiness/);
-  assert.match(system, /fetch\(readyzUrl\(\), \{ cache: 'no-store' \}\)/);
+  assert.match(system, /fetchJson\(readyzUrl\(\)\)/);
+  assert.match(system, /fetch\(url, \{ cache: 'no-store', signal: controller\.signal \}\)/);
 
   const eventStart = system.indexOf("window.addEventListener('relay-product-status'");
   const eventEnd = system.indexOf("window.addEventListener('beforeunload'", eventStart);
@@ -65,7 +66,7 @@ test('ProductStatus stays live while readiness refresh belongs only to Technical
 
 test('Mic transport evidence is sampled from statusz only on the Technical details cadence', () => {
   assert.match(system, /import \{ describeMicTransport \} from '\.\/mic-diagnostics-model\.js'/);
-  assert.match(system, /fetch\(statuszUrl\(\), \{ cache: 'no-store' \}\)/);
+  assert.match(system, /fetchJson\(statuszUrl\(\)\)/);
   const refreshStart = system.indexOf('async function refreshReadiness()');
   const refreshEnd = system.indexOf('function stopReadinessRefresh()', refreshStart);
   assert.ok(refreshStart >= 0 && refreshEnd > refreshStart);
@@ -155,4 +156,51 @@ test('every localized label thunk is called before it reaches the DOM', () => {
       );
     }
   }
+});
+
+test('a failed readiness refresh shows readiness as unknown, not the last answer', () => {
+  const refresh = system.slice(system.indexOf('async function refreshReadiness()'), system.indexOf('function stopReadinessRefresh()'));
+  assert.match(refresh, /catch \{[\s\S]*?latestReadiness = null;[\s\S]*?renderDiagnostics\(\);/);
+  // Nothing else keeps an older /readyz answer to fall back on.
+  assert.doesNotMatch(system, /snapshots\.(set|get)\('readiness'/);
+  const render = system.slice(system.indexOf('function renderDiagnostics()'));
+  assert.match(render, /const readiness = latestReadiness;/);
+});
+
+test('a hung /statusz does not hold back readiness, and neither waits forever', () => {
+  const refresh = system.slice(system.indexOf('async function refreshReadiness()'), system.indexOf('function stopReadinessRefresh()'));
+  assert.doesNotMatch(refresh, /Promise\.all/, 'readiness is read as soon as /readyz answers');
+  assert.match(refresh, /void refreshStatusz\(\);\s*if \(readinessRefreshInFlight\)/, 'statusz is asked even while a readiness request is out');
+  const statusz = system.slice(system.indexOf('async function refreshStatusz()'), system.indexOf('async function refreshReadiness()'));
+  assert.match(statusz, /if \(statuszRefreshInFlight\) return;/);
+  assert.match(statusz, /renderDiagnostics\(\);/, 'its own answer is drawn when it comes');
+  assert.match(system, /const REFRESH_TIMEOUT_MS = 3_000;/);
+  assert.match(system, /setTimeout\(\(\) => controller\.abort\(\), REFRESH_TIMEOUT_MS\)/);
+});
+
+test('readiness follows /readyz while /statusz hangs, as replayed', async () => {
+  const start = system.indexOf('  const REFRESH_TIMEOUT_MS');
+  const end = system.indexOf('  function stopReadinessRefresh()');
+  const calls: string[] = [];
+  let releaseStatusz: () => void = () => {};
+  const fetch = (url: string) => {
+    calls.push(url);
+    if (url === '/statusz') return new Promise((resolve) => { releaseStatusz = () => resolve({ json: async () => ({}) }); });
+    return Promise.resolve({ json: async () => ({ ready: false }) });
+  };
+  const run = new Function('fetch', 'AbortController', 'setTimeout', 'clearTimeout', `
+    let latestReadiness = { ready: true };
+    let latestStatusz = null;
+    let readinessRefreshInFlight = false;
+    const readyzUrl = () => '/readyz';
+    const statuszUrl = () => '/statusz';
+    const renderDiagnostics = () => {};
+    ${system.slice(start, end)}
+    return { refreshReadiness, readiness: () => latestReadiness };
+  `)(fetch, AbortController, () => 0, () => {});
+  for (let i = 0; i < 5; i += 1) await run.refreshReadiness();
+  assert.deepEqual(run.readiness(), { ready: false }, 'not the last ready:true');
+  assert.equal(calls.filter((url) => url === '/statusz').length, 1, 'the hung /statusz is not asked again meanwhile');
+  assert.equal(calls.filter((url) => url === '/readyz').length, 5);
+  releaseStatusz();
 });

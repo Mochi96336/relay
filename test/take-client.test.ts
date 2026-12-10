@@ -66,6 +66,10 @@ test('durable Take history keeps Live compact and reuses one review player in a 
   assert.match(history, /panel\.id = 'take-history-panel'/,
     'full history belongs to a secondary sheet rather than the Live performance flow');
   assert.match(historyCss, /\.take-history-panel\[open\][\s\S]*?position: fixed;/);
+  // The sticky heading sticks below the sheet's top padding, so the sheet has
+  // none: the heading pads itself and nothing scrolled shows above it.
+  assert.match(historyCss, /\.take-history-sheet \{[^}]*?padding: 0 var\(--space-gutter\)/);
+  assert.match(historyCss, /\.take-history-panel-heading \{[^}]*?position: sticky;[^}]*?padding-top: var\(--space-group\);/);
   assert.match(history, /root\.classList\.add\('recent-take'\)/,
     'Live retains only a compact latest-Take continuation');
   assert.match(history, /recentButton\.textContent = t\('takeHistory\.last'/);

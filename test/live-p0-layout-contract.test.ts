@@ -28,8 +28,7 @@ test('Take History pins only the phone sheet and preserves desktop overlay cente
   assert.match(phoneMedia, /padding-left:\s*var\(--live-inline\);[\s\S]*?padding-right:\s*var\(--live-inline\)/);
   assert.match(desktopMedia, /width:\s*min\(720px, calc\(100vw - 48px\)\)/);
   assert.doesNotMatch(desktopMedia, /position:\s*fixed|bottom:\s*0|transform:\s*translateX/);
-  assert.match(layoutCss, /\.take-history-item \{[\s\S]*?min-height:\s*64px/);
-  assert.match(layoutCss, /\.take-history-item::after \{[\s\S]*?height:\s*2px/);
+  assert.doesNotMatch(layoutCss, /\.take-history-item::after/);
   assert.match(layoutCss, /#recording-player \{[\s\S]*?min-height:\s*44px/);
 });
 

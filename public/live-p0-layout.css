@@ -35,29 +35,13 @@ html body .live-actions > * {
   min-width: 0;
 }
 
-/* Each Take gets enough height to read as a timing row. Its neutral rail is the
-   duration axis; the selected native audio transport below remains the truthful
-   playback-progress / seeking control. */
+/* A Take row is its time and its length. No line under it: a line that
+   meant nothing looked like a waveform not yet loaded. The selected Take's
+   dot sits in the gutter, so its text stays on the column with the rest. */
 .take-history-panel[open] .take-history-item {
   position: relative;
-  min-height: 64px;
-  padding-top: var(--space-item);
-  padding-bottom: var(--space-item);
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto 14px;
   column-gap: var(--space-group);
-  row-gap: var(--space-tight);
-}
-
-.take-history-panel[open] .take-history-item::after {
-  content: '';
-  grid-column: 1 / -1;
-  grid-row: 2;
-  align-self: center;
-  width: 100%;
-  height: 2px;
-  border-radius: var(--radius-round);
-  background: #34363b;
 }
 
 .take-history-panel[open] .take-history-item.selected {
@@ -67,7 +51,8 @@ html body .live-actions > * {
 .take-history-panel[open] .take-history-item.selected::before {
   position: absolute;
   left: -11px;
-  top: 18px;
+  top: 50%;
+  translate: 0 -50%;
   margin: 0;
 }
 

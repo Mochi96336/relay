@@ -10,6 +10,6 @@ test('every Mic gain set by code reaches the local file mix, not only slider inp
   assert.match(mix, /function showMicGain\(value\) \{\s*micGain\.value = String\(value\);\s*window\.dispatchEvent\(new Event\('relay-mic-gain-shown'\)\);/);
   // The helper is the only writer of the slider's value.
   assert.equal(mix.match(/micGain\.value = /g)?.length, 1);
-  assert.match(mix, /if \(!secondaryActive && !sliderIsBusy\(micGain\)\) showMicGain\(nextGain\);/);
+  assert.match(mix, /if \(sliderIsBusy\(micGain\)\) settleWhenIdle\(\);\s*else showMicGain\(nextGain\);/);
   assert.match(ui, /window\.addEventListener\('relay-mic-gain-shown', syncVocalGain\);/);
 });

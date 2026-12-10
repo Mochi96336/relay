@@ -89,7 +89,14 @@ test('durable Take history keeps Live compact and reuses one review player in a 
   // menu repeats Download. The page's transport drives the same <audio>.
   assert.match(html, /<audio id="recording-player" preload="metadata"><\/audio>/);
   assert.doesNotMatch(html, /<audio\b[^>]*\bcontrols\b/);
-  assert.match(html, /id="take-transport" class="media-transport"[\s\S]*?id="take-play"[\s\S]*?id="take-seek" class="adjust-range"[\s\S]*?id="take-time" class="media-transport-time"/);
+  assert.match(html, /id="take-transport" class="media-transport"[\s\S]*?id="take-play" class="media-transport-play"[\s\S]*?class="media-transport-wave media-transport-wave-played"[\s\S]*?id="take-seek" class="media-transport-seek"[\s\S]*?id="take-time" class="media-transport-remaining"/);
+  // Both sounds go through the one transport module; the Take's shape comes
+  // from the Relay, the local file's from this phone.
+  assert.match(history, /mountMediaTransport\(transport,/);
+  assert.match(history, /\.replace\(\/\\\.wav\$\/, '\/shape'\)/);
+  const localUi = await readFile(new URL('../public/local-file-ui.js', import.meta.url), 'utf8');
+  assert.match(localUi, /mountMediaTransport\(transport,/);
+  assert.match(localUi, /shapeFromFile\(file\)/);
   assert.match(html, /class="local-file-transport media-transport"/,
     'the local file plays through the same transport look');
   // Holding a Mic, the button refuses before play(): nothing reaches the Mic.

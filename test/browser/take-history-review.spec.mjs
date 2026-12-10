@@ -115,6 +115,13 @@ async function installTakeHistoryHarness(page) {
     contentType: 'audio/wav',
     body: silentWav(),
   }));
+  // The Relay's reading of each recording's shape: loudness rising from
+  // -40 to -10 dBFS.
+  await page.route('**/takes/*/shape*', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ rmsDb: Array.from({ length: 240 }, (_, i) => -40 + (30 * i) / 239) }),
+  }));
   await page.goto(LIVE_URL, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#take-history-panel', { state: 'attached' });
   await expect(page.locator('#last-take-review')).toBeHidden();
@@ -304,12 +311,25 @@ test('a recording plays through the page transport, never the browser player', a
   const play = page.locator('#take-play');
   const seek = page.locator('#take-seek');
   const time = page.locator('#take-time');
+  const transport = page.locator('#take-transport');
 
   expect(await player.getAttribute('controls')).toBeNull();
   await expect(player).toBeHidden();
-  await expect(play).toHaveText('播放');
-  // The file's own length once read (the harness serves one second).
-  await expect(time).toHaveText('0:00 / 0:01');
+  await expect(play).toHaveAttribute('aria-label', '播放');
+  // The file's own length once read (the harness serves one second): the
+  // time played under the line's start, the time left under its end.
+  await expect(transport.locator('.media-transport-elapsed')).toHaveText('0:00');
+  await expect(time).toHaveText('\u22120:01');
+  // The recording's shape from the Relay, one bar per 4 px of line.
+  await expect(transport).toHaveAttribute('data-wave', 'on');
+  const wave = await transport.evaluate((node) => ({
+    bars: node.querySelector('.media-transport-wave path').getAttribute('d').match(/M/g).length,
+    width: node.querySelector('.media-transport-track').clientWidth,
+    same: node.querySelector('.media-transport-wave path').getAttribute('d')
+      === node.querySelector('.media-transport-wave-played path').getAttribute('d'),
+  }));
+  expect(wave.bars).toBe(Math.floor(wave.width / 4));
+  expect(wave.same).toBe(true);
   await expect(seek).toBeEnabled();
   await expect(seek).toHaveAttribute('aria-valuetext', '0:00 / 0:01');
   await expect(page.locator('#take-transport')).toHaveAttribute('aria-label', '所選錄音播放');
@@ -325,21 +345,28 @@ test('a recording plays through the page transport, never the browser player', a
   await play.click();
   await expect(page.locator('.take-history-notice')).toHaveText('拿著 Mic 時不能播放錄音。');
   expect(await page.evaluate(() => window.takePlays)).toBe(0);
-  await expect(play).toHaveText('播放');
+  await expect(play).toHaveAttribute('aria-label', '播放');
 
   // Mic down: the notice goes, the press plays, and the word becomes Pause.
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('relay-microphone-local-state', { detail: { active: false } })));
   await expect(page.locator('.take-history-notice')).toHaveText('');
   await play.click();
   await expect(player).toHaveJSProperty('paused', false);
-  await expect(play).toHaveText('暫停');
+  await expect(play).toHaveAttribute('aria-label', '暫停');
+  await expect(play).toHaveAttribute('data-playing', 'true');
   await page.evaluate(() => window.relayI18n.setLocale('en', { persist: false }));
-  await expect(play).toHaveText('Pause');
+  await expect(play).toHaveAttribute('aria-label', 'Pause');
   await expect(page.locator('#take-transport')).toHaveAttribute('aria-label', 'Selected recording playback');
   await page.evaluate(() => window.relayI18n.setLocale('zh-Hant', { persist: false }));
   await play.click();
   await expect(player).toHaveJSProperty('paused', true);
-  await expect(play).toHaveText('播放');
+  await expect(play).toHaveAttribute('aria-label', '播放');
+
+  // Without its shape (the Relay could not read it) the line stays plain.
+  await page.route('**/takes/recording-0705/shape*', (route) => route.fulfill({ status: 422, body: '' }));
+  await page.locator('[data-take-id="recording-0705"]').click();
+  await expect(transport).toHaveAttribute('data-wave', 'off');
+  await expect(transport.locator('.media-transport-wave path').first()).toHaveAttribute('d', 'M0 20H320');
 
   // A file that can't be read says so in the notice line.
   await page.route('**/takes/recording-0658.wav*', (route) => route.fulfill({ status: 404, body: '' }));

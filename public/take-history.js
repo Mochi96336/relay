@@ -1,20 +1,19 @@
 import './live-i18n.js';
 import { groupHistory, historyFromStatus } from './take-history-model.js';
 import { takeTimeLabels } from './take-history-labels.js';
-import { formatDuration, formatTime } from './time-format.js';
+import { mountMediaTransport } from './media-transport.js';
+import { formatDuration } from './time-format.js';
 
 const root = document.querySelector('#last-take');
 const recentButton = document.querySelector('#last-take-toggle');
 const review = document.querySelector('#last-take-review');
 const recordingPlayer = document.querySelector('#recording-player');
 const recordingDownload = document.querySelector('#download-recording');
-// The recording plays through its <audio> with no browser controls: these
-// are its controls, in the look of every sound this phone plays
-// (media-transport.css).
+// The recording plays through its <audio> with no browser controls: its
+// controls are the transport every sound on this phone uses
+// (media-transport.js), its waveform read by the Relay from the Take's WAV.
 const transport = document.querySelector('#take-transport');
 const playButton = document.querySelector('#take-play');
-const seek = document.querySelector('#take-seek');
-const time = document.querySelector('#take-time');
 const t = (key, vars) => window.relayI18n?.t(key, vars) ?? key;
 
 function intlLocale() {
@@ -110,7 +109,7 @@ function createHistoryPanel(reviewNode) {
 }
 
 if (root && recentButton && review && recordingPlayer && recordingDownload
-  && transport && playButton && seek && time) {
+  && transport && playButton) {
   root.classList.remove('last-take');
   root.classList.add('recent-take');
   review.classList.remove('take-review');
@@ -139,6 +138,13 @@ if (root && recentButton && review && recordingPlayer && recordingDownload
   reviewFooter.append(reviewNoticeNode, recordingDownload);
 
   review.replaceChildren(selectedSummary, recordingPlayer, transport, reviewFooter);
+  const controls = mountMediaTransport(transport, {
+    onToggle: toggleReview,
+    onSeek: (seconds) => {
+      recordingPlayer.currentTime = seconds;
+      renderTransport();
+    },
+  });
 
   let historyEntries = [];
   // Each shown Take's distinct label, rebuilt with the list (locale, day).
@@ -156,11 +162,11 @@ if (root && recentButton && review && recordingPlayer && recordingDownload
   // browser share this identity and usually one speaker.
   let roomSecondaryId = null;
   let reviewNoticeKind = null;
-  // The position line is being dragged: the time follows the finger, not
-  // the player, until it is let go.
-  let seeking = false;
   // The selected recording's length from its Take, until the file says.
   let selectedDurationS = null;
+  // Each recording's waveform, once read; a failed read leaves the line.
+  const shapeByHref = new Map();
+  let shapeRequest = null;
 
   function phoneOwnsMic() {
     return localMicActive || roomMicActive || secondaryCapturePending || secondaryJoined
@@ -184,21 +190,56 @@ if (root && recentButton && review && recordingPlayer && recordingDownload
   }
 
   function renderTransport() {
-    const duration = reviewDuration();
-    const position = seeking ? Number(seek.value) : recordingPlayer.currentTime;
-    const label = `${formatTime(position)} / ${formatTime(duration)}`;
-    playButton.textContent = t(recordingPlayer.paused ? 'localFile.play' : 'localFile.pause');
-    seek.max = String(duration ?? 0);
-    seek.disabled = !(duration > 0);
-    if (!seeking) seek.value = String(recordingPlayer.currentTime);
-    seek.setAttribute('aria-valuetext', label);
-    if (time.textContent !== label) time.textContent = label;
+    controls.render({
+      playing: !recordingPlayer.paused,
+      position: recordingPlayer.currentTime,
+      duration: reviewDuration(),
+    });
   }
 
-  function seekTo(seconds) {
-    const duration = reviewDuration() ?? 0;
-    recordingPlayer.currentTime = Math.min(Math.max(0, seconds), duration);
-    renderTransport();
+  function loadShape(href, artifactHref) {
+    shapeRequest?.abort();
+    shapeRequest = null;
+    if (shapeByHref.has(href)) {
+      controls.setShape(shapeByHref.get(href));
+      return;
+    }
+    controls.setShape(null);
+    const request = new AbortController();
+    shapeRequest = request;
+    fetch(artifactHref, { signal: request.signal, cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body) => {
+        const shape = Array.isArray(body?.rmsDb) ? body.rmsDb : null;
+        if (shape) shapeByHref.set(href, shape);
+        if (shapeRequest === request && currentArtifactHref === href) controls.setShape(shape);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (shapeRequest === request) shapeRequest = null;
+      });
+  }
+
+  // Holding a Mic, the recording never starts: refused before play(), so not
+  // a moment of it reaches the Mic. The 'play' guard below still covers a
+  // start from anywhere else (a headset button, the lock screen).
+  function toggleReview() {
+    if (!recordingPlayer.paused) {
+      recordingPlayer.pause();
+      return;
+    }
+    if (phoneOwnsMic()) {
+      reviewNoticeKind = 'release';
+      renderNotice();
+      return;
+    }
+    if (!recordingPlayer.getAttribute('src')) return;
+    recordingPlayer.play().catch((error) => {
+      // Paused again before it began (the guard, a new selection): not a failure.
+      if (error?.name === 'AbortError') return;
+      reviewNoticeKind = 'unavailable';
+      renderNotice();
+    });
   }
 
   function stopReviewForMic(kind) {
@@ -313,6 +354,8 @@ if (root && recentButton && review && recordingPlayer && recordingDownload
       recordingDownload.removeAttribute('download');
       currentArtifactHref = null;
       selectedDurationS = null;
+      shapeRequest?.abort();
+      controls.setShape(null);
       renderTransport();
       return;
     }
@@ -329,11 +372,10 @@ if (root && recentButton && review && recordingPlayer && recordingDownload
       recordingPlayer.src = href;
       recordingPlayer.load();
       currentArtifactHref = href;
-      seeking = false;
       if (reviewNoticeKind === 'unavailable') reviewNoticeKind = null;
+      loadShape(href, artifactUrl(selected.artifact.url.replace(/\.wav$/, '/shape')));
     }
     transport.setAttribute('aria-label', t('takeHistory.selectedPlaybackAria'));
-    seek.setAttribute('aria-label', t('localFile.position'));
     renderTransport();
     recordingDownload.href = href;
     recordingDownload.download = `relay-take-${shortTakeId(selected.takeId)}.wav`;
@@ -436,43 +478,6 @@ if (root && recentButton && review && recordingPlayer && recordingDownload
     renderTransport();
   });
 
-  // Holding a Mic, the recording never starts: refused before play(), so not
-  // a moment of it reaches the Mic. The 'play' guard above still covers a
-  // start from anywhere else (a headset button, the lock screen).
-  playButton.addEventListener('click', () => {
-    if (!recordingPlayer.paused) {
-      recordingPlayer.pause();
-      return;
-    }
-    if (phoneOwnsMic()) {
-      reviewNoticeKind = 'release';
-      renderNotice();
-      return;
-    }
-    if (!recordingPlayer.getAttribute('src')) return;
-    recordingPlayer.play().catch((error) => {
-      // Paused again before it began (the guard, a new selection): not a failure.
-      if (error?.name === 'AbortError') return;
-      reviewNoticeKind = 'unavailable';
-      renderNotice();
-    });
-  });
-
-  seek.addEventListener('input', () => {
-    seeking = true;
-    renderTransport();
-  });
-  seek.addEventListener('change', () => {
-    seeking = false;
-    seekTo(Number(seek.value));
-  });
-  // Arrow keys move 5 s, not the line's own fine step.
-  seek.addEventListener('keydown', (event) => {
-    const delta = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5 }[event.key];
-    if (delta === undefined) return;
-    event.preventDefault();
-    seekTo(recordingPlayer.currentTime + delta);
-  });
 
   window.addEventListener('relay-take-status', (event) => {
     const status = event.detail;

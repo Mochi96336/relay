@@ -11,6 +11,8 @@ import { createRelayHttpServer } from '../src/relay-http-server.js';
 const INDEX = `<!doctype html><html><head><title>Relay</title>
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/live-ia.css" />
+    <link rel="modulepreload" href="/app.js" />
+    <link rel="modulepreload" href="/presence.js" />
 </head><body><main id="live">Live</main>
     <script type="module" src="/presence.js"></script>
     <script type="module" src="/app.js"></script>
@@ -92,6 +94,7 @@ test('a frame is the production page with its runtime replaced, kept off the roo
     const html = await (await fetch(`${base}/design-lab/frame?state=singer&lang=en`)).text();
     assert.ok(html.includes('<main id="live">Live</main>'), 'the production DOM');
     assert.doesNotMatch(html, /src="\/(app|presence)\.js"/, 'none of the page\'s own runtime');
+    assert.doesNotMatch(html, /rel="modulepreload"/, 'nor the page\'s preloads of it: they fetched every module the frame never runs');
     const guard = html.indexOf('window.WebSocket = LabSocket');
     const driver = html.indexOf('<script type="module" src="/design-lab/bootstrap.js"></script>');
     assert.ok(guard > 0 && driver > guard, 'the socket guard runs before the state driver');

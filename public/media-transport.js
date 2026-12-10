@@ -1,9 +1,9 @@
-import { WAVE_LINE, wavePath } from './audio-peaks.js';
+import { WAVE_LINE, shapeLevels, wavePath } from './audio-shape.js';
 import { formatTime } from './time-format.js';
 
 // The one way this phone plays a sound on Live: the local file
 // (local-file-ui.js) and a recording under review (take-history.js). Play is
-// a glyph; the line is the sound's waveform when its peaks are known, a plain
+// a glyph; the line is the sound's waveform when its shape is known, a plain
 // line until then, lit up to the position; the time runs under its two ends.
 // The caller owns the engine and says what it is doing through render().
 
@@ -23,17 +23,17 @@ export function mountMediaTransport(root, { onToggle, onSeek }) {
   const remaining = root.querySelector('.media-transport-remaining');
 
   let state = { playing: false, position: 0, duration: null, playable: true };
-  let peaks = null;
+  let levels = null;
   let drawn = null;
   let seeking = false;
 
   function draw() {
     const width = track.clientWidth;
-    const bars = peaks && width > 0 ? Math.max(16, Math.floor(width / BAR_PITCH_PX)) : 0;
+    const bars = levels && width > 0 ? Math.max(16, Math.floor(width / BAR_PITCH_PX)) : 0;
     const key = bars > 0 ? `${bars}` : 'line';
     if (drawn === key) return;
     drawn = key;
-    const d = bars > 0 ? wavePath(peaks, bars) : WAVE_LINE;
+    const d = bars > 0 ? wavePath(levels, bars) : WAVE_LINE;
     for (const path of paths) path.setAttribute('d', d);
     root.dataset.wave = bars > 0 ? 'on' : 'off';
   }
@@ -91,9 +91,9 @@ export function mountMediaTransport(root, { onToggle, onSeek }) {
 
   return {
     render,
-    /** The sound's peaks (audio-peaks.js), or null for the plain line. */
-    setPeaks(next) {
-      peaks = Array.isArray(next) && next.length > 0 ? next : null;
+    /** The sound's loudness per slice in dBFS (audio-shape.js), or null for the plain line. */
+    setShape(rmsDb) {
+      levels = Array.isArray(rmsDb) && rmsDb.length > 0 ? shapeLevels(rmsDb) : null;
       drawn = null;
       draw();
     },

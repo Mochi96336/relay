@@ -1,7 +1,7 @@
 import {
   localFileMix, localFileSurface, lostMicToAnother, roomSongHoldsLocalFile,
 } from './local-file-mix.js';
-import { peaksFromFile } from './audio-peaks.js';
+import { shapeFromFile } from './audio-shape.js';
 import { mountMediaTransport } from './media-transport.js';
 
 // Copy lives in i18n.js: the menu item is static markup that i18n.js
@@ -43,7 +43,7 @@ let roomHasDuet = false;
 // An i18n key, translated at render so a language switch reaches it too.
 let transientNote = null;
 /** The file whose shape is being read; a newer file or Close drops it. */
-let peaksFor = null;
+let shapeFor = null;
 
 const controls = mountMediaTransport(transport, {
   onToggle: () => {
@@ -62,12 +62,12 @@ const controls = mountMediaTransport(transport, {
 // The song's shape is read on this phone once per file; it plays meanwhile
 // with the plain line.
 function readShape(file) {
-  peaksFor = file;
-  controls.setPeaks(null);
-  peaksFromFile(file)
+  shapeFor = file;
+  controls.setShape(null);
+  shapeFromFile(file)
     .catch(() => null)
-    .then((peaks) => {
-      if (peaksFor === file && localFileMix.active) controls.setPeaks(peaks);
+    .then((shape) => {
+      if (shapeFor === file && localFileMix.active) controls.setShape(shape);
     });
 }
 

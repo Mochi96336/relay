@@ -165,8 +165,8 @@ if (root && recentButton && review && recordingPlayer && recordingDownload
   // The selected recording's length from its Take, until the file says.
   let selectedDurationS = null;
   // Each recording's waveform, once read; a failed read leaves the line.
-  const peaksByHref = new Map();
-  let peaksRequest = null;
+  const shapeByHref = new Map();
+  let shapeRequest = null;
 
   function phoneOwnsMic() {
     return localMicActive || roomMicActive || secondaryCapturePending || secondaryJoined
@@ -197,26 +197,26 @@ if (root && recentButton && review && recordingPlayer && recordingDownload
     });
   }
 
-  function loadPeaks(href, artifactHref) {
-    peaksRequest?.abort();
-    peaksRequest = null;
-    if (peaksByHref.has(href)) {
-      controls.setPeaks(peaksByHref.get(href));
+  function loadShape(href, artifactHref) {
+    shapeRequest?.abort();
+    shapeRequest = null;
+    if (shapeByHref.has(href)) {
+      controls.setShape(shapeByHref.get(href));
       return;
     }
-    controls.setPeaks(null);
+    controls.setShape(null);
     const request = new AbortController();
-    peaksRequest = request;
+    shapeRequest = request;
     fetch(artifactHref, { signal: request.signal, cache: 'no-store' })
       .then((response) => (response.ok ? response.json() : null))
       .then((body) => {
-        const peaks = Array.isArray(body?.peaks) ? body.peaks : null;
-        if (peaks) peaksByHref.set(href, peaks);
-        if (peaksRequest === request && currentArtifactHref === href) controls.setPeaks(peaks);
+        const shape = Array.isArray(body?.rmsDb) ? body.rmsDb : null;
+        if (shape) shapeByHref.set(href, shape);
+        if (shapeRequest === request && currentArtifactHref === href) controls.setShape(shape);
       })
       .catch(() => {})
       .finally(() => {
-        if (peaksRequest === request) peaksRequest = null;
+        if (shapeRequest === request) shapeRequest = null;
       });
   }
 
@@ -354,8 +354,8 @@ if (root && recentButton && review && recordingPlayer && recordingDownload
       recordingDownload.removeAttribute('download');
       currentArtifactHref = null;
       selectedDurationS = null;
-      peaksRequest?.abort();
-      controls.setPeaks(null);
+      shapeRequest?.abort();
+      controls.setShape(null);
       renderTransport();
       return;
     }
@@ -373,7 +373,7 @@ if (root && recentButton && review && recordingPlayer && recordingDownload
       recordingPlayer.load();
       currentArtifactHref = href;
       if (reviewNoticeKind === 'unavailable') reviewNoticeKind = null;
-      loadPeaks(href, artifactUrl(selected.artifact.url.replace(/\.wav$/, '/peaks')));
+      loadShape(href, artifactUrl(selected.artifact.url.replace(/\.wav$/, '/shape')));
     }
     transport.setAttribute('aria-label', t('takeHistory.selectedPlaybackAria'));
     renderTransport();

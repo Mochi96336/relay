@@ -93,10 +93,10 @@ test('durable Take history keeps Live compact and reuses one review player in a 
   // Both sounds go through the one transport module; the Take's shape comes
   // from the Relay, the local file's from this phone.
   assert.match(history, /mountMediaTransport\(transport,/);
-  assert.match(history, /\.replace\(\/\\\.wav\$\/, '\/peaks'\)/);
+  assert.match(history, /\.replace\(\/\\\.wav\$\/, '\/shape'\)/);
   const localUi = await readFile(new URL('../public/local-file-ui.js', import.meta.url), 'utf8');
   assert.match(localUi, /mountMediaTransport\(transport,/);
-  assert.match(localUi, /peaksFromFile\(file\)/);
+  assert.match(localUi, /shapeFromFile\(file\)/);
   assert.match(html, /class="local-file-transport media-transport"/,
     'the local file plays through the same transport look');
   // Holding a Mic, the button refuses before play(): nothing reaches the Mic.

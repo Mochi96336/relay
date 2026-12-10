@@ -2,11 +2,18 @@ import { open, stat } from 'node:fs/promises';
 
 /**
  * A recording's shape for the page's waveform (public/media-transport.js):
- * the loudest sample of each of TAKE_PEAK_BINS equal slices, 0..1. Read from
- * the finished WAV when asked for, so every Take has one, older ones too,
- * without a field in the Take's own record.
+ * the loudness (RMS, dBFS) of each of TAKE_SHAPE_BINS equal slices. Read
+ * from the finished WAV when asked for, so every Take has one, older ones
+ * too, without a field in the Take's own record.
+ *
+ * Loudness, not the loudest sample: a mixed Take's peaks sit near -6 dBFS
+ * the whole song through (the song plays under every phrase), so a peak
+ * waveform is a solid block. The page scales these to the recording's own
+ * range (public/audio-shape.js).
  */
-export const TAKE_PEAK_BINS = 240;
+export const TAKE_SHAPE_BINS = 240;
+/** The floor for a silent slice, in dBFS. */
+export const TAKE_SHAPE_FLOOR_DB = -90;
 
 /**
  * Read in slices so a long Take never sits whole in memory, and the event
@@ -50,15 +57,16 @@ async function readWavData(handle: Awaited<ReturnType<typeof open>>, fileBytes: 
   throw new Error('no data chunk');
 }
 
-export async function readWavPeaks(filePath: string, bins = TAKE_PEAK_BINS): Promise<number[]> {
+export async function readWavShape(filePath: string, bins = TAKE_SHAPE_BINS): Promise<number[]> {
   const handle = await open(filePath, 'r');
   try {
     const { size } = await handle.stat();
     const { channels, dataOffset, dataBytes } = await readWavData(handle, size);
     const frameBytes = 2 * channels;
     const frames = Math.floor(dataBytes / frameBytes);
-    const peaks = new Array<number>(bins).fill(0);
-    if (frames === 0) return peaks;
+    const energy = new Array<number>(bins).fill(0);
+    const counts = new Array<number>(bins).fill(0);
+    if (frames === 0) return energy.map(() => TAKE_SHAPE_FLOOR_DB);
     const sliceBytes = Math.max(frameBytes, Math.floor(READ_BYTES / frameBytes) * frameBytes);
     const buffer = Buffer.alloc(sliceBytes);
     // Little-endian samples, read in place (the Pi and every phone are LE).
@@ -75,29 +83,33 @@ export async function readWavPeaks(filePath: string, bins = TAKE_PEAK_BINS): Pro
         const bin = Math.min(bins - 1, Math.floor(((frame + i) * bins) / frames));
         const binEnd = bin === bins - 1 ? frames : Math.ceil(((bin + 1) * frames) / bins);
         const stop = Math.min(got, binEnd - frame) * channels;
-        let loudest = 0;
+        let sum = 0;
         for (let k = i * channels; k < stop; k += 1) {
           const value = samples[k];
-          const level = value < 0 ? -value : value;
-          if (level > loudest) loudest = level;
+          sum += value * value;
         }
-        if (loudest / 32768 > peaks[bin]) peaks[bin] = loudest / 32768;
+        energy[bin] += sum;
+        counts[bin] += stop - i * channels;
         i = stop / channels;
       }
       frame += got;
     }
-    return peaks.map((peak) => Math.round(Math.min(1, peak) * 1000) / 1000);
+    return energy.map((sum, bin) => {
+      const meanSquare = counts[bin] > 0 ? sum / counts[bin] / (32768 * 32768) : 0;
+      const db = meanSquare > 0 ? 10 * Math.log10(meanSquare) : TAKE_SHAPE_FLOOR_DB;
+      return Math.round(Math.max(TAKE_SHAPE_FLOOR_DB, db) * 10) / 10;
+    });
   } finally {
     await handle.close();
   }
 }
 
 /**
- * Peaks per Take file, kept while the file is unchanged. Several pages
+ * Shapes per Take file, kept while the file is unchanged. Several pages
  * opening the same recording at once share one read.
  */
-export class TakePeaksCache {
-  readonly #entries = new Map<string, { key: string; peaks: Promise<number[]> }>();
+export class TakeShapeCache {
+  readonly #entries = new Map<string, { key: string; shape: Promise<number[]> }>();
 
   constructor(private readonly limit = 32) {}
 
@@ -105,19 +117,19 @@ export class TakePeaksCache {
     const info = await stat(filePath);
     const key = `${info.size}:${info.mtimeMs}`;
     const known = this.#entries.get(filePath);
-    if (known && known.key === key) return known.peaks;
-    const peaks = readWavPeaks(filePath);
+    if (known && known.key === key) return known.shape;
+    const shape = readWavShape(filePath);
     this.#entries.delete(filePath);
-    this.#entries.set(filePath, { key, peaks });
+    this.#entries.set(filePath, { key, shape });
     while (this.#entries.size > this.limit) {
       const oldest = this.#entries.keys().next().value;
       if (oldest === undefined) break;
       this.#entries.delete(oldest);
     }
     // A failed read is not kept: the next request tries again.
-    peaks.catch(() => {
-      if (this.#entries.get(filePath)?.peaks === peaks) this.#entries.delete(filePath);
+    shape.catch(() => {
+      if (this.#entries.get(filePath)?.shape === shape) this.#entries.delete(filePath);
     });
-    return peaks;
+    return shape;
   }
 }

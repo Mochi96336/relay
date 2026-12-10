@@ -115,11 +115,12 @@ async function installTakeHistoryHarness(page) {
     contentType: 'audio/wav',
     body: silentWav(),
   }));
-  // The Relay's reading of each recording's shape: a rising ramp.
-  await page.route('**/takes/*/peaks*', (route) => route.fulfill({
+  // The Relay's reading of each recording's shape: loudness rising from
+  // -40 to -10 dBFS.
+  await page.route('**/takes/*/shape*', (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
-    body: JSON.stringify({ peaks: Array.from({ length: 240 }, (_, i) => (i + 1) / 240) }),
+    body: JSON.stringify({ rmsDb: Array.from({ length: 240 }, (_, i) => -40 + (30 * i) / 239) }),
   }));
   await page.goto(LIVE_URL, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#take-history-panel', { state: 'attached' });
@@ -362,7 +363,7 @@ test('a recording plays through the page transport, never the browser player', a
   await expect(play).toHaveAttribute('aria-label', '播放');
 
   // Without its shape (the Relay could not read it) the line stays plain.
-  await page.route('**/takes/recording-0705/peaks*', (route) => route.fulfill({ status: 422, body: '' }));
+  await page.route('**/takes/recording-0705/shape*', (route) => route.fulfill({ status: 422, body: '' }));
   await page.locator('[data-take-id="recording-0705"]').click();
   await expect(transport).toHaveAttribute('data-wave', 'off');
   await expect(transport.locator('.media-transport-wave path').first()).toHaveAttribute('d', 'M0 20H320');

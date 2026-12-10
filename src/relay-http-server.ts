@@ -5,7 +5,7 @@ import path from 'node:path';
 import express from 'express';
 import { installDesignLab } from './design-lab.js';
 import { SongLyricsRetryLater, type SongLyrics } from './song-lyrics.js';
-import { TakePeaksCache } from './take-peaks.js';
+import { TakeShapeCache } from './take-shape.js';
 
 const TAKE_ARTIFACT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -38,7 +38,7 @@ export type RelayHttpServerOptions = {
 export function createRelayHttpServer(options: RelayHttpServerOptions): Server {
   const app = express();
   app.disable('x-powered-by');
-  const takePeaks = new TakePeaksCache();
+  const takeShapes = new TakeShapeCache();
   app.get('/mic-codec-config', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json({ opus: options.micOpusTrial === true, bitrate: 128_000 });
@@ -97,7 +97,7 @@ export function createRelayHttpServer(options: RelayHttpServerOptions): Server {
   });
 
   // The recording's shape for the review waveform, read from its WAV.
-  app.get('/takes/:takeId/peaks', async (req, res) => {
+  app.get('/takes/:takeId/shape', async (req, res) => {
     if (options.relayKey && req.query.key !== options.relayKey) {
       res.sendStatus(401);
       return;
@@ -109,8 +109,8 @@ export function createRelayHttpServer(options: RelayHttpServerOptions): Server {
     }
     res.setHeader('Cache-Control', 'private, no-store');
     try {
-      const peaks = await takePeaks.get(path.join(options.takeDir, takeId + '.wav'));
-      res.json({ peaks });
+      const rmsDb = await takeShapes.get(path.join(options.takeDir, takeId + '.wav'));
+      res.json({ rmsDb });
     } catch (error) {
       res.sendStatus((error as NodeJS.ErrnoException)?.code === 'ENOENT' ? 404 : 422);
     }

@@ -6,7 +6,9 @@ const loadedBuild = typeof document === 'undefined'
   ? null
   : document.querySelector('meta[name="relay-build"]')?.getAttribute('content') || null;
 
-let updateAnnounced = false;
+// The Relay build last announced as differing from this page's; null while
+// the Relay serves this page's build (again, after a rollback).
+let announcedBuild = null;
 
 /**
  * Sends the private browser capability inside the established WebSocket rather
@@ -36,11 +38,13 @@ function participantAuthenticationPayload() {
 
 /**
  * Every Relay socket authenticates here, so this is the one place that
- * notices a page left open across a Relay update (#487). It announces it once
- * and never reloads by itself: the user may be singing or recording.
+ * notices a page left open across a Relay update (#487). It announces each
+ * new build once and never reloads by itself: the user may be singing or
+ * recording. Every reconnect is compared again: a Relay rolled back to this
+ * page's build takes the announcement back.
  */
 function watchRelayBuild(socket) {
-  if (!loadedBuild || updateAnnounced || typeof socket.addEventListener !== 'function') return;
+  if (!loadedBuild || typeof socket.addEventListener !== 'function') return;
   const onMessage = (event) => {
     if (typeof event.data !== 'string' || !event.data.includes('"participant-authenticated"')) return;
     let message;
@@ -52,11 +56,19 @@ function watchRelayBuild(socket) {
     if (message?.type !== 'participant-authenticated') return;
     socket.removeEventListener('message', onMessage);
     // A Relay from before builds existed sends none: nothing to compare.
-    if (typeof message.build !== 'string' || message.build === loadedBuild || updateAnnounced) return;
-    updateAnnounced = true;
-    window.dispatchEvent(new CustomEvent('relay-page-outdated', {
-      detail: { pageBuild: loadedBuild, relayBuild: message.build },
-    }));
+    if (typeof message.build !== 'string' || message.build === announcedBuild) return;
+    if (message.build === loadedBuild) {
+      if (announcedBuild === null) return;
+      announcedBuild = null;
+      window.relayPageOutdated = null;
+      window.dispatchEvent(new CustomEvent('relay-page-current'));
+      return;
+    }
+    announcedBuild = message.build;
+    const detail = { pageBuild: loadedBuild, relayBuild: message.build };
+    // Kept: a listener that loads later reads it here.
+    window.relayPageOutdated = detail;
+    window.dispatchEvent(new CustomEvent('relay-page-outdated', { detail }));
   };
   socket.addEventListener('message', onMessage);
 }

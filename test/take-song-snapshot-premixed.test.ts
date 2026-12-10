@@ -21,3 +21,12 @@ test('a local file Take under a cued video names the file, not the video', () =>
     videoId: 'dQw4w9WgXcQ', revision: 1, state: 5, serverTime: 10, playbackRate: 1, title: null,
   });
 });
+
+test('a YouTube Take keeps the title the playing tab reported', async () => {
+  const { SongSession } = await import('../src/song-session.js');
+  const { telemetry } = await import('./support/song-handoff-telemetry.js');
+  const songs = new SongSession();
+  const leader = { participantId: 'participant-a', transportId: 'playback-tab-a', generation: 1 };
+  songs.update(telemetry(10, { videoTitle: 'Come Alive | Karaoke' }), leader, null, 0);
+  assert.equal(takeSongSnapshotForMic(songs.roomStatusPayload(0), null).title, 'Come Alive | Karaoke');
+});

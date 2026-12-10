@@ -661,10 +661,12 @@ body #load-youtube::before {
 }
 
 /* The Mic section reads sentence | one action, then the band or the
-   line. The action keeps the sentence's own line height (its touch target is
-   the halo around it), so it appearing or going never changes the row, and
-   it never waits on the band. Take over Mic / second Mic live in the More
-   menu; nothing loose sits under the band. */
+   line. The action is this phone's own way into or out of the Mic: Take
+   second Mic, Release second Mic, or Release Mic, never two at once. It
+   keeps the sentence's own line height (its touch target is the halo around
+   it), so it appearing or going never changes the row, and it never waits on
+   the band. Take over Mic / second Mic live in the More menu; nothing loose
+   sits under the band. */
 /* The action floats at the right end of the sentence's first line, inside the
    sentence, so the Mic section keeps its column (the floor stack still sinks
    to the bottom) and a long name wraps around it. Its line box is the name's
@@ -686,8 +688,13 @@ body .performance-stage > .voice-copy:has(> .voice-action) {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 body .performance-stage > .voice-copy > .voice-action { grid-area: 1 / 2; }
+/* There the sentence is display size and the action body size: they share
+   the sentence's baseline rather than its top. */
+body .performance-stage > .voice-copy:has(> .voice-action) > :is(#live-state-title, .voice-action) {
+  align-self: baseline;
+}
 body .performance-stage > .voice-copy > :not(.voice-action) { grid-column: 1; }
-body .voice-action > :is(#choir-invite-open, #choir-withdraw) {
+body .voice-action > :is(#choir-invite-open, #choir-withdraw, #release-mic) {
   position: relative;
   min-height: 0;
   padding: 0;
@@ -701,7 +708,7 @@ body .voice-action > :is(#choir-invite-open, #choir-withdraw) {
   line-height: inherit;
   white-space: nowrap;
 }
-body .voice-action > :is(#choir-invite-open, #choir-withdraw)::before {
+body .voice-action > :is(#choir-invite-open, #choir-withdraw, #release-mic)::before {
   content: "";
   position: absolute;
   inset: -12px -6px;
@@ -715,7 +722,7 @@ body #start-publisher[data-presence-label="takeover"] {
   display: none !important;
 }
 body .performance-stage > .mic-actions:not(:has(> :not([hidden]):not([data-presence-label="takeover"]))),
-body[data-choir-guest="joined"] .performance-stage > .mic-actions:not(:has(> #release-mic:not([hidden]))) {
+body[data-choir-guest="joined"] .performance-stage > .mic-actions {
   display: none;
 }
 

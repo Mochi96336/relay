@@ -2357,7 +2357,7 @@ const mixerTimer = setInterval(() => {
     noteMicOwnerForOutput();
     noteBackingFollow(song, frame.byteLength / 2, nowMs);
     if (takeController.append(frame, takeQualityFrameState(nowMs), evidence, position) && recordingTakeId !== null) {
-      takeStems.append(recordingTakeId, frame, stems, song);
+      takeStems.append(recordingTakeId, frame, stems, song, session.micPremixed);
     }
     takeStems.settle(takeController.recordingTakeId);
     noteMixLoudness(frame.byteLength / 2, nowMs);
@@ -2508,7 +2508,9 @@ let journaledRoomSong: string | null = null;
  */
 function noteRoomSong(nowMs: number) {
   const snapshot = takeSongSnapshot(nowMs);
-  const title = snapshot.localFile?.title;
+  // A local file only chosen, or paused, is not in the frame: what is sung
+  // before, between and after it is not that song.
+  const title = snapshot.localFile?.heard ? snapshot.localFile.title : null;
   const song = snapshot.videoId ?? (title ? `local:${title}` : null);
   if (song !== journaledRoomSong) {
     console.log('[room-song]', JSON.stringify({ song, previous: journaledRoomSong }));

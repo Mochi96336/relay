@@ -182,9 +182,15 @@ function main() {
     try {
       summary = JSON.parse(readFileSync(path.join(stemDir, `${takeId}.loudness.json`), 'utf8'));
     } catch {}
+    // The stems cannot tell a premixed Mic (voice and song in one signal)
+    // from singing; the Relay's summary can, and the line above counts it.
+    if (summary?.premixedSeconds > 0) {
+      console.log(`  ${fmt(summary.premixedSeconds, 5)}s premixed local file: its voice stem is voice and song together`);
+    }
     for (const part of summary?.songs ?? []) {
       const spread = part.vocalToBackingDb;
-      console.log(`  ${String(part.song ?? '(no song)').padEnd(16)} @${fmt(part.startSecond, 5)}s ${fmt(part.seconds, 5)}s  singing ${fmt(part.singingSeconds, 5)}s  voice ${fmt(part.singingVoiceLufs)}  song ${fmt(part.backingLufs)}  voice−song ${fmt(spread?.p10)} ${fmt(spread?.p50)} ${fmt(spread?.p90)}`);
+      const premixed = part.premixed ? '  (premixed)' : '';
+      console.log(`  ${String(part.song ?? '(no song)').padEnd(16)} @${fmt(part.startSecond, 5)}s ${fmt(part.seconds, 5)}s  singing ${fmt(part.singingSeconds, 5)}s  voice ${fmt(part.singingVoiceLufs)}  song ${fmt(part.backingLufs)}  voice−song ${fmt(spread?.p10)} ${fmt(spread?.p50)} ${fmt(spread?.p90)}${premixed}`);
     }
     for (const [second, voice, backing] of result.rows) {
       console.log(`    ${fmt(second, 5)}s  voice ${fmt(voice)}  song ${fmt(backing)}`);

@@ -26,9 +26,9 @@ test('Take review mutes only local YouTube audibility without mutating the share
 });
 
 test('Room sound first paint uses the canonical product wording instead of legacy Adjust copy', () => {
-  assert.match(index, /id="local-listen-label" class="section-label">Room sound<\/span>/);
-  assert.match(index, /<span>This device only<\/span>/);
-  assert.match(index, /<strong>Volume<\/strong>/);
+  assert.match(index, /id="local-listen-label" class="section-label" data-i18n-initial="roomSound\.label">Room sound<\/span>/);
+  assert.match(index, /<span data-i18n-initial="roomSound\.scope">This device only<\/span>/);
+  assert.match(index, /<strong data-i18n-initial="roomSound\.volume">Volume<\/strong>/);
   assert.doesNotMatch(index, /id="local-listen-label"[^>]*data-i18n="adjust\.thisPhone"/);
   assert.doesNotMatch(index, /<strong[^>]*data-i18n="adjust\.listenVolume"/);
 });

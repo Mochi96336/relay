@@ -27,14 +27,38 @@ if (menu && summary && participantCount && participantList && identityEditor) {
   let latestSession = latestPresence?.session ?? null;
   let authorityFresh = latestPresence?.authorityFresh === true;
   let hasAuthoritativeSnapshot = Boolean(latestSession);
+  // The room's Mic state and second Mic, as the Mic band reads them
+  // (ProductStatus): Presence alone cannot tell a Mic starting from one
+  // reconnecting, and does not know the second Mic.
+  let roomMic = null;
+  let secondaryId = null;
+
+  function adoptProductAuthority(authority) {
+    const room = authority?.lastKnownSnapshot?.room;
+    const nextMic = room?.mic?.ownerId ? { ownerId: room.mic.ownerId, state: String(room.mic.state ?? '') } : null;
+    const nextSecondary = typeof room?.duet?.secondaryId === 'string' ? room.duet.secondaryId : null;
+    const changed = nextMic?.ownerId !== roomMic?.ownerId || nextMic?.state !== roomMic?.state
+      || nextSecondary !== secondaryId;
+    roomMic = nextMic;
+    secondaryId = nextSecondary;
+    return changed;
+  }
+  adoptProductAuthority(window.relayProductAuthority);
+
+  function ownerStatusCopy(participant) {
+    const state = roomMic?.ownerId === participant.id ? roomMic.state : null;
+    if (state === 'starting') return t('people.status.micStarting');
+    if (state === 'interrupted' || state === 'reconnecting') return t('people.status.micReconnecting');
+    if (state === 'live') return t('people.status.singing');
+    return latestSession?.micConnected === false
+      ? t('people.status.micReconnecting')
+      : t('people.status.singing');
+  }
 
   function statusCopy(participant) {
     if (!participant.connected) return t('people.status.reconnecting');
-    if (participant.id === latestSession?.micOwnerId) {
-      return latestSession?.micConnected === false
-        ? t('people.status.micReconnecting')
-        : t('people.status.singing');
-    }
+    if (participant.id === latestSession?.micOwnerId) return ownerStatusCopy(participant);
+    if (participant.id === secondaryId) return t('people.status.secondMic');
     return t('people.status.online');
   }
 
@@ -49,9 +73,10 @@ if (menu && summary && participantCount && participantList && identityEditor) {
     return participants.sort((a, b) => {
       const rank = (participant) => {
         if (participant.id === ownerId) return 0;
-        if (participant.id === selfId) return 1;
-        if (participant.connected) return 2;
-        return 3;
+        if (participant.id === secondaryId) return 1;
+        if (participant.id === selfId) return 2;
+        if (participant.connected) return 3;
+        return 4;
       };
       return rank(a) - rank(b);
     });
@@ -138,6 +163,10 @@ if (menu && summary && participantCount && participantList && identityEditor) {
     authorityFresh = latestPresence?.authorityFresh === true;
     if (authorityFresh && latestSession) hasAuthoritativeSnapshot = true;
     render();
+  });
+
+  window.addEventListener('relay-product-authority', (event) => {
+    if (adoptProductAuthority(event.detail)) render();
   });
 
   window.addEventListener('relay-locale-changed', render);

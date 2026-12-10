@@ -30,6 +30,9 @@ const takeoverButton = document.querySelector('#confirm-takeover');
 if (toggle && gainControl && publisherButton && takeoverButton) {
   const storedVolume = storedNumber(LISTEN_VOLUME_KEY, 0, 100);
   if (storedVolume !== null) gainControl.value = String(storedVolume);
+  // Volume 0 reads as off, and turning sound on brings back the last level
+  // that could be heard (full, if there never was one).
+  let lastAudiblePercent = storedVolume > 0 ? storedVolume : 100;
   const MIX_SAMPLE_RATE = 48_000;
   // The room mix stops the moment this socket drops: reconnect fast, back off
   // only while it keeps failing. See reconnect-backoff.js.
@@ -985,7 +988,14 @@ if (toggle && gainControl && publisherButton && takeoverButton) {
     // browser has not let start yet, which the button shows as off.
     const retryShown = presentedPhase === 'retry' || presentedPhase === 'start-failed';
     const heldBack = !userMuted && !audioRendering();
-    userMuted = retryShown || heldBack ? false : !userMuted;
+    // Playing at 0% is shown as off (room-sound-presentation.js): pressing it
+    // turns sound on, never mutes it.
+    const silentByVolume = !userMuted && !heldBack && volumePercent() === 0;
+    userMuted = retryShown || heldBack || silentByVolume ? false : !userMuted;
+    if (!userMuted && volumePercent() === 0) {
+      gainControl.value = String(lastAudiblePercent);
+      storeNumber(LISTEN_VOLUME_KEY, volumePercent());
+    }
     claimPlaybackAudio(!userMuted);
     if (!userMuted) {
       try {
@@ -1002,6 +1012,7 @@ if (toggle && gainControl && publisherButton && takeoverButton) {
   });
 
   gainControl.addEventListener('input', () => {
+    if (volumePercent() > 0) lastAudiblePercent = volumePercent();
     storeNumber(LISTEN_VOLUME_KEY, volumePercent());
     updateGain();
     render('volume-change');

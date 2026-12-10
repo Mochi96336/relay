@@ -32,6 +32,9 @@ if (
   && diagnosticsPanel && diagnosticsState && copyButton && rawNode
 ) {
   const READINESS_REFRESH_MS = 1_000;
+  // Technical details is folded inside System. Done closes System and leaves
+  // the fold open, so the fold alone does not say whether anyone can see it.
+  const diagnosticsShown = () => systemPanel.open && diagnosticsPanel.open;
   let latestProduct = null;
   let latestReadiness = null;
   let latestStatusz = null;
@@ -351,11 +354,11 @@ if (
   }
 
   function startReadinessRefresh() {
-    if (!diagnosticsPanel.open) return;
+    if (!diagnosticsShown()) return;
     void refreshReadiness();
     if (readinessRefreshTimer) return;
     readinessRefreshTimer = setInterval(() => {
-      if (!diagnosticsPanel.open) {
+      if (!diagnosticsShown()) {
         stopReadinessRefresh();
         return;
       }
@@ -377,7 +380,7 @@ if (
   }
 
   function scheduleDiagnosticsReconnect() {
-    if (!diagnosticsPanel.open || diagnosticsReconnect) return;
+    if (!diagnosticsShown() || diagnosticsReconnect) return;
     diagnosticsReconnect = setTimeout(() => {
       diagnosticsReconnect = null;
       connectDiagnostics();
@@ -396,7 +399,7 @@ if (
   }
 
   function connectDiagnostics() {
-    if (!diagnosticsPanel.open) return;
+    if (!diagnosticsShown()) return;
     if (
       diagnosticsSocket?.readyState === WebSocket.OPEN
       || diagnosticsSocket?.readyState === WebSocket.CONNECTING
@@ -429,7 +432,7 @@ if (
     socket.addEventListener('close', () => {
       if (diagnosticsSocket !== socket) return;
       diagnosticsSocket = null;
-      showCopy(diagnosticsState, diagnosticsPanel.open ? 'diag.state.reconnecting' : 'diag.state.openToRefresh');
+      showCopy(diagnosticsState, diagnosticsShown() ? 'diag.state.reconnecting' : 'diag.state.openToRefresh');
       scheduleDiagnosticsReconnect();
     });
     socket.addEventListener('error', () => {
@@ -490,15 +493,19 @@ if (
     }, null, 2);
   }
 
-  diagnosticsPanel.addEventListener('toggle', () => {
-    if (diagnosticsPanel.open) {
+  // Polling and the diagnostics socket run only while the details are shown;
+  // opening them again fetches the latest at once.
+  const followDiagnostics = () => {
+    if (diagnosticsShown()) {
       startReadinessRefresh();
       connectDiagnostics();
     } else {
       stopReadinessRefresh();
       closeDiagnosticsSocket();
     }
-  });
+  };
+  diagnosticsPanel.addEventListener('toggle', followDiagnostics);
+  systemPanel.addEventListener('toggle', followDiagnostics);
 
   const tabs = [...diagnosticsPanel.querySelectorAll('[data-diagnostics-tab]')];
   const panels = [...diagnosticsPanel.querySelectorAll('[data-diagnostics-panel]')];

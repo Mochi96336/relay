@@ -37,6 +37,7 @@ import { MicWebTransportReport } from './mic-webtransport-report.js';
 import { ProductMicSteadiness } from './product-mic-steadiness.js';
 import { youtubeErrorMeansUnplayable } from '../shared/robot-player-errors.js';
 import { RobotPlayerErrorReport } from './robot-player-error-report.js';
+import { normalizeDisplayText } from '../shared/display-text.js';
 import { MicRuntime } from './mic-runtime.js';
 import { MicTransportGraceRuntime } from './mic-transport-grace-runtime.js';
 import { watchEventLoopStalls } from './event-loop-stall.js';
@@ -2768,10 +2769,13 @@ let localFileTitle: string | null = null;
 /** The Mic owner's phone reports its local file playing (set-local-file). */
 let localFilePlaying = false;
 
+/**
+ * A local file's name as the room and Take history show it: 80 whole
+ * characters at most. Cutting at 80 UTF-16 units left half an emoji (a lone
+ * surrogate) that Take metadata kept as U+FFFD for good.
+ */
 function sanitizeLocalFileTitle(value: unknown) {
-  if (typeof value !== 'string') return null;
-  const title = value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
-  return title.length > 0 ? title : null;
+  return normalizeDisplayText(value, 80, 160);
 }
 
 /** A registration's Mic gain, clamped like set-mix; null when it names none. */

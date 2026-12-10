@@ -1,4 +1,5 @@
 import './live-i18n.js';
+import { displayInitial } from '../shared/display-text.js';
 
 const t = (key, vars) => window.relayI18n?.t(key, vars) ?? key;
 const menu = document.querySelector('.people-menu');
@@ -7,9 +8,9 @@ const participantCount = document.querySelector('#participant-count');
 const participantList = document.querySelector('#participant-list');
 const identityEditor = menu?.querySelector('.identity-editor');
 
+/** A whole first character: a flag, not its first half; ß, not SS. */
 function initialFor(nickname) {
-  const value = typeof nickname === 'string' ? nickname.trim() : '';
-  return Array.from(value)[0]?.toLocaleUpperCase() ?? '•';
+  return displayInitial(nickname) ?? '•';
 }
 
 if (menu && summary && participantCount && participantList && identityEditor) {

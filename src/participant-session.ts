@@ -4,6 +4,7 @@ import {
   type MicOwnerTransitionEffects,
 } from './mic-owner-transition.js';
 import { SERVER_INCARNATION } from './server-incarnation.js';
+import { normalizeNickname } from '../shared/display-text.js';
 
 export type ParticipantSnapshot = {
   id: string;
@@ -45,12 +46,12 @@ export function normalizeParticipantId(value: unknown) {
   return /^[A-Za-z0-9_-]{8,128}$/.test(id) ? id : null;
 }
 
-export function normalizeNickname(value: unknown) {
-  if (typeof value !== 'string') return null;
-  const nickname = value.replace(/\s+/g, ' ').trim();
-  if (!nickname) return null;
-  return Array.from(nickname).slice(0, 32).join('');
-}
+/**
+ * A participant's name as the room shows it: controls and bidi overrides out,
+ * at most 32 whole characters, and null when nothing visible is left
+ * (shared/display-text.js, which the page uses too).
+ */
+export { normalizeNickname };
 
 /**
  * In-memory room state for one Relay process.

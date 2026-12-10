@@ -192,3 +192,53 @@ test('TakeLibrary revokes authoritative sample metadata when the WAV no longer m
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('a WAV whose header broke keeps its metadata, and pairs with it again once repaired', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'relay-take-library-broken-header-'));
+  try {
+    const wavPath = path.join(directory, `${TAKE_2}.wav`);
+    const audio = wav();
+    await writeFile(wavPath, audio);
+    await new TakeLibrary({ directory }).record({
+      takeId: TAKE_2,
+      lifecycle: 'ready',
+      startedAtMs: 1_000,
+      endedAtMs: 1_100,
+      startedByParticipantId: 'participant-a',
+      stoppedByParticipantId: 'participant-a',
+      stopReason: 'user',
+      song: { videoId: 'video-a', revision: 1, state: 1, serverTime: 0, playbackRate: 1 },
+      artifact: {
+        fileName: `${TAKE_2}.wav`,
+        url: `/takes/${TAKE_2}.wav`,
+        mimeType: 'audio/wav',
+        sizeBytes: audio.byteLength,
+        sampleRate: 48_000,
+        channels: 1,
+        bitsPerSample: 16,
+        sampleCount: 4_800,
+        durationMs: 100,
+      },
+      mixSampleRange: null,
+      quality: null,
+      error: null,
+    });
+
+    const broken = Buffer.from(audio);
+    broken.write('XXXX', 0, 'ascii');
+    await writeFile(wavPath, broken);
+    const library = new TakeLibrary({ directory });
+    library.prepare();
+    assert.equal(library.list().length, 0, 'an unreadable WAV is not listed');
+    assert.ok((await readdir(directory)).includes(`${TAKE_2}.json`), 'its metadata is kept');
+
+    await writeFile(wavPath, audio);
+    library.prepare();
+    const entry = library.get(TAKE_2);
+    assert.ok(entry);
+    assert.equal(entry.recovered, false);
+    assert.equal(entry.startedByParticipantId, 'participant-a');
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

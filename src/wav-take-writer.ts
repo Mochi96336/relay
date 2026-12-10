@@ -144,6 +144,11 @@ export class WavTakeWriter {
     return this.dataBytes / 2;
   }
 
+  /** Whether `byteLength` more PCM stays within this Take's storage budget. */
+  fits(byteLength: number) {
+    return this.dataBytes + byteLength <= this.maxDataBytes;
+  }
+
   append(frame: Buffer) {
     if (this.closed) throw new Error('Take WAV writer is closed.');
     if (this.failure) throw this.failure;

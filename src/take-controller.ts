@@ -401,6 +401,14 @@ export class TakeController {
       return false;
     }
 
+    // Out of room: keep what is recorded, ended at the frontier already
+    // written, as when the mix ends. Failing here used to delete the whole
+    // recording with it.
+    if (!writer.fits(frame.byteLength)) {
+      this.finalizeAtCurrentFrontier('storage-full', Date.now());
+      return false;
+    }
+
     try {
       writer.append(frame);
       const sampleCount = Math.floor(frame.byteLength / 2);
@@ -469,7 +477,7 @@ export class TakeController {
   }
 
   private finalizeAtCurrentFrontier(
-    stopReason: 'mix-ended' | 'server-shutdown',
+    stopReason: 'mix-ended' | 'server-shutdown' | 'storage-full',
     nowMs: number,
   ) {
     const current = this.session.currentTake();

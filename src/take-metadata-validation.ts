@@ -5,6 +5,7 @@ const TAKE_STOP_REASONS = new Set<TakeStopReason>([
   'user',
   'mix-ended',
   'server-shutdown',
+  'storage-full',
 ]);
 
 const TAKE_QUALITY_POLICY_VERSIONS = new Set([

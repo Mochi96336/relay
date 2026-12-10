@@ -11,8 +11,12 @@
  * - `onDb` or more apart raises the verdict for the quieter side. Two voices
  *   8 dB apart: the quieter one is about a sixth of the louder's power and is
  *   lost under it and the song.
- * - It clears once the median is within `clearDb`, so a balance hovering near
- *   the limit does not flap.
+ * - It clears once the median is within `clearDb` of even, or past it on the
+ *   other side, so a balance hovering near the limit does not flap and a
+ *   singer who turned up past the other is not told to turn up further.
+ * - A solo long enough to release the correction (`soloReleaseWindows`)
+ *   clears it too: advice about a duet no one is singing is stale. It comes
+ *   back with the next window both sing, from the windows already counted.
  *
  * A harmony sung softer on purpose can raise it; it is advice, and the gain is
  * each singer's own.
@@ -171,8 +175,11 @@ export class DuetBalanceMonitor {
     const secondarySings = sings(secondaryDbfs);
     if (!primarySings || !secondarySings) {
       // Both quiet is a break and changes nothing; one alone is a solo.
-      if (primarySings !== secondarySings) this.soloWindows += 1;
-      return false;
+      if (primarySings === secondarySings) return false;
+      this.soloWindows += 1;
+      if (this.soloWindows < this.soloReleaseWindows || this.verdictValue === null) return false;
+      this.verdictValue = null;
+      return true;
     }
     this.soloWindows = 0;
     this.differences.push(primaryDbfs - secondaryDbfs);
@@ -185,7 +192,9 @@ export class DuetBalanceMonitor {
     const difference = measured - this.correctionValue;
     if (difference >= this.onDb) this.verdictValue = 'secondary-quieter';
     else if (difference <= -this.onDb) this.verdictValue = 'secondary-louder';
-    else if (Math.abs(difference) <= this.clearDb) this.verdictValue = null;
+    else if (before === 'secondary-quieter' ? difference <= this.clearDb : difference >= -this.clearDb) {
+      this.verdictValue = null;
+    }
     return this.verdictValue !== before;
   }
 

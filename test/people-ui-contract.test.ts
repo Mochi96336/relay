@@ -60,3 +60,31 @@ test('People answers who is here before identity maintenance', () => {
   assert.match(peopleCss, /\.people-popover-title/);
   assert.match(peopleCss, /\.people-popover \.identity-editor/);
 });
+
+test('People says a Mic is starting, not reconnecting, and names the second Mic', () => {
+  // Presence's micConnected is false both while a first Mic starts and while
+  // a live one reconnects; the room's Mic state tells them apart.
+  const owner = people.slice(people.indexOf('function ownerStatusCopy'), people.indexOf('function statusCopy'));
+  assert.match(owner, /if \(state === 'starting'\) return t\('people\.status\.micStarting'\);/);
+  assert.match(owner, /if \(state === 'interrupted' \|\| state === 'reconnecting'\) return t\('people\.status\.micReconnecting'\);/);
+  assert.match(owner, /if \(state === 'live'\) return t\('people\.status\.singing'\);/);
+  const status = people.slice(people.indexOf('function statusCopy'), people.indexOf('function orderedParticipants'));
+  assert.match(status, /if \(participant\.id === secondaryId\) return t\('people\.status\.secondMic'\);/);
+  assert.match(people, /room\?\.duet\?\.secondaryId/);
+  assert.match(people, /adoptProductAuthority\(window\.relayProductAuthority\);/, 'replayed, not only the next event');
+  assert.match(people, /window\.addEventListener\('relay-product-authority', \(event\) => \{\s*if \(adoptProductAuthority\(event\.detail\)\) render\(\);/,
+    'rebuilt only when the Mic state or the second Mic changes');
+
+  const liveI18n = readFileSync(new URL('../public/live-i18n.js', import.meta.url), 'utf8');
+  for (const key of ['people.status.micStarting', 'people.status.secondMic']) {
+    assert.equal(liveI18n.split(`'${key}': `).length - 1, 2, `${key} in both locales`);
+  }
+});
+
+test('on a phone the People popover hangs from the header\'s right edge, inside the screen', () => {
+  const phone = peopleCss.slice(peopleCss.indexOf('@media (max-width: 420px)'));
+  assert.match(phone, /\.room-header-actions \{\s*position: relative;/);
+  assert.match(phone, /\.people-menu \{\s*position: static;/);
+  assert.match(phone, /\.people-popover \{\s*right: 0;/);
+  assert.doesNotMatch(peopleCss, /right: -42px/);
+});

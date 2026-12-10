@@ -133,6 +133,4 @@ Choosing which step each place belongs to is the design decision. The lint only 
 
 The page does not meet these rules everywhere yet. Fix one, then remove it from this list.
 
-- **The People popover starts 2 px past the left edge of the screen.**
-- **The People popover starts 2 px past the left edge of the screen.**
 - **A wide screen shows the phone column**, 520 px and centred, against §10. Only lyrics use the width: when fewer than six lines fit in the column, they sit beside the room, from the Song row down to the Mic's sentence.

@@ -21,10 +21,25 @@ function closeTakeHistoryPanel() {
   if (panel?.open) panel.open = false;
 }
 
+// System covers the page: while it is open, the page under it takes no
+// focus or presses (Tab cannot walk out of the sheet).
+function setPageInert(inert) {
+  for (const node of systemPanel?.parentElement?.children ?? []) {
+    if (node === systemPanel || node.tagName === 'SCRIPT') continue;
+    node.inert = inert;
+  }
+}
+
 function closeSystemPanel(restoreFocus = true) {
   if (!systemPanel) return;
   systemPanel.open = false;
-  if (restoreFocus) openSystem?.focus({ preventScroll: true });
+  setPageInert(false);
+  if (!restoreFocus) return;
+  // System opens from inside the More menu, which closed when System opened;
+  // its button cannot take focus there, so the menu's own button does.
+  const moreSummary = moreMenu?.querySelector(':scope > summary');
+  const target = moreMenu && !moreMenu.open && moreMenu.contains(openSystem) ? moreSummary : openSystem;
+  target?.focus({ preventScroll: true });
 }
 
 function revealSystem() {
@@ -32,6 +47,7 @@ function revealSystem() {
   closeTakeHistoryPanel();
   closeHeaderMenus();
   systemPanel.open = true;
+  setPageInert(true);
   requestAnimationFrame(() => {
     closeSystem?.focus({ preventScroll: true });
   });
@@ -57,9 +73,17 @@ moreMenu?.addEventListener('toggle', () => {
 });
 
 systemPanel?.addEventListener('toggle', () => {
+  setPageInert(systemPanel.open);
   if (!systemPanel.open) return;
   closeTakeHistoryPanel();
   closeHeaderMenus();
+});
+
+// A press outside an open header menu closes it, as Escape does.
+document.addEventListener('pointerdown', (event) => {
+  for (const menu of [peopleMenu, moreMenu]) {
+    if (menu?.open && !menu.contains(event.target)) menu.open = false;
+  }
 });
 
 openSystem?.addEventListener('click', revealSystem);

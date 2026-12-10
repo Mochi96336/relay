@@ -221,3 +221,52 @@ test('the loudness summary splits a Take by the song each stretch carried', asyn
     f.cleanup();
   }
 });
+
+/** Stems of a kept Take, last written `ageDays` ago. */
+function agedStems(f: ReturnType<typeof fixture>, takeId: string, ageDays: number) {
+  mkdirSync(f.stems, { recursive: true });
+  writeFileSync(path.join(f.takeDir, `${takeId}.wav`), '');
+  const at = (Date.now() - ageDays * 24 * 60 * 60 * 1000) / 1000;
+  for (const name of [`${takeId}-voice.wav`, `${takeId}-backing.wav`, `${takeId}.loudness.json`]) {
+    writeFileSync(path.join(f.stems, name), 'x');
+    utimesSync(path.join(f.stems, name), at, at);
+  }
+}
+
+test('stems recorded before still age out when recording stems is turned off', () => {
+  const f = fixture({ enabled: false, maxAgeMs: 7 * 24 * 60 * 60 * 1000 });
+  try {
+    agedStems(f, TAKE, 8);
+    f.recorder();
+    assert.deepEqual(readdirSync(f.stems), []);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('turned off with no stems folder, nothing is created', () => {
+  const f = fixture({ enabled: false });
+  try {
+    f.recorder();
+    assert.equal(existsSync(f.stems), false);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('a Take skipped for free space still clears stems past their age', async () => {
+  const f = fixture({ maxAgeMs: 7 * 24 * 60 * 60 * 1000 });
+  try {
+    const recorder = f.recorder();
+    // Expired after startup's prune, and the disk is then short.
+    agedStems(f, OTHER, 8);
+    (recorder as any).options.policy = { ...open, maxAgeMs: 7 * 24 * 60 * 60 * 1000, minFreeBytes: Number.MAX_SAFE_INTEGER };
+    record(recorder, TAKE, 0.1);
+    recorder.settle(null);
+    await recorder.shutdown();
+    assert.ok(f.events.some((event) => event.event === 'skipped' && event.reason === 'free-space'));
+    assert.deepEqual(readdirSync(f.stems), []);
+  } finally {
+    f.cleanup();
+  }
+});

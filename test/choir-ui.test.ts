@@ -11,8 +11,11 @@ test('second Mic controls live in the Mic row, hidden in an ordinary N=1 page', 
   const app = await file('../public/choir-ui.js');
   const server = await file('../src/server.ts');
   const runtime = await file('../src/choir-runtime.ts');
-  // At the end of the who-is-singing sentence, outside its live regions.
-  assert.match(html, /<div class="voice-action">[\s\S]*?id="choir-invite-open"[^>]*hidden[\s\S]*?id="choir-withdraw"[^>]*hidden[\s\S]*?<\/div>/);
+  // At the end of the who-is-singing sentence, outside its live regions,
+  // beside Release Mic: this phone's one way into or out of the Mic.
+  assert.match(html, /<div class="voice-action">[\s\S]*?id="choir-invite-open"[^>]*hidden[\s\S]*?id="choir-withdraw"[^>]*hidden[\s\S]*?id="release-mic"[^>]*hidden[\s\S]*?<\/div>/);
+  assert.doesNotMatch(html, /<div class="mic-actions">(?:(?!<\/div>)[\s\S])*id="release-mic"/,
+    'Release Mic is not a row of its own under the band');
   assert.doesNotMatch(html, /class="voice-copy"[^>]*aria-live/, 'the sentence\'s buttons are not announced as its words');
   assert.doesNotMatch(html, /choir-consent-status/);
   assert.doesNotMatch(html, /choir-consent-panel|choir-dismiss|choir-accept|choir-secondary-person/,

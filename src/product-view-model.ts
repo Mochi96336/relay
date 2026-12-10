@@ -125,6 +125,11 @@ export type ProductViewModelInput = {
      * the room, so only the probe is a preparation stage.
      */
     bootProbeActive?: boolean;
+    /**
+     * Whether the measurement in flight is Relay's own background content
+     * retry rather than the boot probe or a Realign someone asked for.
+     */
+    automaticContentCalibrationActive?: boolean;
     /** Whether a content-mode calibration can accept Robot backing evidence now. */
     contentEvidenceReady?: boolean;
     robotDeltaFresh: boolean;
@@ -188,6 +193,19 @@ export type ProductStatus = {
 function calibrationActive(input: ProductViewModelInput) {
   return input.timing.calibrationActive === true
     || input.timing.calibrationState === 'collecting';
+}
+
+/**
+ * A measurement worth showing as the room's timing state.
+ *
+ * Relay retries content calibration on its own every few seconds while nothing
+ * acoustic serves. With headphones the Mic never hears the song, so each retry
+ * fails; showing each one as "measuring" flips the status between measuring
+ * and estimate for as long as the singer sings. The retry changes nothing the
+ * singer hears, so the status stays on what is serving until a result lands.
+ */
+function shownCalibrationActive(input: ProductViewModelInput) {
+  return calibrationActive(input) && input.timing.automaticContentCalibrationActive !== true;
 }
 
 /**
@@ -277,7 +295,7 @@ function timingState(
   // there is no voice to align, and Realign is refused without one, so a
   // missing measurement is not something the room can or needs to recover.
   if (!performanceActive || input.micOwnerId === null) {
-    return calibrationActive(input) ? 'calibrating' : 'idle';
+    return shownCalibrationActive(input) ? 'calibrating' : 'idle';
   }
   if (input.timing.alignmentClamped) return 'clamped';
   // Applied authority, not the candidate being measured. A background content
@@ -288,7 +306,7 @@ function timingState(
   // Nothing trustworthy is serving. A measurement already in flight *is* the
   // recovery, so say that rather than asking for a recalibration that is
   // already running.
-  if (calibrationActive(input)) return 'calibrating';
+  if (shownCalibrationActive(input)) return 'calibrating';
   if (input.timing.calibrationStale) return 'stale';
   return 'fallback';
 }

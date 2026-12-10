@@ -1,6 +1,8 @@
 import {
   localFileMix, localFileSurface, lostMicToAnother, roomSongHoldsLocalFile,
 } from './local-file-mix.js';
+import { peaksFromFile } from './audio-peaks.js';
+import { mountMediaTransport } from './media-transport.js';
 
 // Copy lives in i18n.js: the menu item is static markup that i18n.js
 // translates before this module loads.
@@ -18,9 +20,6 @@ const title = $('#local-file-title');
 const source = $('#local-file-source');
 const closeButton = $('#local-file-close');
 const transport = $('.local-file-transport');
-const playButton = $('#local-file-play');
-const seek = $('#local-file-seek');
-const time = $('#local-file-time');
 const note = $('#local-file-note');
 const mixDetails = $('#local-file-mix');
 const mixSummary = $('#local-file-mix-summary');
@@ -43,12 +42,33 @@ let lastMicOwnerId = null;
 let roomHasDuet = false;
 // An i18n key, translated at render so a language switch reaches it too.
 let transientNote = null;
-let seeking = false;
+/** The file whose shape is being read; a newer file or Close drops it. */
+let peaksFor = null;
 
-function clock(seconds) {
-  if (!Number.isFinite(seconds) || seconds < 0) return '--:--';
-  const whole = Math.floor(seconds);
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+const controls = mountMediaTransport(transport, {
+  onToggle: () => {
+    transientNote = null;
+    if (localFileMix.playing) {
+      localFileMix.pause();
+      return;
+    }
+    if (roomSongPlaying) return;
+    syncVocalGain();
+    void localFileMix.play();
+  },
+  onSeek: (seconds) => localFileMix.seek(seconds),
+});
+
+// The song's shape is read on this phone once per file; it plays meanwhile
+// with the plain line.
+function readShape(file) {
+  peaksFor = file;
+  controls.setPeaks(null);
+  peaksFromFile(file)
+    .catch(() => null)
+    .then((peaks) => {
+      if (peaksFor === file && localFileMix.active) controls.setPeaks(peaks);
+    });
 }
 
 function offsetLabel(ms) {
@@ -83,14 +103,12 @@ function renderOwner(standby) {
   const ready = micActive && localFileMix.attached;
   // One song at a time: while the room's song plays, this one cannot start.
   const heldByRoom = roomSongPlaying && !playing;
-  playButton.textContent = t(playing ? 'localFile.pause' : 'localFile.play');
-  playButton.disabled = !playing && (!ready || heldByRoom);
-
-  const duration = localFileMix.duration;
-  seek.max = String(duration ?? 0);
-  seek.disabled = duration === null;
-  if (!seeking) seek.value = String(localFileMix.currentTime);
-  time.textContent = `${clock(localFileMix.currentTime)} / ${clock(duration)}`;
+  controls.render({
+    playing,
+    position: localFileMix.currentTime,
+    duration: localFileMix.duration,
+    playable: ready && !heldByRoom,
+  });
   // What happened (transient) never hides what the singer can do now.
   // Another tab of this identity holds the Mic: the Take Mic button is not
   // offered here, so point at that tab instead.
@@ -180,31 +198,12 @@ fileInput.addEventListener('change', () => {
   }
   transientNote = null;
   localFileMix.open(file);
+  readShape(file);
 });
 
 closeButton.addEventListener('click', () => {
   transientNote = null;
   localFileMix.close();
-});
-
-playButton.addEventListener('click', () => {
-  transientNote = null;
-  if (localFileMix.playing) {
-    localFileMix.pause();
-    return;
-  }
-  if (roomSongPlaying) return;
-  syncVocalGain();
-  void localFileMix.play();
-});
-
-seek.addEventListener('input', () => {
-  seeking = true;
-  time.textContent = `${clock(Number(seek.value))} / ${clock(localFileMix.duration)}`;
-});
-seek.addEventListener('change', () => {
-  seeking = false;
-  localFileMix.seek(Number(seek.value));
 });
 
 music.addEventListener('input', () => localFileMix.setMusicLevel(Number(music.value) / 100));

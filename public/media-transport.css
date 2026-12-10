@@ -1,24 +1,92 @@
-/* Playing a sound on this phone has one look wherever it is: the play word,
-   the position line, the time. Used by the local file (local-file-ui.js) and
-   by a recording under review (take-history.js). Each keeps its own <audio>
-   engine; neither shows the browser's own player, whose look the browser
-   decides (a light capsule on a dark page) and whose menu repeats Download. */
+/* Playing a sound on this phone has one look wherever it is: a play glyph,
+   the sound's waveform lit up to the position (a plain line until its shape
+   is known), and the time under the line's two ends. Used by the local file
+   and by a recording under review; media-transport.js draws it. Neither shows
+   the browser's own player, whose look the browser decides (a light capsule
+   on a dark page) and whose menu repeats Download. */
 .media-transport {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: 44px minmax(0, 1fr);
+  column-gap: var(--space-tight);
   align-items: center;
-  gap: var(--space-related);
 }
 .media-transport[hidden] { display: none; }
+
+/* The glyph sits on the text column's edge; its 44 px reach overhangs the
+   gutter, as the text actions' halos do. */
 .media-transport-play {
-  min-width: 44px;
-  min-height: 44px;
-  font-size: var(--font-body);
-  font-weight: var(--weight-strong);
-  text-align: left;
+  position: relative;
+  width: 44px;
+  height: 44px;
+  /* stylelint-disable-next-line declaration-property-value-allowed-list -- the glyph's ink on the text column; the rest of its 44 px reach overhangs the gutter */
+  margin-left: -11px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
-.media-transport-time {
+.media-transport-play:disabled { color: var(--dim); cursor: default; }
+.media-transport-play[data-playing="true"] .media-transport-glyph-play,
+.media-transport-play:not([data-playing="true"]) .media-transport-glyph-pause {
+  display: none;
+}
+
+.media-transport-track {
+  position: relative;
+  height: 44px;
+  min-width: 0;
+}
+.media-transport-wave {
+  position: absolute;
+  inset: 2px 0;
+  width: 100%;
+  height: 40px;
+  overflow: visible;
+  pointer-events: none;
+}
+.media-transport-wave path {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 2px;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+/* The played part, the same shape lit; media-transport.js clips it to the
+   position. */
+.media-transport-wave-played path { stroke: var(--accent); }
+.media-transport-track:has(.media-transport-seek:disabled) .media-transport-wave { opacity: .42; }
+
+/* The real range input lies over the line: a finger drags anywhere on it,
+   and the keyboard and screen readers get a slider. */
+.media-transport-seek {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.media-transport-seek:disabled { cursor: default; }
+.media-transport-track:has(.media-transport-seek:focus-visible) {
+  outline: 2px solid var(--line-strong);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+
+.media-transport-times {
+  grid-column: 2;
+  display: flex;
+  justify-content: space-between;
+  /* stylelint-disable-next-line declaration-property-value-allowed-list -- tucks the times under the waveform's drawn foot, inside the line's 44 px reach */
+  margin-top: -6px;
   color: var(--muted);
   font-size: var(--font-support);
+  line-height: var(--leading-tight);
   font-variant-numeric: tabular-nums;
 }

@@ -45,25 +45,7 @@
   font-size: var(--font-body);
 }
 
-.local-file-transport {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-related);
-}
-.local-file-transport[hidden] { display: none; }
-.local-file-play {
-  min-width: 44px;
-  min-height: 44px;
-  font-size: var(--font-body);
-  font-weight: var(--weight-strong);
-  text-align: left;
-}
-.local-file-time {
-  color: var(--muted);
-  font-size: var(--font-support);
-  font-variant-numeric: tabular-nums;
-}
+/* The transport row (play, position, time) is media-transport.css. */
 .local-file-note:empty { display: none; }
 
 /* Same row as the Mic gain control: a collapsed line that opens to sliders. */

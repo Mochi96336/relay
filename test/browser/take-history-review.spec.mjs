@@ -33,6 +33,26 @@ const initialHistory = () => [
   historyEntry('recording-0658', 6, 58, 35_000),
 ];
 
+// One second of 8 kHz 8-bit silence: a real file for the player to read, so
+// a missing one (404) never puts "can't be played" over the notice under test.
+function silentWav(seconds = 1, rate = 8000) {
+  const samples = seconds * rate;
+  const wav = Buffer.alloc(44 + samples, 0x80);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(36 + samples, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(rate, 24);
+  wav.writeUInt32LE(rate, 28);
+  wav.writeUInt16LE(1, 32);
+  wav.writeUInt16LE(8, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(samples, 40);
+  return wav;
+}
+
 async function installTakeHistoryHarness(page) {
   await page.addInitScript(() => {
     localStorage.setItem('relay.locale.v1', 'zh-Hant');
@@ -90,6 +110,11 @@ async function installTakeHistoryHarness(page) {
   });
 
   await page.route('https://www.youtube.com/**', (route) => route.abort());
+  await page.route('**/takes/*.wav*', (route) => route.fulfill({
+    status: 200,
+    contentType: 'audio/wav',
+    body: silentWav(),
+  }));
   await page.goto(LIVE_URL, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#take-history-panel', { state: 'attached' });
   await expect(page.locator('#last-take-review')).toBeHidden();
@@ -267,6 +292,61 @@ test('Take History is review-first without changing newest-first selection seman
   await publishHistory(page, []);
   await expect(review).toBeHidden();
   await expect(page.locator('#last-take')).toBeHidden();
+});
+
+test('a recording plays through the page transport, never the browser player', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installTakeHistoryHarness(page);
+  await publishHistory(page, initialHistory());
+  await openHistory(page);
+
+  const player = page.locator('#recording-player');
+  const play = page.locator('#take-play');
+  const seek = page.locator('#take-seek');
+  const time = page.locator('#take-time');
+
+  expect(await player.getAttribute('controls')).toBeNull();
+  await expect(player).toBeHidden();
+  await expect(play).toHaveText('播放');
+  // The file's own length once read (the harness serves one second).
+  await expect(time).toHaveText('0:00 / 0:01');
+  await expect(seek).toBeEnabled();
+  await expect(seek).toHaveAttribute('aria-valuetext', '0:00 / 0:01');
+  await expect(page.locator('#take-transport')).toHaveAttribute('aria-label', '所選錄音播放');
+  expect((await play.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  expect((await page.locator('#take-transport').boundingBox()).height).toBeGreaterThanOrEqual(44);
+
+  // Holding the Mic, the press is refused before play(): nothing starts.
+  await page.evaluate(() => {
+    window.takePlays = 0;
+    document.querySelector('#recording-player').addEventListener('play', () => { window.takePlays += 1; });
+    window.dispatchEvent(new CustomEvent('relay-microphone-local-state', { detail: { active: true } }));
+  });
+  await play.click();
+  await expect(page.locator('.take-history-notice')).toHaveText('拿著 Mic 時不能播放錄音。');
+  expect(await page.evaluate(() => window.takePlays)).toBe(0);
+  await expect(play).toHaveText('播放');
+
+  // Mic down: the notice goes, the press plays, and the word becomes Pause.
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('relay-microphone-local-state', { detail: { active: false } })));
+  await expect(page.locator('.take-history-notice')).toHaveText('');
+  await play.click();
+  await expect(player).toHaveJSProperty('paused', false);
+  await expect(play).toHaveText('暫停');
+  await page.evaluate(() => window.relayI18n.setLocale('en', { persist: false }));
+  await expect(play).toHaveText('Pause');
+  await expect(page.locator('#take-transport')).toHaveAttribute('aria-label', 'Selected recording playback');
+  await page.evaluate(() => window.relayI18n.setLocale('zh-Hant', { persist: false }));
+  await play.click();
+  await expect(player).toHaveJSProperty('paused', true);
+  await expect(play).toHaveText('播放');
+
+  // A file that can't be read says so in the notice line.
+  await page.route('**/takes/recording-0658.wav*', (route) => route.fulfill({ status: 404, body: '' }));
+  await page.locator('[data-take-id="recording-0658"]').click();
+  await expect(page.locator('.take-history-notice')).toHaveText('這段錄音無法播放。');
+  await page.locator('[data-take-id="recording-0712"]').click();
+  await expect(page.locator('.take-history-notice')).toHaveText('');
 });
 
 test('Take History review-first sheet stays readable on desktop', async ({ page }) => {

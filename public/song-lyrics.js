@@ -12,8 +12,14 @@ let roomVideoId = null;
 let request = null;
 let retryTimer = null;
 let lookupState = 'idle';
+// The lookup gave up on errors that may pass (network, 409, 5xx), not on an answer.
+let failedTransiently = false;
 let httpStatus = null;
 let open = false;
+// When the Relay last answered that this song has no lyrics. It keeps that
+// answer five minutes (src/song-lyrics.ts), then asks the lyrics service again.
+const MISSING_KEPT_MS = 5 * 60_000;
+let missingAtMs = 0;
 
 // On a wide screen, lyrics that would be cramped in the room's column (fewer
 // than six lines, e.g. while the playback holder sings under the YouTube
@@ -114,6 +120,7 @@ async function load(song, retriesLeft = 2) {
     }
     if (!response.ok) {
       lookupState = 'failed';
+      failedTransiently = false;
       render();
       return;
     }
@@ -125,10 +132,12 @@ async function load(song, retriesLeft = 2) {
       source.hidden = !source.textContent;
     }
     lookupState = result.lyrics?.text ? 'available' : 'missing';
+    missingAtMs = Date.now();
     render();
   } catch {
     if (controller !== request) return;
     lookupState = retriesLeft > 0 ? 'retrying' : 'failed';
+    failedTransiently = retriesLeft <= 0;
     render();
     if (retriesLeft > 0) {
       retryTimer = setTimeout(() => load(song, retriesLeft - 1), retryDelay);
@@ -141,12 +150,18 @@ async function load(song, retriesLeft = 2) {
 function selectSong() {
   const next = songStage.dataset.localFile !== 'on'
     && typeof roomVideoId === 'string' && /^[A-Za-z0-9_-]{11}$/.test(roomVideoId) ? roomVideoId : null;
-  if (next === videoId) return;
+  if (next === videoId) {
+    // Room updates come often: only an expired answer of no lyrics is asked
+    // again here, never a failing service.
+    if (missingExpired()) retryAfterRecovery();
+    return;
+  }
 
   request?.abort();
   request = null;
   clearTimeout(retryTimer);
   videoId = next;
+  failedTransiently = false;
   lookupState = next ? 'loading' : 'idle';
   httpStatus = null;
   open = false;
@@ -156,6 +171,27 @@ function selectSong() {
   render();
   if (videoId) void load(videoId);
 }
+
+// Retries are spent within a minute or so; a lookup that gave up on a
+// passing error asks again when the phone is back online or the page is
+// looked at again. So does an answer of no lyrics, once the Relay no longer keeps
+// it (then also when the room says the same song again): lyrics added since
+// are found.
+function missingExpired() {
+  return lookupState === 'missing' && Date.now() - missingAtMs > MISSING_KEPT_MS;
+}
+
+function retryAfterRecovery() {
+  if (!videoId) return;
+  if (!(lookupState === 'failed' && failedTransiently) && !missingExpired()) return;
+  if (document.visibilityState === 'hidden') return;
+  failedTransiently = false;
+  lookupState = 'loading';
+  render();
+  void load(videoId);
+}
+window.addEventListener('online', retryAfterRecovery);
+document.addEventListener('visibilitychange', retryAfterRecovery);
 
 window.addEventListener('relay:playback-view', ({ detail }) => {
   roomVideoId = detail?.room?.videoId ?? null;

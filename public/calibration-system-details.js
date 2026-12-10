@@ -182,6 +182,10 @@ function initialize() {
     }, 1_000);
   }
 
+  // The handler below reads only these; without a subscription Relay sends
+  // this socket every broadcast, room song status included.
+  const CALIBRATION_DETAILS_BROADCAST_TYPES = ['timing-calibration-status', 'youtube-timeline-status'];
+
   function connect() {
     if (!diagnosticsPanel.open || typeof WebSocket !== 'function') return;
     if (socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
@@ -191,6 +195,7 @@ function initialize() {
     next.addEventListener('open', () => {
       if (socket !== next) return;
       sendParticipantAuthentication(next);
+      next.send(JSON.stringify({ type: 'broadcast-subscribe', types: CALIBRATION_DETAILS_BROADCAST_TYPES }));
       request();
       refreshTimer = setInterval(request, REFRESH_MS);
     });

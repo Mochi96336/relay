@@ -216,10 +216,8 @@ body:has(.take-history-panel[open]) {
   font-weight: var(--weight-regular);
 }
 
-.take-history-review audio {
-  width: 100%;
-  max-width: 100%;
-  display: block;
+.take-history-review .media-transport {
+  min-width: 0;
 }
 
 .take-history-review-footer {

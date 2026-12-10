@@ -1,0 +1,24 @@
+/* Playing a sound on this phone has one look wherever it is: the play word,
+   the position line, the time. Used by the local file (local-file-ui.js) and
+   by a recording under review (take-history.js). Each keeps its own <audio>
+   engine; neither shows the browser's own player, whose look the browser
+   decides (a light capsule on a dark page) and whose menu repeats Download. */
+.media-transport {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-related);
+}
+.media-transport[hidden] { display: none; }
+.media-transport-play {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: var(--font-body);
+  font-weight: var(--weight-strong);
+  text-align: left;
+}
+.media-transport-time {
+  color: var(--muted);
+  font-size: var(--font-support);
+  font-variant-numeric: tabular-nums;
+}

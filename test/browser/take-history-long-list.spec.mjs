@@ -129,6 +129,7 @@ test('keyboard selection of a deep recording moves focus with the revealed revie
 
   const target = page.locator('[data-take-id="recording-17"]');
   const player = page.locator('#recording-player');
+  const play = page.locator('#take-play');
 
   await target.focus();
   await scrollReviewOutOfView(page);
@@ -136,7 +137,7 @@ test('keyboard selection of a deep recording moves focus with the revealed revie
 
   await expect(target).toHaveAttribute('aria-pressed', 'true');
   await expect(player).toHaveAttribute('src', /recording-17\.wav/);
-  await expect(player).toBeFocused();
+  await expect(play).toBeFocused();
   await expectReviewVisibleInSheet(page);
 
   const activeControlVisible = await page.evaluate(() => {
@@ -144,7 +145,7 @@ test('keyboard selection of a deep recording moves focus with the revealed revie
     const sheetRect = document.querySelector('.take-history-sheet').getBoundingClientRect();
     const headingRect = document.querySelector('.take-history-panel-heading').getBoundingClientRect();
     const activeRect = active?.getBoundingClientRect();
-    return active?.id === 'recording-player'
+    return active?.id === 'take-play'
       && activeRect
       && activeRect.top >= headingRect.bottom - 1
       && activeRect.bottom <= sheetRect.bottom + 1;

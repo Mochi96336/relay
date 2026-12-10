@@ -277,7 +277,9 @@ body:has(.system-panel[open]) {
 
 .panel-done {
   align-self: center;
+  min-width: 44px;
   min-height: 44px;
+  text-align: right;
   margin-top: calc(-1 * var(--space-related));
   margin-bottom: calc(-1 * var(--space-related));
   padding-left: var(--space-item);

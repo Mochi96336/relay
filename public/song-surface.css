@@ -43,17 +43,10 @@
 }
 .song-device-note[hidden] { display: none; }
 
-/* Changing the room song is a primary action for the current playback holder,
-   anyone in a Mic-free room, or the Mic owner recovering a lost player. Keep
-   its touch target substantial; authority still comes from JS/server. */
+/* Change song only opens the editor; the commit is Load (DESIGN §3). So it
+   is a word like Lyrics beside it, with the same 44 px reach and no outline.
+   Authority still comes from JS/server. */
 #change-youtube {
-  min-height: 44px;
-  padding: 0 var(--space-related);
-  border: 1px solid rgba(255, 255, 255, .10);
-  border-radius: var(--radius-round);
-  color: #d4d5d8;
-  font-size: var(--font-body);
-  line-height: var(--leading-tight);
   white-space: nowrap;
 }
 #change-youtube[hidden] { display: none; }
@@ -272,7 +265,8 @@
   border: none;
 }
 
-#show-song-lyrics {
+#show-song-lyrics,
+#change-youtube {
   min-height: 44px;
   min-width: 44px;
   color: #a9a9ae;

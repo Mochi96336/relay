@@ -29,6 +29,35 @@ test('singer state uses production forced Room sound and Mic ownership projectio
   await expect(page.locator('#live-state-title')).toHaveText('你正在唱');
   await expect(page.locator('#release-mic')).toBeVisible();
   await expect(page.locator('#release-mic')).toHaveText('放 Mic');
+  // Release Mic ends the singer's sentence, in the look of Release second Mic,
+  // on the sentence's baseline; no row of its own under the band.
+  await expect(page.locator('.mic-actions')).toBeHidden();
+  const sentence = await page.evaluate(() => {
+    const title = document.querySelector('#live-state-title');
+    const release = document.querySelector('#release-mic');
+    const titleBox = title.getBoundingClientRect();
+    const releaseBox = release.getBoundingClientRect();
+    const style = getComputedStyle(release);
+    const halo = getComputedStyle(release, '::before');
+    const baseline = (node) => {
+      const probe = document.createElement('span');
+      probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+      node.append(probe);
+      const y = probe.getBoundingClientRect().top;
+      probe.remove();
+      return y;
+    };
+    return {
+      after: releaseBox.left >= titleBox.right,
+      baselineGap: Math.abs(baseline(title) - baseline(release)),
+      weight: style.fontWeight,
+      reach: releaseBox.height + parseFloat(halo.top) * -2,
+    };
+  });
+  expect(sentence.after).toBe(true);
+  expect(sentence.baselineGap).toBeLessThanOrEqual(1);
+  expect(Number(sentence.weight)).toBeGreaterThanOrEqual(600);
+  expect(sentence.reach).toBeGreaterThanOrEqual(44);
   await expect(page.locator('#listen-toggle .room-sound-icon')).toHaveCount(1);
   await expect(page.locator('#listen-toggle')).not.toContainText('暫停中');
   await expect(page.locator('#listen-adjust-state')).toHaveText('唱歌時暫停');
@@ -59,7 +88,7 @@ test('with no song and someone else singing, the song card stays and says so', a
   expect(Math.round(words.x)).toBe(Math.round(box.x));
 });
 
-test('Retry Mic is the Mic line in the band\'s place, with Release Mic under it', async ({ page }) => {
+test('Retry Mic is the Mic line in the band\'s place, with Release Mic at the end of the sentence', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openState(page, 'mic-retry');
 
@@ -80,8 +109,8 @@ test('Retry Mic is the Mic line in the band\'s place, with Release Mic under it'
   expect(Math.round(box.x)).toBe(0);
   expect(Math.round(box.width)).toBe(390);
   expect(box.height).toBeGreaterThanOrEqual(44);
-  expect(release.y).toBeGreaterThanOrEqual(box.y + box.height);
-  expect(Math.round(release.x)).toBe(Math.round(title.x));
+  expect(release.y + release.height).toBeLessThanOrEqual(box.y);
+  expect(release.x).toBeGreaterThan(title.x + title.width);
 });
 
 test('recording reconnect stays distinct from stale room truth on an OPEN status transport', async ({ page }) => {

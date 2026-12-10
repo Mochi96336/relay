@@ -6,7 +6,7 @@ import {
 
 export type TakeLifecycle = 'idle' | 'recording' | 'finalizing' | 'ready' | 'failed';
 
-export type TakeStopReason = 'user' | 'mix-ended' | 'server-shutdown';
+export type TakeStopReason = 'user' | 'mix-ended' | 'server-shutdown' | 'storage-full';
 
 export type TakeSongSnapshot = {
   // Null is an intentional voice-only Take, not a missing required field.
@@ -285,7 +285,7 @@ export class TakeSession {
     take.endedAtMs = input.endedAtMs;
     take.stoppedByParticipantId = input.stoppedByParticipantId;
     take.stopReason = input.stopReason;
-    const settledQuality = input.stopReason === 'mix-ended'
+    const settledQuality = input.stopReason === 'mix-ended' || input.stopReason === 'storage-full'
       ? markTakeQualityInterrupted(input.quality)
       : input.quality;
     take.quality = cloneQuality(settledQuality);

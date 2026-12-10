@@ -82,8 +82,7 @@ function syncVocalGain() {
 }
 
 function renderMenu() {
-  const blocked = roomHasDuet ? 'localFile.blockedDuet'
-    : roomSongPlaying && !localFileMix.active ? 'localFile.blockedSong' : null;
+  const blocked = openBlockedReason();
   openButton.disabled = blocked !== null;
   openNote.textContent = blocked ? t(blocked) : '';
 }
@@ -148,6 +147,23 @@ function showDuetNotice(key) {
   render();
 }
 
+// A file that opens after all answers the earlier refusal: closing it later
+// must not bring that refusal back for the rest of its eight seconds.
+function clearDuetNotice() {
+  duetNoticeKey = null;
+  clearTimeout(duetNoticeTimer);
+  duetNoticeTimer = null;
+}
+
+/** Why the menu cannot open a file now, or null. The picker's answer uses the same rule. */
+function openBlockedReason() {
+  if (roomHasDuet) return 'localFile.blockedDuet';
+  // A file already open may be replaced while the room's song plays: it is
+  // held like the one it replaces and starts only once that song stops.
+  if (roomSongPlaying && !localFileMix.active) return 'localFile.blockedSong';
+  return null;
+}
+
 function renderDuetNotice() {
   title.textContent = '';
   source.textContent = t('localFile.label');
@@ -185,17 +201,15 @@ fileInput.addEventListener('change', () => {
   const file = fileInput.files?.[0];
   fileInput.value = '';
   if (!file) return;
-  // The picker may have been open while a second singer joined: a local file
-  // and a duet cannot share the room, and the singer already in stays.
-  if (roomHasDuet) {
-    showDuetNotice('localFile.blockedDuet');
+  // The picker may have been open while a second singer joined (a local file
+  // and a duet cannot share the room, and the singer already in stays) or
+  // while the room's song started. It answers by the menu's own rule.
+  const blocked = openBlockedReason();
+  if (blocked) {
+    showDuetNotice(blocked);
     return;
   }
-  // Likewise the room's song may have started while the picker was open.
-  if (roomSongPlaying) {
-    showDuetNotice('localFile.blockedSong');
-    return;
-  }
+  clearDuetNotice();
   transientNote = null;
   localFileMix.open(file);
   readShape(file);

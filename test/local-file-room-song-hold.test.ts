@@ -7,9 +7,10 @@ const ui = await readFile(new URL('../public/local-file-ui.js', import.meta.url)
 
 test('while the room song plays, the local file cannot start again and says why', () => {
   assert.match(ui, /const heldByRoom = roomSongPlaying && !playing;/);
-  assert.match(ui, /playButton\.disabled = !playing && \(!ready \|\| heldByRoom\);/);
+  // The transport (media-transport.js) disables Play when it is not playable.
+  assert.match(ui, /playable: ready && !heldByRoom,/);
   assert.match(ui, /heldByRoom \? t\('localFile\.blockedSong'\)/);
-  assert.match(ui, /playButton\.addEventListener\('click'[\s\S]*?if \(roomSongPlaying\) return;\s*syncVocalGain\(\);\s*void localFileMix\.play\(\);/,
+  assert.match(ui, /onToggle: \(\) => \{[\s\S]*?if \(roomSongPlaying\) return;\s*syncVocalGain\(\);\s*void localFileMix\.play\(\);/,
     'a click that slips past the disabled button still cannot start it');
 });
 

@@ -107,9 +107,16 @@
           <div id="last-take-review" class="take-review" hidden>
             <audio id="recording-player" preload="metadata"></audio>
             <div id="take-transport" class="media-transport" role="group" aria-label="所選錄音播放">
-              <button id="take-play" class="text-action media-transport-play" type="button">播放</button>
-              <input id="take-seek" class="adjust-range" type="range" min="0" max="0" step="any" value="0" disabled aria-label="播放位置" />
-              <span id="take-time" class="media-transport-time">0:00 / --:--</span>
+              <button id="take-play" class="media-transport-play" type="button" aria-label="Play">
+                <svg class="media-transport-glyph-play" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.4-6.8a.8.8 0 0 0 0-1.4L9.2 4.5a.8.8 0 0 0-1.2.7z" /></svg>
+                <svg class="media-transport-glyph-pause" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M8.5 5.5v13M15.5 5.5v13" /></svg>
+              </button>
+              <div class="media-transport-track">
+                <svg class="media-transport-wave" viewBox="0 0 320 40" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 20H320" /></svg>
+                <svg class="media-transport-wave media-transport-wave-played" viewBox="0 0 320 40" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 20H320" /></svg>
+                <input id="take-seek" class="media-transport-seek" type="range" min="0" max="0" step="any" value="0" disabled aria-label="Position" />
+              </div>
+              <div class="media-transport-times" aria-hidden="true"><span class="media-transport-elapsed">0:00</span><span id="take-time" class="media-transport-remaining">--:--</span></div>
             </div>
             <a id="download-recording" class="take-download text-action" download>下載 WAV</a>
           </div>

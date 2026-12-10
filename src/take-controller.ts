@@ -20,6 +20,7 @@ import {
   pruneTakeArtifacts,
   takeStorageBudget,
   takeStoragePolicyFromEnv,
+  type RemovedTake,
   type TakeStoragePolicy,
 } from './take-storage.js';
 import { WavTakeWriter } from './wav-take-writer.js';
@@ -164,6 +165,8 @@ export class TakeController {
     timingDivergenceToleranceMs?: number;
     onChange?: (status: TakeControllerStatusPayload) => void;
     onStorageError?: (error: unknown) => void;
+    /** Takes retention deleted; logged as `[take-retention]` by default. */
+    onTakesRemoved?: (removed: readonly RemovedTake[]) => void;
   }) {
     this.storagePolicy = options.storagePolicy ?? takeStoragePolicyFromEnv();
     this.library = new TakeLibrary({
@@ -173,7 +176,7 @@ export class TakeController {
 
     let storagePreparationSucceeded = false;
     try {
-      prepareTakeStorage(this.options.directory, this.storagePolicy);
+      this.reportTakesRemoved(prepareTakeStorage(this.options.directory, this.storagePolicy).removedTakes);
       storagePreparationSucceeded = true;
     } catch (error) {
       let startupError: unknown = error;
@@ -252,6 +255,7 @@ export class TakeController {
     try {
       if (!this.storagePrepared) {
         const prepared = prepareTakeStorage(this.options.directory, this.storagePolicy, nowMs);
+        this.reportTakesRemoved(prepared.removedTakes);
         this.library.prepare();
         this.refreshHistoryCache();
         this.storagePrepared = true;
@@ -682,11 +686,12 @@ export class TakeController {
         const preserveFileName = current ? `${current.takeId}.wav` : null;
         let pruneFailure: { error: unknown } | null = null;
         try {
-          await pruneTakeArtifacts(
+          const pruned = await pruneTakeArtifacts(
             this.options.directory,
             this.storagePolicy,
             preserveFileName,
           );
+          this.reportTakesRemoved(pruned.removedTakes);
         } catch (error) {
           pruneFailure = { error };
         }
@@ -730,6 +735,30 @@ export class TakeController {
 
   private replaceHistoryCache(history: readonly TakeLibraryEntry[]) {
     this.historyCache = Object.freeze(history.map((entry) => structuredClone(historyItem(entry))));
+  }
+
+  /**
+   * Retention deletes a Take for good (takes/ is not backed up), so each one
+   * is journaled: which, why, how old and how big. Before this only stems
+   * logged their pruning, and two reference Takes kept for an A/B listen
+   * aged out with no trace.
+   */
+  private reportTakesRemoved(removed: readonly RemovedTake[]) {
+    if (removed.length === 0) return;
+    if (this.options.onTakesRemoved) {
+      this.options.onTakesRemoved(removed);
+      return;
+    }
+    const nowMs = Date.now();
+    for (const take of removed) {
+      console.log('[take-retention]', JSON.stringify({
+        event: 'removed',
+        takeId: take.takeId,
+        reason: take.reason,
+        ageDays: Math.round(((nowMs - take.mtimeMs) / 86_400_000) * 10) / 10,
+        sizeMb: Math.round(take.sizeBytes / 1e5) / 10,
+      }));
+    }
   }
 
   private reportStorageError(error: unknown) {

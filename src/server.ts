@@ -53,6 +53,7 @@ import {
 } from './relay-status-projection.js';
 import { createRelayHttpServer } from './relay-http-server.js';
 import { createSongLyricsLookup } from './song-lyrics.js';
+import { SocketMessageBudget } from './socket-message-budget.js';
 import { createRelayBuildTracker, validPageBuild } from './relay-build.js';
 import { createRelayQueryProtocol } from './relay-query-protocol.js';
 import { loadMonitorOpusEncoder } from './monitor-opus.js';
@@ -4323,6 +4324,30 @@ function messageHandlingFailed(socket: RelaySocket, type: unknown, error: unknow
   messageErrorsSuppressed = 0;
 }
 
+/**
+ * A socket that spends its text-message budget (socket-message-budget.ts) is
+ * cut off at once: terminate, not close, so a client that stopped reading
+ * cannot hold its unsent replies for the close handshake. Logged at most
+ * every 10 s, with how many were cut meanwhile.
+ */
+let messageBudgetLoggedAtMs = Number.NEGATIVE_INFINITY;
+let messageBudgetCutsSuppressed = 0;
+function messageBudgetExceeded(socket: RelaySocket) {
+  socket.terminate();
+  const nowMs = performance.now();
+  if (nowMs - messageBudgetLoggedAtMs < MESSAGE_ERROR_LOG_MS) {
+    messageBudgetCutsSuppressed += 1;
+    return;
+  }
+  messageBudgetLoggedAtMs = nowMs;
+  console.warn('[message-budget]', JSON.stringify({
+    participant: socket.participantId ? participantLogLabel(socket.participantId) : null,
+    role: socket.role ?? null,
+    suppressed: messageBudgetCutsSuppressed,
+  }));
+  messageBudgetCutsSuppressed = 0;
+}
+
 let shuttingDown = false;
 
 wss.on('connection', (rawSocket, request) => {
@@ -4340,8 +4365,18 @@ wss.on('connection', (rawSocket, request) => {
     return;
   }
 
+  // Text only: the Mic's PCM arrives as binary at 50 frames/s, and how far
+  // ahead of real time it may run is the audio session's to bound.
+  const messageBudget = new SocketMessageBudget(performance.now());
+  let cutOff = false;
   socket.on('message', (data, isBinary) => {
     if (shuttingDown) return;
+    if (cutOff) return;
+    if (!isBinary && !messageBudget.take(performance.now())) {
+      cutOff = true;
+      messageBudgetExceeded(socket);
+      return;
+    }
     let type: unknown = isBinary ? 'binary' : null;
     try {
       handleSocketMessage(data as Buffer, isBinary, (messageType) => { type = messageType; });

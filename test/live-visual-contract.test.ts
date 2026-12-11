@@ -185,3 +185,17 @@ test('Record, Stop, the People name and Done reach 44 px both ways (DESIGN §10)
   assert.match(actions, /#start-recording \{[^}]*?text-align: left;/);
   assert.match(ia, /\.panel-done \{[^}]*?text-align: right;/);
 });
+
+test('Chinese keeps the font\'s own spacing where Latin text is tracked', () => {
+  const style = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
+  const all = ['style', 'live-composition', 'song-surface', 'local-file', 'take-history', 'people-ui', 'system-details']
+    .map((name) => readFileSync(new URL(`../public/${name}.css`, import.meta.url), 'utf8')).join('\n');
+  const reset = style.match(/:lang\(zh\) :is\(([^)]*)\) \{\s*letter-spacing: normal;/)?.[1] ?? '';
+  const covered = reset.split(',').map((s) => s.trim()).filter(Boolean);
+  // Every text rule with its own tracking is reset in Chinese. The room mark
+  // (Relay) and the ••• glyph are not words in a locale.
+  const tracked = [...all.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{[^}]*letter-spacing:\s*(?![\s]|normal)[^;]+;/g)]
+    .flatMap(([, selector]) => selector.split(',').map((s) => s.trim()))
+    .filter((s) => !/room-mark|:lang/.test(s));
+  for (const selector of tracked) assert.ok(covered.includes(selector), `${selector} keeps its tracking in Chinese`);
+});

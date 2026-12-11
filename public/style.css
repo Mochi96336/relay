@@ -423,3 +423,21 @@ body[data-choir-guest="joined"] #start-publisher { display: none !important; }
   .youtube-readout span { text-align: left; }
   .takeover-row .inline-actions { display: grid; grid-template-columns: 1fr 1fr; }
 }
+
+/* Tracking is set for Latin letters: wide for small labels, tight for large
+   titles. A Chinese glyph already fills its em square, so the same tracking
+   pulled 歌曲 apart into two words and crowded the titles. In Chinese these
+   keep the font's own spacing. */
+:lang(zh) :is(
+  .section-label,
+  .identity-label,
+  .voice-copy strong,
+  .song-heading-title,
+  .song-observer-meta strong,
+  .local-file-title,
+  .take-history-heading-copy strong,
+  .people-popover-title,
+  .diagnostic-group
+) {
+  letter-spacing: normal;
+}

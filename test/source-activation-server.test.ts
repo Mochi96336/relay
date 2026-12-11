@@ -26,10 +26,20 @@ const FAST = {
 };
 const ROBOT = { ...FAST, ...QUICK_PROBE };
 
-/** Sends real-time 20 ms frames, as a live capture would, until stopped. */
+/**
+ * Sends real-time 20 ms frames, as a live capture would, until stopped: one
+ * second of the pulse train, looped. A 20 ms train on its own is exact zeros
+ * (its first pulse is 50 ms in), and a Mic capture of exact zeros holds the
+ * probe for up to 15 s once its first audibility window closes.
+ */
 function streamLive(client: RelayClient, gain: number) {
-  const frame = toInt16(pulseTrain(960, RATE, 5), gain);
-  const timer = setInterval(() => client.sendPcm(frame), 20);
+  const capture = toInt16(pulseTrain(RATE, RATE, 5), gain);
+  const frameBytes = (RATE / 50) * 2;
+  let offset = 0;
+  const timer = setInterval(() => {
+    client.sendPcm(capture.subarray(offset, offset + frameBytes));
+    offset = (offset + frameBytes) % capture.length;
+  }, 20);
   return () => clearInterval(timer);
 }
 

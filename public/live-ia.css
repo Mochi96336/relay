@@ -489,8 +489,8 @@ body .song-observer {
 body .song-observer-meta {
   flex-direction: row;
   flex-wrap: wrap;
-  /* The second line (artist · time) sits centred under the title. */
-  justify-content: center;
+  /* The second line (artist · time) starts where the title does. */
+  justify-content: flex-start;
   align-content: center;
   align-items: baseline;
   column-gap: 0;
@@ -511,7 +511,7 @@ body .song-observer-meta > .song-observer-author:not([hidden]) + #room-song-time
 body .song-observer-meta > .song-observer-status:not([hidden])::before {
   content: " · ";
   white-space: pre;
-  color: #6f7279;
+  color: var(--dim);
 }
 body .song-observer[data-sound-held="true"] .song-observer-meta > span {
   display: none;
@@ -544,7 +544,7 @@ body .song-stage[data-playback-role="empty"]:has(> .song-observer[hidden]):not([
   align-items: center;
   border: 1px solid rgba(255, 255, 255, .07);
   border-radius: var(--radius-card);
-  background: #0b0c0e;
+  background: var(--surface);
 }
 body .song-stage[data-playback-role="empty"]:has(> .song-observer[hidden]):not([data-local-file="on"]) > .youtube-form:not([hidden]) input,
 body .song-stage[data-playback-role="empty"]:has(> .song-observer[hidden]):not([data-local-file="on"]) > .youtube-form:not([hidden]) #load-youtube {
@@ -564,8 +564,8 @@ body .song-stage[data-playback-role="connecting"] #song-device-note {
   display: none !important;
 }
 
-/* The browser-held hint shares the card's second line, so it centres too. */
-body .song-observer-meta > .room-sound-hint { text-align: center; }
+/* The browser-held hint shares the card's second line, so it starts there too. */
+body .song-observer-meta > .room-sound-hint { text-align: left; }
 
 /* The singer's title block keeps its height whatever it says. The line under
    the title holds its line while empty (the room's state late, reconnecting:

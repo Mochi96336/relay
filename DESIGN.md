@@ -32,7 +32,7 @@ Large type and the accent belong to the current protagonist only (§4).
 
 ## 2. One card
 
-The song card is the only boxed surface on the page. It reads as the protagonist while listening and as a small player.
+The song card is the only boxed surface on the page. It reads as the protagonist while listening and as a small player. It is raised: `--surface`, lighter than the page, never darker, or it reads as a hole. Its artwork keeps the video's 16:9 frame whole and its own colour; it is the song itself, and the only colour on the page.
 
 Everything else is open and typographic. Separate things with spacing first, then alignment, then type, and only then with a hairline rule. A new region of content does not get a border, a fill and a radius of its own.
 

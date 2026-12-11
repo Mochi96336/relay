@@ -57,12 +57,14 @@
    that is silent says so, as a muted video does: a speaker over the artwork and
    a line under the time. Nothing is added around the card, so nothing moves;
    a press anywhere starts sound, the card is just where people look. */
+/* Over the artwork only, with the artwork's own corners. */
 .song-observer-sound-badge {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 92px;
+  top: var(--space-item);
+  left: var(--space-item);
+  width: 128px;
+  height: 72px;
+  border-radius: var(--radius-control);
   display: grid;
   place-items: center;
   color: #fff;
@@ -98,6 +100,7 @@
    it is silent, so it carries no sound badge or hint. */
 .song-observer[data-song="none"] {
   grid-template-columns: minmax(0, 1fr);
+  padding: 0;
   border: 0;
   background: transparent;
   cursor: auto;
@@ -110,34 +113,38 @@
   font-weight: var(--weight-regular);
 }
 
+/* The card is a surface: --surface, lighter than the page, as the popovers
+   are. It was #0b0c0e, darker than the page under it, and read as a hole.
+   The artwork keeps its 16:9 frame whole, at full colour: it is the song
+   itself (DESIGN §5), and the only colour on the page. */
 .song-observer {
   position: relative;
   width: 100%;
   min-height: 92px;
   overflow: hidden;
+  padding: var(--space-item);
   border: 1px solid rgba(255, 255, 255, .07);
   border-radius: var(--radius-card);
-  background: #0b0c0e;
+  background: var(--surface);
   display: grid;
-  grid-template-columns: 92px minmax(0, 1fr);
+  grid-template-columns: 128px minmax(0, 1fr);
+  column-gap: var(--space-related);
+  align-items: center;
 }
 .song-observer[hidden] { display: none; }
 .song-observer img {
   display: block;
-  width: 92px;
-  height: 100%;
-  min-height: 92px;
+  width: 128px;
+  height: 72px;
   object-fit: cover;
-  opacity: .76;
-  filter: saturate(.76) contrast(.94);
-  border-right: 1px solid rgba(255, 255, 255, .06);
+  border-radius: var(--radius-control);
 }
 .song-observer::after { display: none; }
 .song-observer-meta {
   position: static;
   z-index: 1;
   min-width: 0;
-  padding: var(--space-related) var(--space-related);
+  padding: 0 var(--space-tight) 0 0;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -158,7 +165,7 @@
   letter-spacing: -.025em;
 }
 .song-observer-meta span {
-  color: #aeb0b5;
+  color: var(--muted);
   font-size: var(--font-support);
   white-space: nowrap;
 }
@@ -166,11 +173,11 @@
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: #c2c3c7;
+  color: var(--muted);
   font-size: var(--font-support);
 }
 .song-observer-meta .song-observer-status {
-  color: #7e8188;
+  color: var(--muted);
   font-size: var(--font-support);
 }
 .song-observer-meta .song-observer-author[hidden],

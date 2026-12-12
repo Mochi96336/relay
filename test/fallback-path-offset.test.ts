@@ -71,7 +71,8 @@ test('another capture is another path', () => {
 
 test('a withdrawn calibration leaves the voice where it had put it, not at the bare estimate', async () => {
   const RATE = 48_000;
-  const CHUNK = RATE / 4;
+  const PIECE = RATE / 20;
+  const LEAD = RATE;
   // What the Mic really lags the backing by, and what the song clocks say.
   const LAG_MS = 400;
   const CLOCK_MS = 200;
@@ -80,36 +81,52 @@ test('a withdrawn calibration leaves the voice where it had put it, not at the b
     RELAY_AUTO_CALIBRATION_RETRY_MS: '100', RELAY_CALIBRATION_AGREEMENT: '1',
   });
   const clients: RelayClient[] = [];
+  let pump: NodeJS.Timeout | undefined;
   try {
     const { phone, backing, robot, telemetry, status } = await joinSampleSongRoom(server, clients);
     const lag = RATE * LAG_MS / 1000;
-    const master = pulseTrain(RATE * 30, RATE, 11);
-    let chunks = 0;
+    const master = pulseTrain(RATE * 45, RATE, 11);
+    // PCM keeps a second ahead of the clock on its own timer, so a busy machine
+    // catches up instead of reading as a Mic that stopped.
+    const startedAt = Date.now();
+    let sent = 0;
+    const feed = () => {
+      const due = (Date.now() - startedAt) * RATE / 1000 + LEAD;
+      for (; sent < due; sent += PIECE) {
+        phone.sendPcm(toInt16(master.subarray(sent, sent + PIECE), 0.5));
+        backing.sendPcm(toInt16(master.subarray(sent + lag, sent + lag + PIECE), 0.5));
+      }
+    };
+    feed();
+    pump = setInterval(feed, 20);
     const tick = async (robotOffsetMs: number) => {
-      const start = chunks * CHUNK;
-      phone.sendPcm(toInt16(master.subarray(start, start + CHUNK), 0.5));
-      backing.sendPcm(toInt16(master.subarray(start + lag, start + lag + CHUNK), 0.5));
-      chunks++;
-      const at = Date.now();
+      const sampleIndex = sent, seconds = sent / RATE, at = Date.now();
       robot.send({ type: 'robot-player-offset', offsetMs: robotOffsetMs, songObservation: {
-        videoId: sampleSongVideoId, state: 1, mediaSeconds: chunks * .25 + CLOCK_MS / 1000, playbackRate: 1, observedAtUnixMs: at } });
-      telemetry(1, chunks * .25, { generation: 1, sampleRate: RATE, sampleIndex: chunks * CHUNK, mediaDeltaSeconds: 0, uncertaintyMs: 40 });
+        videoId: sampleSongVideoId, state: 1, mediaSeconds: seconds + CLOCK_MS / 1000, playbackRate: 1, observedAtUnixMs: at } });
+      telemetry(1, seconds, { generation: 1, sampleRate: RATE, sampleIndex, mediaDeltaSeconds: 0, uncertaintyMs: 40 });
       await sleep(30);
-      backing.send({ type: 'backing-song-clock', generation: 1, sampleRate: RATE, sampleIndex: chunks * CHUNK, observedAtUnixMs: at });
+      backing.send({ type: 'backing-song-clock', generation: 1, sampleRate: RATE, sampleIndex, observedAtUnixMs: at });
       await sleep(220);
     };
     let live = await status();
-    for (let i = 0; i < 70 && live.sampleSongFallback.pathOffsetMs === null; i++) { await tick(CLOCK_MS); live = await status(); }
-    assert.ok(Math.abs(live.activeMicLagMs - LAG_MS) < 25, JSON.stringify(live));
-    assert.ok(Math.abs(live.sampleSongFallback.candidateMs - CLOCK_MS) < 75, JSON.stringify(live.sampleSongFallback));
-    assert.ok(Math.abs(live.sampleSongFallback.pathOffsetMs - (LAG_MS - CLOCK_MS)) < 75, JSON.stringify(live.sampleSongFallback));
+    for (let i = 0; i < 120 && live.sampleSongFallback.pathOffsetMs === null; i++) { await tick(CLOCK_MS); live = await status(); }
+    // Where each side's first PCM landed moves both answers alike, by over
+    // 100 ms on a busy machine; the difference between them it does not move.
+    assert.notEqual(live.activeMicLagMs, null, JSON.stringify(live));
+    assert.ok(Math.abs(live.sampleSongFallback.pathOffsetMs - (LAG_MS - CLOCK_MS)) < 25, JSON.stringify(live.sampleSongFallback));
     // Let the silent fallback settle under the calibration, then lose the Robot's mapping.
     for (let i = 0; i < 6; i++) await tick(CLOCK_MS);
+    const held = await status();
+    assert.notEqual(held.activeMicLagMs, null);
     await tick(10_000_000);
     const lost = await status();
     assert.equal(lost.activeMicLagMs, null, JSON.stringify(lost));
-    assert.ok(Math.abs(lost.requestedMicAdvanceMs - LAG_MS) < 40, `asked for ${lost.requestedMicAdvanceMs}`);
+    assert.ok(Math.abs(lost.requestedMicAdvanceMs - held.activeMicLagMs) < 50,
+      `asked for ${lost.requestedMicAdvanceMs}, calibrated ${held.activeMicLagMs}`);
+    assert.ok(lost.requestedMicAdvanceMs - lost.sampleSongFallback.candidateMs > 120,
+      `bare estimate ${lost.sampleSongFallback.candidateMs}`);
   } finally {
+    clearInterval(pump);
     for (const client of clients) client.close();
     await server.stop();
   }

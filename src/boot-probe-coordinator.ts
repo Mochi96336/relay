@@ -9,7 +9,7 @@ import { bootProbeTopologyReady } from './boot-probe-topology-admission-policy.j
 import { MAX_CAPTURE_GAP_MS, type CalibrationSession } from './calibration-session.js';
 import { locateProbe, PROBE_REFERENCE_MS } from './calibration-probe.js';
 import type { ProbeTarget } from './probe-lifecycle.js';
-import { implausibleProbeMatch } from './probe-match-plausibility.js';
+import { implausibleProbeMatch, weakMicMatchesAgree } from './probe-match-plausibility.js';
 import { probeScheduleTime, sanitizeProbeTimingDiagnostics } from './probe-timing-diagnostics.js';
 import type { TimingRuntime } from './timing-runtime.js';
 
@@ -44,6 +44,8 @@ type ProbeTimingEvidence = {
   correlation?: number;
   serverAnalyzedAtMs?: number;
 };
+type ProbeLeg = { targetSample: number; actualSample: number; correlation: number };
+type WeakMicLeg = ProbeLeg & { latencyMs: number; sessionGeneration: number; generation: number | null };
 type ProbeTimingSnapshot = Readonly<Partial<Record<ProbeTarget, Readonly<ProbeTimingEvidence>>>>;
 
 type ProbeAudio = Pick<AudioSession,
@@ -93,6 +95,8 @@ export class BootProbeCoordinator {
   private readonly timing: BootProbeHost['timing'];
   private readonly evidence: Partial<Record<ProbeTarget, ProbeTimingEvidence>> = {};
   private completedEvidence: Partial<Record<ProbeTarget, ProbeTimingEvidence>> | null = null;
+  /** Mic attempts of this run whose match was under the correlation threshold. */
+  private weakMicLegs: WeakMicLeg[] = [];
   private pageClockWait: { generation: number | null; sinceMs: number } | null = null;
 
   constructor(
@@ -120,10 +124,14 @@ export class BootProbeCoordinator {
     return this.runtime.completedContextMatches(context);
   }
 
-  abandon() { this.runtime.abandonRun(); }
+  abandon() {
+    this.runtime.abandonRun();
+    this.weakMicLegs = [];
+  }
 
   clear() {
     this.runtime.clear();
+    this.weakMicLegs = [];
     this.completedEvidence = null;
   }
 
@@ -184,6 +192,7 @@ export class BootProbeCoordinator {
       terminal: failure !== null,
     }));
     if (failure) {
+      this.weakMicLegs = [];
       this.timing.restoreCandidateKindToAuthority();
       this.calibration.failPreservingPrimed(failure.message);
       return;
@@ -349,6 +358,29 @@ export class BootProbeCoordinator {
     this.failAttempt(pending.target, reason, nowMs);
   }
 
+  /**
+   * Keeps a Mic match that was too weak on its own, or returns the stronger of
+   * it and an earlier one of this run that found the chime at the same place.
+   */
+  private agreedWeakMicLeg(leg: WeakMicLeg): ProbeLeg | null {
+    const earlier = this.weakMicLegs.find((other) => (
+      other.sessionGeneration === leg.sessionGeneration
+      && other.generation === leg.generation
+      && weakMicMatchesAgree(other, leg)
+    ));
+    if (!earlier) {
+      this.weakMicLegs.push(leg);
+      return null;
+    }
+    const stronger = earlier.correlation > leg.correlation ? earlier : leg;
+    console.log('[probe-attempts-agree]', JSON.stringify({
+      latencyMs: [earlier, leg].map((match) => Math.round(match.latencyMs)),
+      correlation: [earlier, leg].map((match) => Math.round(match.correlation * 1_000) / 1_000),
+      usedLatencyMs: Math.round(stronger.latencyMs),
+    }));
+    return stronger;
+  }
+
   private promote(
     mutateProbe: () => void,
     result: () => { micLagMs: number; confidence: number },
@@ -438,7 +470,16 @@ export class BootProbeCoordinator {
       );
     }
 
-    if (correlation < this.config.minCorrelation) {
+    let leg: ProbeLeg = { targetSample: analysis.targetSample, actualSample, correlation };
+    const agreed = analysis.target === 'mic' && correlation < this.config.minCorrelation
+      ? this.agreedWeakMicLeg({
+        ...leg, latencyMs,
+        sessionGeneration: analysis.sessionGeneration, generation: analysis.generation,
+      })
+      : null;
+    if (agreed !== null) {
+      leg = agreed;
+    } else if (correlation < this.config.minCorrelation) {
       // The attempt ran and the chime was not in the capture: with headphones it
       // never reaches the Mic, so trying again the same way will not find it.
       this.runtime.markAttemptUnheard(analysis.target);
@@ -449,7 +490,9 @@ export class BootProbeCoordinator {
       );
       return;
     }
-    const implausible = implausibleProbeMatch(analysis.target, correlation, latencyMs);
+    const implausible = agreed === null
+      ? implausibleProbeMatch(analysis.target, correlation, latencyMs)
+      : null;
     if (implausible !== null) {
       // A chance peak, not the chime: treated as not heard, like a weak correlation.
       this.runtime.markAttemptUnheard(analysis.target);
@@ -457,7 +500,6 @@ export class BootProbeCoordinator {
       return;
     }
 
-    const leg = { targetSample: analysis.targetSample, actualSample, correlation };
     const evidence = this.evidence[analysis.target];
     if (evidence && evidence.sessionGeneration === analysis.sessionGeneration
       && evidence.captureGeneration === analysis.generation) {
@@ -466,6 +508,7 @@ export class BootProbeCoordinator {
     }
 
     if (analysis.target === 'mic') {
+      this.weakMicLegs = [];
       this.runtime.setMicLeg({
         ...leg,
         sessionGeneration: this.audio.generation,

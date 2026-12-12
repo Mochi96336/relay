@@ -39,7 +39,7 @@ import { youtubeErrorMeansUnplayable } from '../shared/robot-player-errors.js';
 import { RobotPlayerErrorReport } from './robot-player-error-report.js';
 import { normalizeDisplayText } from '../shared/display-text.js';
 import { ProbeSilenceHold } from './probe-silence-hold.js';
-import { PROBE_PAUSE_MS, ProbeVoiceHold } from './probe-voice-hold.js';
+import { PROBE_PAUSE_HISTORY_MS, ProbeVoiceHold } from './probe-voice-hold.js';
 import { MicRuntime } from './mic-runtime.js';
 import { MicTransportGraceRuntime } from './mic-transport-grace-runtime.js';
 import { watchEventLoopStalls } from './event-loop-stall.js';
@@ -2263,7 +2263,7 @@ function noteRobotPlayerStatus(videoId: string | null, errorCode: number | null)
 /** Once the song plays the singer has no pause to wait for, and content calibration waits for the probe. */
 function probeWaitsForPause(nowMs: number) {
   if (roomSongPlaying(nowMs)) return false;
-  const count = Math.round((PROBE_PAUSE_MS * MIX_SAMPLE_RATE) / 1_000);
+  const count = Math.round((PROBE_PAUSE_HISTORY_MS * MIX_SAMPLE_RATE) / 1_000);
   const end = session.micTotalSamples;
   return probeVoiceHold.holds(() => session.readMic(Math.max(0, end - count), Math.min(count, end)), nowMs);
 }

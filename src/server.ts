@@ -1,5 +1,6 @@
 import { FallbackPlacement, FallbackTargetJournal, SampleSongFallback } from './sample-song-fallback.js';
 import { FallbackPathOffset } from './fallback-path-offset.js';
+import { MicPathMemory } from './mic-path-memory.js';
 import { CalibrationAuthorityJournal } from './calibration-authority-journal.js';
 import { RobotOffsetDelay } from './robot-offset-delay.js';
 import { ChoirRuntime, refuseChoirMessage } from './choir-runtime.js';
@@ -1805,7 +1806,8 @@ function timingCalibrationStatusPayload() {
     robotDeltaFresh: robotDeltaIsFresh(nowMs),
     robotContentTransition: robotContentTransitionStatus(nowMs),
     fallbackNetworkMs: alignment.networkCompensationMs,
-    sampleSongFallback: { candidateMs: sampleSongCandidateMs, pathOffsetMs: fallbackPathOffset.ms, selected: sampleSongSelected,
+    sampleSongFallback: { candidateMs: sampleSongCandidateMs, pathOffsetMs: fallbackOffset()?.ms ?? null,
+      pathOffsetFrom: fallbackOffset()?.from ?? null, selected: sampleSongSelected,
       held: fallbackPlacement.placed && !sampleSongSelected,
       active: fallbackPlacement.placed && alignment.calibratedMicLagMs === null, approximate: true,
       evidence: sampleSongFallback.diagnostics(nowMs) },
@@ -2031,6 +2033,22 @@ let sampleSongCandidateMs: number | null = null;
 let sampleSongSelected = false;
 const fallbackPlacement = new FallbackPlacement(MIC_WALK_LIMIT_MS);
 const fallbackPathOffset = new FallbackPathOffset();
+const micPathMemory = new MicPathMemory({
+  file: path.join(takeDir, 'balance', 'mic-paths.json'),
+  log: (event) => console.warn('[mic-fallback-offset]', JSON.stringify(event)),
+});
+
+/** What the fallback adds to sample/song: learned on this capture, else what this Mic needed before. */
+function fallbackOffset(): { ms: number; from: 'capture' | 'memory' } | null {
+  if (fallbackPathOffset.ms !== null) return { ms: fallbackPathOffset.ms, from: 'capture' };
+  const remembered = micPathMemory.predict(singingMicKey());
+  return remembered === null ? null : { ms: remembered, from: 'memory' };
+}
+
+/** Null until the singer's page has named its input device: the last key is then another singer's. */
+function singingMicKey() {
+  return micVoiceOwnerId !== null && micVoiceOwnerId === participants.micOwnerId ? micVoiceKey : null;
+}
 let robotSongObservation: Record<string, unknown> | null = null;
 let sampleSongEpoch: number | null = null;
 let sampleSongMicOwner: string | null = null;
@@ -2075,17 +2093,24 @@ function refreshLiveMicNetworkCompensation() {
     // is taken off either kind of alignment alike.
     calibratedAdvanceMs: calibratedMicLagMs === null ? null : session.requestedMicAdvanceMs + fineTuneMs,
   }, performance.now())) {
+    const micKey = singingMicKey();
+    const rounded = (ms: number | null) => ms === null ? null : Math.round(ms);
     console.warn('[mic-fallback-offset]', JSON.stringify({
       offsetMs: Math.round(fallbackPathOffset.ms!), candidateMs: Math.round(candidateMs!),
       calibrationKind: appliedCalibrationKind(),
+      rememberedMs: rounded(micPathMemory.predict(micKey)),
     }));
+    if (micKey !== null) {
+      const { sessionGeneration, micGeneration } = bootProbeContext();
+      micPathMemory.remember(micKey, `${sessionGeneration}:${micGeneration}`, fallbackPathOffset.ms!);
+    }
   }
   // The transport estimate (half the control socket's RTT) once stood in
   // for a missing candidate, but it measures neither the players' offset nor
   // the phone's own delay, and not even the path the voice takes; it could sit
   // a second from the song and on the other side of it.
   const decision = fallbackPlacement.decide(
-    candidateMs === null ? null : candidateMs + (fallbackPathOffset.ms ?? 0),
+    candidateMs === null ? null : candidateMs + (fallbackOffset()?.ms ?? 0),
     session.alignment.networkCompensationMs, videoId, performance.now(),
   );
   if (decision.kind === 'place') {
@@ -2127,13 +2152,15 @@ function noteFallbackTarget(timeline: ReturnType<typeof currentTimelineStatus>) 
   const change = fallbackTargetJournal.note({ source, reason, targetMs }, nowMs);
   if (!change) return;
   const evidence = sampleSongFallback.diagnostics(nowMs);
+  const offset = fallbackOffset();
   console.warn('[mic-fallback-target]', JSON.stringify({
     change,
     source,
     reason,
     targetMs: Math.round(targetMs),
     candidateMs: sampleSongCandidateMs === null ? null : Math.round(sampleSongCandidateMs),
-    pathOffsetMs: fallbackPathOffset.ms === null ? null : Math.round(fallbackPathOffset.ms),
+    pathOffsetMs: offset === null ? null : Math.round(offset.ms),
+    pathOffsetFrom: offset?.from ?? null,
     calibrated: session.alignment.calibratedMicLagMs !== null,
     networkCompensationMs: Math.round(session.alignment.networkCompensationMs),
     appliedMicAdvanceMs: Math.round(session.appliedMicAdvanceMs),
@@ -4569,7 +4596,7 @@ async function gracefulShutdown(signal: NodeJS.Signals) {
     rememberFollowedVoice();
     // The loudness memories write off the mixer's thread; the process exits
     // right after this transaction, so wait until both are on disk.
-    await Promise.all([voiceLoudnessMemory?.flush(), youtubeLoudness?.flush()]);
+    await Promise.all([voiceLoudnessMemory?.flush(), youtubeLoudness?.flush(), micPathMemory.flush()]);
     await webTransportMedia.stop();
 
     for (const client of wss.clients) client.terminate();

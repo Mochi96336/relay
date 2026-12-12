@@ -41,6 +41,12 @@ during the eight seconds or so a new song's player offset takes to settle. The
 result is still a fallback: approximate, and never calibration authority. It is
 dropped with the capture, session or singer it was learned on.
 
+`MicPathMemory` keeps it for another evening, per participant and input device
+(`<takeDir>/balance/mic-paths.json`): the median over the last five captures it
+was learned on stands in until this capture learns its own. It is what places a
+singer whose Mic hears neither the probe nor the song. It cannot know that the
+singer has since plugged in other speakers or headphones.
+
 Content analysis searches the whole lag in one measurement. On the Robot route,
 the backing evidence is mapped into a stable reference frame. The live target is
 the reference lag plus the committed player-delta change divided by rate. Do

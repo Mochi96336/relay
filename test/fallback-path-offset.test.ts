@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 
 import { FallbackPathOffset } from '../src/fallback-path-offset.js';
-import { RelayClient, pulseTrain, sleep, startRelay, toInt16 } from './helpers/harness.js';
+import { VoiceLoudnessMemory } from '../src/voice-loudness-memory.js';
+import { participantIdFor, RelayClient, pulseTrain, sleep, startRelay, toInt16 } from './helpers/harness.js';
 import { joinSampleSongRoom, sampleSongVideoId } from './support/sample-song-room.js';
+import { uplinkHealthReport } from './support/uplink-health.js';
 
 const PATH = { sessionGeneration: 1, micGeneration: 5, backingGeneration: 9, micSourceRate: 48_000, backingSourceRate: 48_000 };
 
@@ -76,14 +81,16 @@ test('a withdrawn calibration leaves the voice where it had put it, not at the b
   // What the Mic really lags the backing by, and what the song clocks say.
   const LAG_MS = 400;
   const CLOCK_MS = 200;
+  const takes = mkdtempSync(path.join(tmpdir(), 'relay-path-offset-'));
   const server = await startRelay({
+    RELAY_TAKE_DIR: takes,
     RELAY_CALIBRATION_PROBE: '0', RELAY_CALIBRATION_VALIDATION: '0', RELAY_AUTO_CALIBRATE: '1',
     RELAY_AUTO_CALIBRATION_RETRY_MS: '100', RELAY_CALIBRATION_AGREEMENT: '1',
   });
   const clients: RelayClient[] = [];
   let pump: NodeJS.Timeout | undefined;
   try {
-    const { phone, backing, robot, telemetry, status } = await joinSampleSongRoom(server, clients);
+    const { phone, backing, robot, telemetry, status } = await joinSampleSongRoom(server, clients, { audioPackets: true });
     const lag = RATE * LAG_MS / 1000;
     const master = pulseTrain(RATE * 45, RATE, 11);
     // PCM keeps a second ahead of the clock on its own timer, so a busy machine
@@ -93,7 +100,7 @@ test('a withdrawn calibration leaves the voice where it had put it, not at the b
     const feed = () => {
       const due = (Date.now() - startedAt) * RATE / 1000 + LEAD;
       for (; sent < due; sent += PIECE) {
-        phone.sendPcm(toInt16(master.subarray(sent, sent + PIECE), 0.5));
+        phone.sendAudioPacket(toInt16(master.subarray(sent, sent + PIECE), 0.5));
         backing.sendPcm(toInt16(master.subarray(sent + lag, sent + lag + PIECE), 0.5));
       }
     };
@@ -101,6 +108,9 @@ test('a withdrawn calibration leaves the voice where it had put it, not at the b
     pump = setInterval(feed, 20);
     const tick = async (robotOffsetMs: number) => {
       const sampleIndex = sent, seconds = sent / RATE, at = Date.now();
+      phone.send({ type: 'audio-uplink-health', ...uplinkHealthReport(1, sent, { inputGapActive: false, capture: {
+        inputLabel: 'Desk Mic', device: 'Test', audioSessionType: null,
+        echoCancellation: false, noiseSuppression: false, autoGainControl: false } }) });
       robot.send({ type: 'robot-player-offset', offsetMs: robotOffsetMs, songObservation: {
         videoId: sampleSongVideoId, state: 1, mediaSeconds: seconds + CLOCK_MS / 1000, playbackRate: 1, observedAtUnixMs: at } });
       telemetry(1, seconds, { generation: 1, sampleRate: RATE, sampleIndex, mediaDeltaSeconds: 0, uncertaintyMs: 40 });
@@ -130,4 +140,10 @@ test('a withdrawn calibration leaves the voice where it had put it, not at the b
     for (const client of clients) client.close();
     await server.stop();
   }
+  // The Mic is known from now on, for an evening it cannot be calibrated.
+  const key = VoiceLoudnessMemory.key(participantIdFor('sample-song-phone'), 'Desk Mic');
+  const { offsetsMs } = JSON.parse(readFileSync(path.join(takes, 'balance', 'mic-paths.json'), 'utf8'))[key];
+  assert.equal(offsetsMs.length, 1);
+  assert.ok(Math.abs(offsetsMs[0] - (LAG_MS - CLOCK_MS)) < 25, String(offsetsMs));
+  rmSync(takes, { recursive: true, force: true });
 });

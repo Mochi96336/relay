@@ -14,6 +14,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import { LIVE_PREBUFFER_MS } from '../shared/live-buffer.js';
 import { AudioSession } from '../src/audio-session.js';
 import {
   burstyLoss,
@@ -29,8 +30,7 @@ import {
 
 const MIX_RATE = 48_000;
 const MIX_FRAME_SAMPLES = 960;
-/** Relay's production defaults for the live Mic path. */
-const LIVE_PREBUFFER_MS = 400;
+/** Relay's production default for the live Mic path. */
 const LIVE_BACKING_GAIN = 0.65;
 /** -28 dBFS raw: a phone held for singing, before Relay's +24 dB Mic gain. */
 const SINGING_LEVEL = 0.04;
@@ -447,8 +447,8 @@ const scenarios: { scenario: Scenario; options?: RunOptions; clickFree?: boolean
     scenario: {
       name: 'round trip past the buffer',
       seconds: 8,
-      uplink: randomLoss(0.08, 250, 30),
-      downlink: randomLoss(0.08, 250, 30),
+      uplink: randomLoss(0.08, 350, 30),
+      downlink: randomLoss(0.08, 350, 30),
     },
   },
   {

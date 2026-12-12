@@ -15,12 +15,13 @@ import type { AudioUplinkHealth } from '../../src/audio-uplink-health.js';
 import { MicRuntime } from '../../src/mic-runtime.js';
 import type { PcmFrame } from '../../src/pcm-frame.js';
 import type { RelaySocket } from '../../src/relay-socket-server.js';
+import { LIVE_PREBUFFER_MS } from '../../shared/live-buffer.js';
 import { decodeRetransmitRequest } from '../../shared/retransmit-request.js';
 import { micOpusEncoder, opusPacketBytes } from './mic-opus.js';
 
 export const PACKET_MS = 10;
 /** Relay's fixed live prebuffer: how far behind capture the mix reads. */
-export const PLAYOUT_DELAY_MS = 400;
+export const PLAYOUT_DELAY_MS = LIVE_PREBUFFER_MS;
 export const MIXER_TICK_MS = 10;
 /** Loss starts after the mix is established, as in a real session. */
 export const WARMUP_PACKETS = 100;

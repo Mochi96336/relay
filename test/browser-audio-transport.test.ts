@@ -545,7 +545,7 @@ describe('browser AudioTransport', () => {
     assert.equal(transport.stats().webTransportCongestedRejects, 0);
   });
 
-  it('asks the browser to drop datagrams queued past 300 ms, only where it defines outgoingMaxAge', async () => {
+  it('asks the browser to drop datagrams queued past 500 ms, only where it defines outgoingMaxAge', async () => {
     const { PreferredAudioTransport } = await import(moduleUrl.href);
     class MaxAgeWebTransport extends QueueingWebTransport {
       override readonly datagrams = Object.assign(Object.create({ outgoingMaxAge: null }), {
@@ -555,7 +555,7 @@ describe('browser AudioTransport', () => {
       });
     }
     for (const [WebTransportClass, expected] of [
-      [MaxAgeWebTransport, 300],
+      [MaxAgeWebTransport, 500],
       [QueueingWebTransport, null],
     ] as const) {
       const transport = new PreferredAudioTransport({ minimumPacketBytes: 26, WebTransportClass });

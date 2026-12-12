@@ -1,4 +1,5 @@
 import { DEFAULT_RETRANSMIT_REQUESTS_PER_SECOND } from './audio-packet-receiver.js';
+import { LIVE_PREBUFFER_MS } from '../shared/live-buffer.js';
 import { MAX_RETRANSMIT_REQUEST_SEQUENCES } from '../shared/retransmit-request.js';
 
 export type AudioTransportConfig = {
@@ -15,7 +16,7 @@ export type AudioTransportConfig = {
    * retransmission requests.
    */
   retransmitHoldMs?: number;
-  /** Reorder window while a retransmission hold is active, in packets. */
+  /** Reorder window while a retransmission hold is active, in packets: the whole hold at two per 20 ms. */
   retransmitWindowPackets?: number;
   /**
    * How many lost Mic packets Relay may ask the page to repeat per second (a
@@ -32,8 +33,8 @@ export const DEFAULT_AUDIO_TRANSPORT_CONFIG: Readonly<Required<AudioTransportCon
   reorderWindowPackets: 8,
   reorderDeadlineMs: 40,
   maxForwardJumpPackets: 256,
-  retransmitHoldMs: 400,
-  retransmitWindowPackets: 48,
+  retransmitHoldMs: LIVE_PREBUFFER_MS,
+  retransmitWindowPackets: 72,
   retransmitRequestsPerSecond: DEFAULT_RETRANSMIT_REQUESTS_PER_SECOND,
 });
 

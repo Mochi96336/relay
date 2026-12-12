@@ -1,23 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { LIVE_PREBUFFER_MS } from '../shared/live-buffer.js';
 import {
   DEFAULT_CAPTURE_DISPATCH_BACKLOG_MS,
   classifyCaptureDispatch,
 } from '../public/capture-dispatch.js';
 
 test('capture dispatch keeps stall-delayed PCM the positioned mix can still play', () => {
-  assert.equal(DEFAULT_CAPTURE_DISPATCH_BACKLOG_MS, 400);
+  // A page that gave up sooner would throw away what Relay's buffer is for.
+  assert.equal(DEFAULT_CAPTURE_DISPATCH_BACKLOG_MS, LIVE_PREBUFFER_MS);
   const fresh = classifyCaptureDispatch({
-    currentContextTimeSeconds: 10.3,
+    currentContextTimeSeconds: 10.5,
     capturedAtContextTimeSeconds: 10,
   });
   assert.equal(fresh.measurable, true);
-  assert.ok(fresh.lagMs !== null && Math.abs(fresh.lagMs - 300) < 0.001);
-  assert.equal(fresh.stale, false, 'a 300 ms main-thread stall is inside the live mix prebuffer');
+  assert.ok(fresh.lagMs !== null && Math.abs(fresh.lagMs - 500) < 0.001);
+  assert.equal(fresh.stale, false, 'a 500 ms main-thread stall is inside the live mix prebuffer');
   assert.equal(
     classifyCaptureDispatch({
-      currentContextTimeSeconds: 10.45,
+      currentContextTimeSeconds: 10.65,
       capturedAtContextTimeSeconds: 10,
     }).stale,
     true,
@@ -45,7 +47,7 @@ test('capture dispatch bounds legacy un-timestamped chunks with the positioned f
   assert.equal(fresh.stale, false);
 
   const stale = classifyCaptureDispatch({
-    currentContextTimeSeconds: 10.45,
+    currentContextTimeSeconds: 10.65,
     capturedAtContextTimeSeconds: null,
     fallbackCapturedAtContextTimeSeconds: 10,
   });

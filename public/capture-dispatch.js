@@ -1,17 +1,19 @@
+import { LIVE_PREBUFFER_MS } from '../shared/live-buffer.js';
+
 /**
  * How old worklet PCM may be when the main thread finally dispatches it.
  *
  * Every packet carries its capture position and Relay places it there, so a
  * late chunk is never played late: it either lands before the mix read head
  * reaches its position, or it is simply never read. Relay's live mix reads
- * the Mic about its default 400 ms prebuffer behind real time, so a chunk
+ * the Mic about its default prebuffer behind real time, so a chunk
  * delayed by a main-thread stall shorter than that is usually still playable.
  * Dropping it here at the network backlog budget instead turned every
- * 200-400 ms stall into a hole the mix could have filled. Older than this, the
+ * stall past 200 ms into a hole the mix could have filled. Older than this, the
  * chunk cannot be heard and only costs uplink, so it stays a timeline hole.
  * Network congestion keeps its own, tighter, WebSocket backlog bound.
  */
-export const DEFAULT_CAPTURE_DISPATCH_BACKLOG_MS = 400;
+export const DEFAULT_CAPTURE_DISPATCH_BACKLOG_MS = LIVE_PREBUFFER_MS;
 
 export function classifyCaptureDispatch({
   currentContextTimeSeconds,

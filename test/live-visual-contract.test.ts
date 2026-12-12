@@ -31,7 +31,7 @@ test('holder YouTube stays real, compact and above a usable embedded-player floo
 
 test('observer Song is a compact room snapshot because it does not host YouTube transport', () => {
   assert.match(song, /\.song-observer \{[\s\S]*?min-height: 92px;/);
-  assert.match(song, /grid-template-columns: 92px minmax\(0, 1fr\);/);
+  assert.match(song, /grid-template-columns: 128px minmax\(0, 1fr\);/);
   assert.match(song, /data-playback-role="observer"[\s\S]*?\.youtube-player-shell/);
 });
 
@@ -184,4 +184,20 @@ test('Record, Stop, the People name and Done reach 44 px both ways (DESIGN §10)
   // Wider than its word, each keeps its text on the edge it sits on.
   assert.match(actions, /#start-recording \{[^}]*?text-align: left;/);
   assert.match(ia, /\.panel-done \{[^}]*?text-align: right;/);
+});
+
+test('the song card is a raised surface holding the whole 16:9 artwork at full colour', () => {
+  const ia = readFileSync(new URL('../public/live-ia.css', import.meta.url), 'utf8');
+  const card = song.match(/\.song-observer \{([^}]*)\}/)?.[1] ?? '';
+  // Lighter than the page, as the popovers are: #0b0c0e under a #121315 page read as a hole.
+  assert.match(card, /background: var\(--surface\);/);
+  assert.match(card, /grid-template-columns: 128px minmax\(0, 1fr\);/);
+  const art = song.match(/\.song-observer img \{([^}]*)\}/)?.[1] ?? '';
+  assert.match(art, /width: 128px;[\s\S]*height: 72px;/);
+  assert.match(art, /border-radius: var\(--radius-control\);/);
+  assert.doesNotMatch(art, /opacity|filter/);
+  const rules = (song + ia).replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(rules, /#0b0c0e/);
+  // Both lines start at the same edge.
+  assert.match(ia, /body \.song-observer-meta \{[^}]*justify-content: flex-start;/);
 });

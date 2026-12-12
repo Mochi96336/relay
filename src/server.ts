@@ -39,6 +39,7 @@ import { youtubeErrorMeansUnplayable } from '../shared/robot-player-errors.js';
 import { RobotPlayerErrorReport } from './robot-player-error-report.js';
 import { normalizeDisplayText } from '../shared/display-text.js';
 import { ProbeSilenceHold } from './probe-silence-hold.js';
+import { PROBE_PAUSE_MS, ProbeVoiceHold } from './probe-voice-hold.js';
 import { MicRuntime } from './mic-runtime.js';
 import { MicTransportGraceRuntime } from './mic-transport-grace-runtime.js';
 import { watchEventLoopStalls } from './event-loop-stall.js';
@@ -299,6 +300,8 @@ const session = new AudioSession({
 const micAudibility = new MicAudibilityMonitor({ sampleRate: MIX_SAMPLE_RATE });
 /** Holds a Mic probe while the capture is exact zeros (probe-silence-hold.ts). */
 const probeSilenceHold = new ProbeSilenceHold();
+/** Holds a Mic probe while the singer is speaking (probe-voice-hold.ts). */
+const probeVoiceHold = new ProbeVoiceHold(relayConfig.probeVoiceHoldMs);
 const micLevel = new MicLevelMonitor({ sampleRate: MIX_SAMPLE_RATE });
 /**
  * A new Mic owner starts from the gain its own device last chose, sent with
@@ -1162,6 +1165,7 @@ const bootProbe = new BootProbeCoordinator({
   topology: () => ({ backingIsRobot: backingRuntime.isRobot, robotSourceConnected: sourceRuntime.connected() }),
   pathReady: (target, nowMs) => target === 'mic'
     ? micRuntime.controlConnected() && micPlayable(nowMs) && !probeSilenceHold.holds(nowMs)
+      && !probeWaitsForPause(nowMs)
     : backingRuntime.connected() && backingPlayable(nowMs) && sourceRuntime.connected(),
   deltaMs: currentDeltaMs,
   playbackRate: currentPlaybackRate,
@@ -1177,6 +1181,11 @@ const bootProbe = new BootProbeCoordinator({
       || youtubeTimeline.handoffTarget()?.participantId === owner);
   },
   send: (target, request) => {
+    if (target === 'mic') {
+      const waitedMs = probeVoiceHold.waitedMs(performance.now());
+      if (PROBE_DEBUG && waitedMs > 0) console.log(`[probe] mic waited ${Math.round(waitedMs)} ms for a pause`);
+      probeVoiceHold.reset();
+    }
     const socket = target === 'mic' ? micRuntime.publisher : sourceRuntime.socket;
     if (socket) sendJson(socket, request);
   },
@@ -2251,6 +2260,14 @@ function noteRobotPlayerStatus(videoId: string | null, errorCode: number | null)
   robotPlayerErrorReport.note(next);
 }
 
+/** Once the song plays the singer has no pause to wait for, and content calibration waits for the probe. */
+function probeWaitsForPause(nowMs: number) {
+  if (roomSongPlaying(nowMs)) return false;
+  const count = Math.round((PROBE_PAUSE_MS * MIX_SAMPLE_RATE) / 1_000);
+  const end = session.micTotalSamples;
+  return probeVoiceHold.holds(() => session.readMic(Math.max(0, end - count), Math.min(count, end)), nowMs);
+}
+
 function roomSongPlaying(nowMs = performance.now()) {
   return takeSongSnapshot(nowMs).state === 1 && backingPlayable(nowMs);
 }
@@ -2811,6 +2828,7 @@ function restoreMicGainFor(participantId: string, requestedGainDb: number | null
 
 function resetMicAudibility() {
   probeSilenceHold.reset();
+  probeVoiceHold.reset();
   const events = micAudibility.reset();
   micAudibilityReceiverBaseline = null;
   if (events.length > 0) {

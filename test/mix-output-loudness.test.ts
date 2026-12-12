@@ -83,3 +83,15 @@ test('a restarted mix clock lets none of the old mix out of the delay', () => {
   assert.equal(leaked, 0);
   assert.equal(level.status().gainDb, 0);
 });
+
+test('a singer who never leaves a quiet moment keeps the level moving', () => {
+  const s = stage();
+  run(s, 1, 0.2, -45);
+  for (let at = 1; at < 61; at += 4) {
+    run(s, 3.5, 0.2, -17, 1, at * RATE);
+    run(s, 0.5, 0.2, -23, 1, (at + 3.5) * RATE); // a breath over the singer's own speaker
+  }
+  const before = s.status().gainDb;
+  run(s, 10, 0.1, -17, 1, 61 * RATE); // a quieter verse, 6 dB down
+  assert.ok(s.status().gainDb - before > 5, `${before} -> ${s.status().gainDb}`);
+});

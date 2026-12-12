@@ -317,6 +317,76 @@ test('valid boot evidence can reclaim revoked content, while a mapping hold cann
   assert.equal(f.alignment.kind, 'boot-probe');
 });
 
+/** Content confirmed for this song at `lag`, then withdrawn by the next song. */
+function confirmContentThenChangeSong(f: ReturnType<typeof fixture>, lag: number) {
+  f.seed('content', lag);
+  f.state.targetLag = lag;
+  f.alignment.sync();
+  f.context.sourceGeneration++;
+}
+
+test('the next song starts on the path content measured, not back on the first probe', () => {
+  const f = fixture();
+  f.seed('boot-probe', 160);
+  f.alignment.sync();
+  // Probe path 120; with the player 40 ms ahead, content says 75 ms.
+  confirmContentThenChangeSong(f, 115);
+  assert.equal(f.alignment.pathDifferenceMs, 75);
+  f.state.deltaMs = -300;
+  f.alignment.reapplyBoot(0);
+  assert.deepEqual(f.reapplied, [{ lag: -225, delta: -300 }]);
+  assert.equal(f.alignment.desiredLagMs(0), -225);
+  f.state.song = false;
+  assert.equal(f.alignment.desiredLagMs(0), 75, 'without a song too');
+});
+
+test('the player delta content was confirmed at is taken off at the room rate', () => {
+  const f = fixture();
+  f.state.rate = 2;
+  confirmContentThenChangeSong(f, 115);
+  assert.equal(f.alignment.pathDifferenceMs, 95);
+});
+
+test('a content result half a beat away stays with its own song', () => {
+  const f = fixture();
+  confirmContentThenChangeSong(f, 115);
+  confirmContentThenChangeSong(f, 120 + 40 + 150);
+  assert.equal(f.alignment.pathDifferenceMs, 75, 'and leaves the last good one standing');
+  f.alignment.reapplyBoot(0);
+  assert.deepEqual(f.reapplied, [{ lag: 115, delta: 40 }]);
+});
+
+test('a path content measured ends with its probe, its capture or its session', () => {
+  for (const end of ['probe', 'rerun', 'capture', 'session'] as const) {
+    const f = fixture();
+    confirmContentThenChangeSong(f, 115);
+    assert.equal(f.alignment.pathDifferenceMs, 75);
+    if (end === 'probe') f.state.pathDifferenceMs = 140;
+    if (end === 'rerun') {
+      // A probe run again can land on the same 5 ms step as before.
+      f.state.pathDifferenceMs = null;
+      assert.equal(f.alignment.pathDifferenceMs, null);
+      f.state.pathDifferenceMs = 120;
+    }
+    if (end === 'capture') f.context.micGeneration++;
+    if (end === 'session') f.alignment.sessionStopped();
+    assert.equal(f.alignment.pathDifferenceMs, end === 'probe' ? 140 : 120, end);
+  }
+});
+
+test('content confirmed while the player delta is unknown teaches no path', () => {
+  const f = fixture();
+  f.state.deltaFresh = false;
+  f.seed('content', 115);
+  f.state.targetLag = 115;
+  f.alignment.sync();
+  assert.equal(f.alignment.pathDifferenceMs, 120);
+  // The same confirmation counts once the delta is back.
+  f.state.deltaFresh = true;
+  f.alignment.sync();
+  assert.equal(f.alignment.pathDifferenceMs, 75);
+});
+
 for (const gate of ['route', 'context', 'delta', 'path', 'collection', 'transaction'] as const) {
   test(`boot reapplication respects the ${gate} fence`, () => {
     const f = fixture();
@@ -347,6 +417,8 @@ test('boot retention acknowledges a confirmed target already active under conten
 
 test('boot retention acknowledges an unchanged pipeline-only target without Song', () => {
   const f = fixture();
+  // Content and probe agree on the path, so the target without a song is the same.
+  f.state.deltaMs = 0;
   f.seed('content', 120);
   f.state.targetLag = 120;
   f.alignment.sync();

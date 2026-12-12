@@ -2,7 +2,7 @@ import { performance } from 'node:perf_hooks';
 
 import type { AudioSession } from './audio-session.js';
 import type { BootProbeCoordinator } from './boot-probe-coordinator.js';
-import type { BootProbeContext } from './boot-probe-runtime.js';
+import { sameBootProbeContext, type BootProbeContext } from './boot-probe-runtime.js';
 import { decideBootProbeMixerApplication } from './boot-probe-mixer-application.js';
 import { decideBootProbeReapplication, type BootProbeReapplicationReason } from './boot-probe-reapplication.js';
 import { decideCalibrationApplicability, type CalibrationApplicabilityInput } from './calibration-applicability.js';
@@ -10,6 +10,14 @@ import { decideCalibrationMixerApplication } from './calibration-mixer-applicati
 import type { CalibrationContext, CalibrationSession } from './calibration-session.js';
 import { mediaToWallMs } from './boot-calibration.js';
 import type { TimingCalibrationKind, TimingRuntime } from './timing-runtime.js';
+
+/**
+ * Farthest a content result may sit from the probe on the same path and still
+ * refine it. A song repeats at its beat, and a content result half a beat off
+ * is 150 ms out at 200 BPM and more at any slower tempo; that would be one
+ * song's mistake, and must not follow the singer into the next.
+ */
+const MAX_CONTENT_REFINEMENT_MS = 100;
 
 export type AppliedCalibrationAuthority = Readonly<{ revision: number; kind: TimingCalibrationKind }>;
 
@@ -48,6 +56,9 @@ export type CalibrationAlignmentHost = {
  */
 export class CalibrationAlignment {
   private appliedAuthority: AppliedCalibrationAuthority | null = null;
+  /** What the last content result says the path is, and the probe it refines. */
+  private contentPath: { ms: number; probeMs: number; context: BootProbeContext } | null = null;
+  private contentPathRevision: number | null = null;
 
   constructor(
     private readonly jitterThresholdMs: number,
@@ -62,6 +73,7 @@ export class CalibrationAlignment {
   /** AudioSession has cleared its read head, including during Take finalization. */
   sessionStopped() {
     this.appliedAuthority = null;
+    this.contentPath = null;
   }
 
   get stale() {
@@ -110,9 +122,44 @@ export class CalibrationAlignment {
     };
   }
 
+  /**
+   * The path the next song starts on: the probe's, as refined by content.
+   *
+   * Every song change withdraws content authority, and the probe, measured once
+   * when the Mic was taken, used to be put back in its place until content had
+   * measured the new song, 30 to 120 seconds in. Over the month to 2026-12-12
+   * the probe was a median 35 ms from what content then found; the previous
+   * song's content result was 9 ms from it.
+   */
+  get pathDifferenceMs(): number | null {
+    const probeMs = this.host.probe.pathDifferenceMs;
+    if (this.contentPath !== null && (this.contentPath.probeMs !== probeMs
+      || !sameBootProbeContext(this.contentPath.context, this.host.probeContext()))) {
+      // Another probe, or another capture: what content refined is gone.
+      this.contentPath = null;
+    }
+    return this.contentPath?.ms ?? probeMs;
+  }
+
+  /** Keeps a newly confirmed content result as a path, free of this song's player delta. */
+  private notePathFromContent(liveLagMs: number, nowMs: number) {
+    const { measurement, probe, mapping } = this.host;
+    if (this.contentPathRevision === measurement.confirmedRevision) return;
+    const probeMs = probe.pathDifferenceMs;
+    const context = this.host.probeContext();
+    if (probeMs === null || !probe.completedContextMatches(context)) return;
+    if (measurement.confirmedResult === null || measurement.status().provisional) return;
+    // A held mapping still answers with the last lag; its delta is not this one.
+    if (!mapping.deltaFresh(nowMs)) return;
+    this.contentPathRevision = measurement.confirmedRevision;
+    const ms = liveLagMs - mediaToWallMs(mapping.deltaMs(nowMs), mapping.playbackRate(nowMs));
+    if (Math.abs(ms - probeMs) > MAX_CONTENT_REFINEMENT_MS) return;
+    this.contentPath = { ms, probeMs, context: { ...context } };
+  }
+
   /** Pipeline latency is wall time; only the player's media delta follows rate. */
   private bootAdvanceMs(nowMs: number) {
-    const pathDifferenceMs = this.host.probe.pathDifferenceMs;
+    const pathDifferenceMs = this.pathDifferenceMs;
     if (pathDifferenceMs === null) return null;
     return pathDifferenceMs + mediaToWallMs(this.host.mapping.deltaMs(nowMs), this.host.mapping.playbackRate(nowMs));
   }
@@ -124,7 +171,7 @@ export class CalibrationAlignment {
     if (route.robotActive() && kind === 'boot-probe') {
       if (measurement.result === null || this.stale) return null;
       if (!probe.completedContextMatches(this.host.probeContext())) return null;
-      if (!mapping.roomHasSong(nowMs)) return probe.pathDifferenceMs;
+      if (!mapping.roomHasSong(nowMs)) return this.pathDifferenceMs;
       if (this.applicability(kind) !== 'apply') return null;
       return this.bootAdvanceMs(nowMs);
     }
@@ -152,7 +199,7 @@ export class CalibrationAlignment {
         calibratedMicLagTarget: audio.calibratedMicLagTarget,
         roomHasSong: mapping.roomHasSong(nowMs),
         resultMicLagMs: measurement.result?.micLagMs ?? null,
-        pathDifferenceMs: probe.pathDifferenceMs,
+        pathDifferenceMs: this.pathDifferenceMs,
         calibrationStale: this.stale,
         completedContextMatches: probe.completedContextMatches(this.host.probeContext()),
         applicability: this.applicability(calibrationKind),
@@ -174,7 +221,9 @@ export class CalibrationAlignment {
     let nextMicLagMs = applicability === 'apply' ? measurement.result!.micLagMs : null;
     const robotContentAuthority = route.robotActive() && calibrationKind === 'content';
     if (nextMicLagMs !== null && robotContentAuthority) {
-      nextMicLagMs = mapping.contentLiveLag(nextMicLagMs, this.now());
+      const nowMs = this.now();
+      nextMicLagMs = mapping.contentLiveLag(nextMicLagMs, nowMs);
+      if (nextMicLagMs !== null) this.notePathFromContent(nextMicLagMs, nowMs);
     }
     const decision = decideCalibrationMixerApplication({
       applicability,
@@ -208,7 +257,7 @@ export class CalibrationAlignment {
       appliedKind,
       replacementApplicability: appliedKind === 'boot-probe' ? null : this.applicability(appliedKind),
       roomHasSong: mapping.roomHasSong(nowMs),
-      pathDifferenceReady: probe.pathDifferenceMs !== null,
+      pathDifferenceReady: this.pathDifferenceMs !== null,
       calibrationCollecting: measurement.collecting,
       calibrationTransactionActive: measurement.transactionActive,
       robotDeltaFresh: mapping.deltaFresh(nowMs),

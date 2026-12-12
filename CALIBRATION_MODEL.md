@@ -33,14 +33,14 @@ confirmed authority; a provisional candidate cannot overwrite an existing
 confirmed result. Candidate strategy, confirmed result provenance and the target
 currently handed to the mixer are separate facts.
 
-A new song makes the applied result stale but not the measured boot path. The path
-is applied again once the Robot player offset has settled, and automatic content
-collection waits for that: started first, it would hold the path back until it ended.
-
 Content analysis searches the whole lag in one measurement. On the Robot route,
 the backing evidence is mapped into a stable reference frame. The live target is
 the reference lag plus the committed player-delta change divided by rate. Do
 not add the absolute delta again: that would count it twice.
+
+A new song makes the applied result stale but not the measured boot path. The path
+is applied again once the Robot player offset has settled, and automatic content
+collection waits for that: started first, it would hold the path back until it ended.
 
 A follower seek changes media position without resetting capture sample indices.
 The observed player delta can arrive before the new backing audio. The mapper

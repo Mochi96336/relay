@@ -583,7 +583,7 @@ export class AudioSession {
   }
 
   private applyMicGain() {
-    this.micGain.setTargetDb(this.micPremixedValue ? 0 : this.roomMicGainDb, this.running);
+    this.micTrack.setGainDb(this.micPremixedValue ? 0 : this.roomMicGainDb, this.running);
   }
 
   /**
@@ -674,7 +674,7 @@ export class AudioSession {
   }
 
   setSecondaryMicGainDb(value: number) {
-    this.secondary?.track.gain.setTargetDb(value, this.running);
+    this.secondary?.track.setGainDb(value, this.running);
   }
 
   /** B's session position for one of its recent capture samples (sample/song anchors). */

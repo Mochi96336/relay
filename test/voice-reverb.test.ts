@@ -38,7 +38,7 @@ test('the low end and the top are not sent', () => {
   assert.ok(level(14_000) < mid - 15, `14 kHz ${(level(14_000) - mid).toFixed(1)} dB against 1 kHz`);
 });
 
-test('on a voice-like signal it sits about 14 dB under the voice, and a reset leaves no tail', () => {
+test('on a voice-like signal it sits about 18 dB under the voice, and a reset leaves no tail', () => {
   const reverb = new VoiceReverb(RATE);
   let state = 1;
   let low = 0;
@@ -50,7 +50,7 @@ test('on a voice-like signal it sits about 14 dB under the voice, and a reset le
   });
   const wet = voice.map((x) => reverb.wetFor(x));
   const under = energyDb(wet, RATE) - energyDb(voice, RATE);
-  assert.ok(under > -18 && under < -10, `${under.toFixed(1)} dB under the voice`);
+  assert.ok(under > -22 && under < -14, `${under.toFixed(1)} dB under the voice`);
   reverb.reset();
   for (let i = 0; i < RATE; i += 1) assert.equal(reverb.wetFor(0), 0);
 });

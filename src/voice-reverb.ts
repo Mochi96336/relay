@@ -3,9 +3,10 @@
  *
  * A phone's microphone hears the singer dry and close, while the song comes
  * mixed in its own space; side by side the voice sits outside the song. On
- * 2026-11-30 three amounts were heard on two Takes against none, and this one
- * was chosen: the reverb about 14 dB under the voice, decaying in about
- * 1.2 s (RT60). Heavier (8 dB under, 1.5 s) was clearly heard as reverb.
+ * 2026-11-30 three amounts were heard on two Takes against none, and 14 dB
+ * under the voice, decaying in about 1.2 s (RT60), was chosen. Heavier (8 dB
+ * under, 1.5 s) was clearly heard as reverb. On 2026-12-12, heard live in a
+ * full room, 14 dB was too much: it is now about 18 dB under, same decay.
  *
  * - 25 ms pre-delay, so each word is heard before its room and the voice is
  *   not pushed back behind the song.
@@ -14,9 +15,9 @@
  * - Freeverb (Jezar, public domain): eight damped combs and four all-passes,
  *   tunings scaled from 44.1 kHz. It is fixed and linear, nothing adapts.
  *
- * Its gain is fixed, not measured from the voice: −14 dB was the reverb's
- * energy against each Take's voice, which this gain gives within 1.5 dB on
- * both. Take stems keep the dry voice.
+ * Its gain is fixed, not measured from the voice: on the 11-28 Takes the
+ * old gain gave −12.6 and −15.6 dB of reverb energy against the voice; this
+ * one is 4 dB lower. Take stems keep the dry voice.
  */
 
 /** The send's band. */
@@ -26,8 +27,8 @@ const PRE_DELAY_MS = 25;
 /** Comb feedback for an RT60 of about 1.2 s; damping of the combs' highs. */
 const FEEDBACK = 0.84;
 const DAMPING = 0.4;
-/** The reverb's output against the voice: −14 dB of its energy on the 11-28 Takes (−12.6 and −15.6). */
-export const VOICE_REVERB_WET_DB = -41.3;
+/** The reverb's output against the voice: about −18 dB of its energy (4 dB under the −41.3 chosen on 11-30). */
+export const VOICE_REVERB_WET_DB = -45.3;
 const COMB_TUNING = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617];
 const ALLPASS_TUNING = [556, 441, 341, 225];
 const ALLPASS_FEEDBACK = 0.5;

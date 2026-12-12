@@ -709,6 +709,7 @@ export class AudioSession {
       /** B's audio that has arrived past this frame's read: its real buffer. */
       headroomMs: Math.round(secondary.track.micHeadroomMs),
       heavyLimitedSamples: secondary.heavyLimitedSamples,
+      adjustmentGains: secondary.track.adjustmentGains(),
       /** Cumulative, for windows taken by difference: each voice's summed square while B is heard. */
       primaryEnergy: secondary.primaryEnergy,
       secondaryEnergy: secondary.secondaryEnergy,
@@ -1133,6 +1134,11 @@ export class AudioSession {
       output: this.outputLoudness?.status() ?? null,
       nonFiniteSamples: this.nonFiniteSamples,
     };
+  }
+
+  /** The gain each automatic stage applies now, dB, except the song's, which the caller sets. */
+  adjustmentGains() {
+    return { ...this.micTrack.adjustmentGains(), output: this.outputLoudness?.status().gainDb ?? null };
   }
 
   /** Current loudness at each measured point of the mix. */

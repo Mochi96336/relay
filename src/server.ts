@@ -11,6 +11,7 @@ import WebSocket from 'ws';
 import type { loadRelayConfig } from './config.js';
 import { AudioSession, MIC_WALK_LIMIT_MS } from './audio-session.js';
 import { BackingRuntime } from './backing-runtime.js';
+import { SoundAdjustments, type ClosedSoundAdjustments } from './sound-adjustments.js';
 import { SourceRuntime } from './source-runtime.js';
 import { loadAudioTransportConfig } from './audio-transport-config.js';
 import { parseAudioUplinkHealth, type AudioUplinkHealth } from './audio-uplink-health.js';
@@ -1690,6 +1691,7 @@ function remoteStatusPayload() {
     audio: {
       ...status.audio,
       listenerPlayback: monitorTransport.playbackHealth(),
+      adjustments: soundAdjustments.status(),
       ...(choir ? choir.status(performance.now()) : {}),
     },
   };
@@ -2211,6 +2213,8 @@ function stopLiveSource() {
     robotPlayerOffset.reset();
     robotContentTimeline.reset();
     clearRobotContentTransition();
+    // No more frames: nothing else would end the song in progress.
+    logSoundAdjustments(soundAdjustments.close(Date.now()));
     session.stop();
     calibrationCoordinator.reset();
     broadcastJson(timingCalibrationStatusPayload());
@@ -2368,6 +2372,7 @@ const mixerTimer = setInterval(() => {
     const song = noteRoomSong(nowMs);
     noteMicOwnerForOutput();
     noteBackingFollow(song, frame.byteLength / 2, nowMs);
+    noteSoundAdjustments(song, frame.byteLength / 2, evidence.heavyLimitedSamples, nowMs);
     if (takeController.append(frame, takeQualityFrameState(nowMs), evidence, position) && recordingTakeId !== null) {
       takeStems.append(recordingTakeId, frame, stems, song, session.micPremixed);
     }
@@ -2513,6 +2518,36 @@ function noteBackingFollow(song: string | null, frameSamples: number, nowMs: num
   }
 }
 
+const soundAdjustments = new SoundAdjustments();
+/** The most the voice's limiter took, and how long over 3 dB, since the last [mix-loudness] line. */
+let limiterSinceReport = { deepestDb: 0, heavySamples: 0 };
+
+/** Keeps what the automatic gains did to this song (sound-adjustments.ts), and journals it once it is over. */
+function noteSoundAdjustments(song: string | null, frameSamples: number, heavyLimitedSamples: number, nowMs: number) {
+  // A local file's song is inside the Mic: there is no song gain to speak of.
+  const songGainDb = song === null || session.micPremixed ? null : backingFollow?.gainDb ?? null;
+  const gains = { ...session.adjustmentGains(), song: songGainDb };
+  const follow = backingFollow?.status();
+  limiterSinceReport.deepestDb = Math.min(limiterSinceReport.deepestDb, gains.voiceLimiter);
+  limiterSinceReport.heavySamples += heavyLimitedSamples;
+  logSoundAdjustments(soundAdjustments.observe({
+    wallClockMs: Date.now(),
+    elapsedMs: (frameSamples * 1000) / MIX_SAMPLE_RATE,
+    ownerId: participants.micOwnerId,
+    song,
+    singing: micPlayable(nowMs) && (follow?.singing ?? session.dynamicsStatus().output?.singing ?? true),
+    gains,
+    heavyLimitShare: heavyLimitedSamples / frameSamples,
+  }));
+}
+
+function logSoundAdjustments(closed: ClosedSoundAdjustments | null) {
+  if (!closed) return;
+  console.log('[sound-adjustments]', JSON.stringify({
+    participant: participantLogLabel(closed.ownerId), song: closed.song, ...closed.record,
+  }));
+}
+
 const MIX_LOUDNESS_REPORT_SAMPLES = MIX_SAMPLE_RATE * 3;
 let mixLoudnessSamples = 0;
 let journaledRoomSong: string | null = null;
@@ -2554,6 +2589,8 @@ function noteMixLoudness(frameSamples: number, nowMs: number) {
   mixLoudnessSamples += frameSamples;
   if (mixLoudnessSamples < MIX_LOUDNESS_REPORT_SAMPLES) return;
   mixLoudnessSamples = 0;
+  const { deepestDb, heavySamples } = limiterSinceReport;
+  limiterSinceReport = { deepestDb: 0, heavySamples: 0 };
   const micLive = micPlayable(nowMs);
   const songPlaying = roomSongPlaying(nowMs);
   if (!micLive && !songPlaying) return;
@@ -2576,6 +2613,7 @@ function noteMixLoudness(frameSamples: number, nowMs: number) {
       : null,
     ...(backingFollow ? { backingFollow: backingFollow.status() } : {}),
     ...dynamicsLog(),
+    limiter: { deepestDb: roundDb(deepestDb), heavyMs: Math.round((heavySamples * 1000) / MIX_SAMPLE_RATE) },
   }));
 }
 

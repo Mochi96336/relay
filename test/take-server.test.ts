@@ -199,8 +199,14 @@ test('Relay records the authoritative mixed PCM directly into an authenticated W
 });
 
 test('a Take sung over a song tells every page where its voice and music download', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'relay-take-tracks-'));
   // Stems keep clear of a nearly full disk; a test machine's may be one.
-  const server = await startRelay({ ...FAST, RELAY_TAKE_MIN_FREE_GIB: '0', RELAY_TAKE_STEM_MIN_FREE_GIB: '0' });
+  const server = await startRelay({
+    ...FAST,
+    RELAY_TAKE_DIR: directory,
+    RELAY_TAKE_MIN_FREE_GIB: '0',
+    RELAY_TAKE_STEM_MIN_FREE_GIB: '0',
+  });
   try {
     const control = await RelayClient.connectAs(server, 'participant-a', 'A');
     await establishRoomSong(control, 'take-playback-tracks');
@@ -241,6 +247,7 @@ test('a Take sung over a song tells every page where its voice and music downloa
     control.close();
   } finally {
     await server.stop();
+    await rm(directory, { recursive: true, force: true });
   }
 });
 

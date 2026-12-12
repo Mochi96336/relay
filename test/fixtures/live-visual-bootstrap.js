@@ -691,6 +691,12 @@ if (state === 'recordings') {
     take(3, 16, 95_000, { ...songA, songTitle: null, tracks: tracks(3) }),
     take(4, 40, 73_000, {}),
     take(5, 62, 207_000, { songVideoId: 'paecvB1-uPE', voiced: null }),
+    // Enough for the list to scroll under the selected recording.
+    ...Array.from({ length: 10 }, (_, i) => take(6 + i, 68 + i * 5, 181_000 + i * 7_000, {
+      songVideoId: 'paecvB1-uPE',
+      voiced: i % 3 !== 1,
+      tracks: i % 3 !== 1 ? tracks(6 + i) : null,
+    })),
   ];
   window.dispatchEvent(new CustomEvent('relay-take-status', { detail: { lifecycle: 'idle', take: null, history } }));
   document.querySelector('#last-take-toggle')?.click();

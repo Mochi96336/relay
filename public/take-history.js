@@ -312,6 +312,17 @@ if (root && recentButton && review && recordingPlayer && recordingDownload
     }
   }
 
+  // Which edges of the list hide more of it, for the fade there.
+  function renderListEdges() {
+    const { scrollTop, scrollHeight, clientHeight } = groupsNode;
+    groupsNode.dataset.moreAbove = String(scrollTop > 1);
+    groupsNode.dataset.moreBelow = String(scrollTop + clientHeight < scrollHeight - 1);
+  }
+  groupsNode.addEventListener('scroll', renderListEdges, { passive: true });
+  new ResizeObserver(renderListEdges).observe(groupsNode);
+
+  // Only a screen too short to hold the review in place (take-history.css)
+  // can scroll it away; elsewhere it is always in view.
   function revealReviewAfterSelection() {
     const sheet = panel.querySelector('.take-history-sheet');
     if (!sheet) return;
@@ -477,6 +488,7 @@ if (root && recentButton && review && recordingPlayer && recordingDownload
     }
     renderSelection();
     renderRecent();
+    renderListEdges();
   }
 
   function closeHistory({ restoreFocus = true } = {}) {

@@ -292,3 +292,48 @@ body:has(.take-history-panel[open]) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* The selected recording stays in place and only the list scrolls, so play
+   and download are in reach however far down the list is. A screen too short
+   for both, a phone on its side, scrolls the whole sheet instead. */
+@media (min-height: 560px) {
+  .take-history-panel[open] > .take-history-sheet {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding-bottom: 0;
+  }
+
+  .take-history-panel-heading,
+  .take-history-review {
+    flex: none;
+  }
+
+  .take-history-review { margin-bottom: 0; }
+
+  /* Out to the sheet's edges: the selected Take's dot sits in the gutter. */
+  .take-history-groups {
+    flex: 0 1 auto;
+    min-height: 0;
+    align-content: start;
+    margin-inline: calc(-1 * var(--space-gutter));
+    padding: var(--space-group) var(--space-gutter) max(var(--space-section), env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+
+  .take-history-groups::-webkit-scrollbar { display: none; }
+
+  .take-history-groups[data-more-above="true"] {
+    mask-image: linear-gradient(transparent, #000 12px);
+  }
+
+  .take-history-groups[data-more-below="true"] {
+    mask-image: linear-gradient(#000 calc(100% - 12px), transparent);
+  }
+
+  .take-history-groups[data-more-above="true"][data-more-below="true"] {
+    mask-image: linear-gradient(transparent, #000 12px, #000 calc(100% - 12px), transparent);
+  }
+}

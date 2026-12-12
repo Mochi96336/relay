@@ -258,7 +258,7 @@ test('Take History is review-first without changing newest-first selection seman
   await expect(page.locator('.take-history-notice')).toHaveText('拿著 Mic 時不能播放錄音。');
 
   await page.evaluate(() => window.relayI18n.setLocale('en', { persist: false }));
-  await expect(page.locator('.take-history-notice')).toHaveText('Recordings don’t play while you hold the mic.');
+  await expect(page.locator('.take-history-notice')).toHaveText('No playback while you hold the mic.');
   await page.evaluate(() => window.relayI18n.setLocale('zh-Hant', { persist: false }));
   await expect(page.locator('.take-history-notice')).toHaveText('拿著 Mic 時不能播放錄音。');
 
@@ -402,6 +402,16 @@ test('a Take whose voice and music were kept downloads them apart, in the one pl
   }
   await page.evaluate(() => window.relayI18n.setLocale('en', { persist: false }));
   await expect(page.locator('.take-history-downloads')).toHaveText('DownloadFullVoiceSong');
+  // Beside the three, the longest notice still fits the row: the list under it stays put.
+  const footer = page.locator('.take-history-review-footer');
+  const footerHeight = (await footer.boundingBox()).height;
+  await page.evaluate(() => {
+    window.dispatchEvent(new CustomEvent('relay-microphone-local-state', { detail: { active: true } }));
+    document.querySelector('#take-play').click();
+  });
+  await expect(page.locator('.take-history-notice')).toHaveText('No playback while you hold the mic.');
+  expect((await footer.boundingBox()).height).toBe(footerHeight);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('relay-microphone-local-state', { detail: { active: false } })));
   expect(await page.evaluate(() => {
     const sheet = document.querySelector('.take-history-sheet');
     return sheet.scrollWidth <= sheet.clientWidth;

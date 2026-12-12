@@ -1,6 +1,6 @@
 import type { MixFrameEvidence } from './audio-session.js';
 
-export const TAKE_QUALITY_POLICY_VERSION = 'take-quality-v6' as const;
+export const TAKE_QUALITY_POLICY_VERSION = 'take-quality-v7' as const;
 
 export type TakeQualityVerdict = 'clean' | 'review' | 'degraded';
 export type TakeQualitySeverity = 'warning' | 'critical';
@@ -23,6 +23,13 @@ export type TakeQualityEventKind =
 export type TakeQualityEventCounts = Record<TakeQualityEventKind, number>;
 
 export type TakeQualityFrameState = {
+  /**
+   * Whether someone holds the Mic. With no one holding it and the last
+   * singer's audio played out, there is no voice to be missing or misplaced:
+   * from v7 the Mic's absence and its timing are then not evidence. A holder
+   * whose Mic dropped still counts. Left out, the Mic counts as held.
+   */
+  micHeld?: boolean;
   timingMode: 'network-estimate' | 'acoustic-calibration';
   calibrationStale: boolean;
   alignmentClamped: boolean;
@@ -516,7 +523,8 @@ export class TakeQualityTracker {
     this.micGapSamples += audio.micGapSamples;
     this.micStarvedSamples += audio.micStarvedSamples;
     if (audio.micStarvedSamples > 0) this.micStarvedFrames += 1;
-    this.micUnavailableSamples += audio.micUnavailableSamples;
+    const voiceAbsent = state.micHeld === false && (audio.micExpectedSamples ?? 0) === 0;
+    if (!voiceAbsent) this.micUnavailableSamples += audio.micUnavailableSamples;
 
     if (this.options.backingExpected !== false) {
       this.backingGapSamples += audio.backingGapSamples;
@@ -535,7 +543,7 @@ export class TakeQualityTracker {
     this.secondaryGapSamples += audio.secondaryGapSamples ?? 0;
     this.secondaryStarvedSamples += audio.secondaryStarvedSamples ?? 0;
 
-    if (this.options.timingExpected !== false) {
+    if (this.options.timingExpected !== false && !voiceAbsent) {
       if (state.timingMode === 'network-estimate') {
         this.networkEstimateSamples += sampleCount;
         if (state.estimateSource === 'sample-song') this.sampleSongEstimateSamples += sampleCount;

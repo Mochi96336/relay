@@ -1634,6 +1634,7 @@ function sourceStatusPayload() {
 function takeQualityFrameState(nowMs = performance.now()) {
   const desiredMicLagMs = desiredCalibratedMicLagMs(nowMs);
   return {
+    micHeld: participants.micOwnerId !== null,
     timingMode: session.renderedCalibrationKind === 'none'
       ? 'network-estimate' as const
       : 'acoustic-calibration' as const,

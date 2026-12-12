@@ -503,9 +503,13 @@ body .song-observer-meta > span {
   flex: none;
   white-space: nowrap;
 }
+/* A flex line wraps before its items shrink: sized by its whole name, a long
+   artist pushed the time down a row, and a play state after it off the card.
+   It asks for two characters, then takes the room left, up to its name. */
 body .song-observer-meta > .song-observer-author {
-  flex: 0 1 auto;
+  flex: 1 1 2em;
   min-width: 0;
+  max-width: max-content;
 }
 body .song-observer-meta > .song-observer-author:not([hidden]) + #room-song-timeline::before,
 body .song-observer-meta > .song-observer-status:not([hidden])::before {

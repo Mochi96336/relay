@@ -235,19 +235,6 @@
   display: block;
 }
 
-@media (max-width: 360px) {
-  .song-observer {
-    grid-template-columns: 84px minmax(0, 1fr);
-  }
-  .song-observer img {
-    width: 84px;
-    min-height: 92px;
-  }
-  .song-observer-meta {
-    padding: var(--space-item) var(--space-related);
-  }
-}
-
 /* A and B use the SAME Song surface. Only B's local iframe differs. */
 .song-stage[data-playback-role="observer"][data-choir-follower="active"] .youtube-player-shell,
 .song-stage[data-playback-role="observer"][data-choir-follower="active"] .youtube-readout {

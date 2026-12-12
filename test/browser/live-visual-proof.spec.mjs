@@ -65,6 +65,29 @@ test('singer state uses production forced Room sound and Mic ownership projectio
   await expect(page.locator('.youtube-player-shell')).toBeVisible();
 });
 
+test('on the narrowest phones the song card keeps the whole artwork, with the sound badge over it', async ({ page }) => {
+  for (const width of [320, 360, 361]) {
+    await page.setViewportSize({ width, height: 740 });
+    await openState(page, 'sound-held');
+    const at = await page.locator('#song-observer').evaluate((card) => {
+      const box = (selector) => {
+        const { left, top, right, bottom, width: w, height: h } = card.querySelector(selector).getBoundingClientRect();
+        return { left, top, right, bottom, width: w, height: h };
+      };
+      const { top, bottom } = card.getBoundingClientRect();
+      return { card: { top, bottom }, art: box('img'), badge: box('.song-observer-sound-badge'), title: box('#room-song-state'), hint: box('#room-sound-hint') };
+    });
+    expect([at.art.width, at.art.height], `artwork at ${width}`).toEqual([128, 72]);
+    for (const edge of ['left', 'top', 'right', 'bottom']) {
+      expect(Math.abs(at.badge[edge] - at.art[edge]), `badge ${edge} at ${width}`).toBeLessThanOrEqual(1);
+    }
+    expect(at.title.left, `title clear of the badge at ${width}`).toBeGreaterThanOrEqual(at.badge.right);
+    // The narrower words still fit the card's fixed height.
+    expect(at.title.top, `title inside the card at ${width}`).toBeGreaterThanOrEqual(at.card.top);
+    expect(at.hint.bottom, `hint inside the card at ${width}`).toBeLessThanOrEqual(at.card.bottom);
+  }
+});
+
 test('with no song and someone else singing, the song card stays and says so', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openState(page, 'no-song');

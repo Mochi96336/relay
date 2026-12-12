@@ -660,8 +660,9 @@ if (lyricsOpen) {
 
 // Design Lab: the recordings library, open, with a room's worth of Takes. Two
 // songs (one recorded before Takes kept the title), a Take of the song alone
-// recorded while no one held the Mic, and a voice-only Take. The WAVs are not
-// served here, so the player stays empty.
+// recorded while no one held the Mic, and a voice-only Take. The sung ones
+// offer their voice and music apart. The WAVs are not served here, so the
+// player stays empty.
 if (state === 'recordings') {
   await import('/take-history.js');
   const minute = 60_000;
@@ -677,15 +678,25 @@ if (state === 'recordings') {
     recovered: false,
     ...extra,
   });
+  const tracks = (n) => ({
+    voice: `/design-lab/takes/visual-take-${n}/voice.wav`,
+    music: `/design-lab/takes/visual-take-${n}/music.wav`,
+  });
   const songA = { songVideoId: songSnapshot.videoId, songTitle: longContent
     ? '一首標題非常非常長的歌 · A Very Long Song Title (Official Live Version 2026)'
     : '晴天' };
   const history = [
-    take(1, 3, 236_000, songA),
+    take(1, 3, 236_000, { ...songA, tracks: tracks(1) }),
     take(2, 9, 241_000, { ...songA, voiced: false }),
-    take(3, 16, 95_000, { ...songA, songTitle: null }),
+    take(3, 16, 95_000, { ...songA, songTitle: null, tracks: tracks(3) }),
     take(4, 40, 73_000, {}),
     take(5, 62, 207_000, { songVideoId: 'paecvB1-uPE', voiced: null }),
+    // Enough for the list to scroll under the selected recording.
+    ...Array.from({ length: 10 }, (_, i) => take(6 + i, 68 + i * 5, 181_000 + i * 7_000, {
+      songVideoId: 'paecvB1-uPE',
+      voiced: i % 3 !== 1,
+      tracks: i % 3 !== 1 ? tracks(6 + i) : null,
+    })),
   ];
   window.dispatchEvent(new CustomEvent('relay-take-status', { detail: { lifecycle: 'idle', take: null, history } }));
   document.querySelector('#last-take-toggle')?.click();

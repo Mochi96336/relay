@@ -70,6 +70,8 @@ test('durable Take history keeps Live compact and reuses one review player in a 
   // none: the heading pads itself and nothing scrolled shows above it.
   assert.match(historyCss, /\.take-history-sheet \{[^}]*?padding: 0 var\(--space-gutter\)/);
   assert.match(historyCss, /\.take-history-panel-heading \{[^}]*?position: sticky;[^}]*?padding-top: var\(--space-group\);/);
+  // Where the screen is tall enough, only the list scrolls.
+  assert.match(historyCss, /@media \(min-height: 560px\) \{[\s\S]*?\.take-history-panel\[open\] > \.take-history-sheet \{[^}]*?overflow: hidden;[\s\S]*?\.take-history-groups \{[^}]*?overflow-y: auto;/);
   assert.match(history, /root\.classList\.add\('recent-take'\)/,
     'Live retains only a compact latest-Take continuation');
   assert.match(history, /recentButton\.textContent = t\('takeHistory\.last'/);
@@ -78,8 +80,8 @@ test('durable Take history keeps Live compact and reuses one review player in a 
     'a closed history sheet must not fetch the selected WAV');
   assert.match(history, /panel\.addEventListener\('toggle', \(\) => \{[^}]*if \(panel\.open\) renderSelection\(\);/,
     'opening history loads the selected Take into the player');
-  assert.match(history, /recordingDownload\.href = href/);
-  assert.match(history, /recordingDownload\.download = `relay-take-/);
+  assert.match(history, /const name = `relay-take-\$\{shortTakeId\(entry\.takeId\)\}`/);
+  assert.match(history, /setDownload\(recordingDownload, href, `\$\{name\}\.wav`, t\('takeHistory\.download'\)\)/);
   assert.match(history, /selectedTakeId = status\.take\.takeId/,
     'a newly finalized Take becomes the comparison target immediately');
   assert.match(history, /status\.take\.takeId !== lastReadyTakeId\) \{\s*lastReadyTakeId = status\.take\.takeId;\s*selectedTakeId = status\.take\.takeId;/,
@@ -139,7 +141,7 @@ test('Take History panel uses recording language while the compact entry keeps L
   assert.match(copy, /'takeHistory\.panelAria': '錄音紀錄'/);
   assert.match(copy, /'takeHistory\.selectedPlaybackAria': 'Selected recording playback'/);
   assert.match(copy, /'takeHistory\.selectedPlaybackAria': '所選錄音播放'/);
-  assert.match(copy, /'takeHistory\.notice\.release': 'Recordings don’t play while you hold the mic\.'/);
+  assert.match(copy, /'takeHistory\.notice\.release': 'No playback while you hold the mic\.'/);
   assert.match(copy, /'takeHistory\.notice\.release': '拿著 Mic 時不能播放錄音。'/);
   assert.match(copy, /'takeHistory\.download': 'Download recording'/);
   assert.match(copy, /'takeHistory\.download': '下載錄音'/);

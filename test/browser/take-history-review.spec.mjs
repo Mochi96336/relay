@@ -258,7 +258,7 @@ test('Take History is review-first without changing newest-first selection seman
   await expect(page.locator('.take-history-notice')).toHaveText('拿著 Mic 時不能播放錄音。');
 
   await page.evaluate(() => window.relayI18n.setLocale('en', { persist: false }));
-  await expect(page.locator('.take-history-notice')).toHaveText('Recordings don’t play while you hold the mic.');
+  await expect(page.locator('.take-history-notice')).toHaveText('No playback while you hold the mic.');
   await page.evaluate(() => window.relayI18n.setLocale('zh-Hant', { persist: false }));
   await expect(page.locator('.take-history-notice')).toHaveText('拿著 Mic 時不能播放錄音。');
 
@@ -374,6 +374,63 @@ test('a recording plays through the page transport, never the browser player', a
   await expect(page.locator('.take-history-notice')).toHaveText('這段錄音無法播放。');
   await page.locator('[data-take-id="recording-0712"]').click();
   await expect(page.locator('.take-history-notice')).toHaveText('');
+});
+
+test('a Take whose voice and music were kept downloads them apart, in the one place to download', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await installTakeHistoryHarness(page);
+  const tracks = { voice: '/takes/recording-0712/voice.wav', music: '/takes/recording-0712/music.wav' };
+  const [latest, ...older] = initialHistory();
+  await publishHistory(page, [{ ...latest, tracks }, ...older]);
+  await openHistory(page);
+
+  const full = page.locator('#download-recording');
+  const voice = page.locator('#download-voice');
+  const music = page.locator('#download-music');
+  await expect(page.locator('.take-history-downloads')).toHaveText('下載完整人聲音樂');
+  for (const [link, name, href, file] of [
+    [full, '下載完整錄音', /\/takes\/recording-0712\.wav$/, 'relay-take-recordin.wav'],
+    [voice, '下載人聲', /\/takes\/recording-0712\/voice\.wav$/, 'relay-take-recordin-voice.wav'],
+    [music, '下載音樂', /\/takes\/recording-0712\/music\.wav$/, 'relay-take-recordin-music.wav'],
+  ]) {
+    await expect(link).toHaveAccessibleName(name);
+    await expect(link).toHaveAttribute('href', href);
+    await expect(link).toHaveAttribute('download', file);
+    const box = await link.boundingBox();
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+  await page.evaluate(() => window.relayI18n.setLocale('en', { persist: false }));
+  await expect(page.locator('.take-history-downloads')).toHaveText('DownloadFullVoiceSong');
+  // Beside the three, the longest notice still fits the row: the list under it stays put.
+  const footer = page.locator('.take-history-review-footer');
+  const footerHeight = (await footer.boundingBox()).height;
+  await page.evaluate(() => {
+    window.dispatchEvent(new CustomEvent('relay-microphone-local-state', { detail: { active: true } }));
+    document.querySelector('#take-play').click();
+  });
+  await expect(page.locator('.take-history-notice')).toHaveText('No playback while you hold the mic.');
+  expect((await footer.boundingBox()).height).toBe(footerHeight);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('relay-microphone-local-state', { detail: { active: false } })));
+  expect(await page.evaluate(() => {
+    const sheet = document.querySelector('.take-history-sheet');
+    return sheet.scrollWidth <= sheet.clientWidth;
+  })).toBe(true);
+  await page.evaluate(() => window.relayI18n.setLocale('zh-Hant', { persist: false }));
+  await page.screenshot({ path: 'screenshots/take-history-tracks-mobile.png' });
+
+  // A Take without them has its one file.
+  await page.locator('[data-take-id="recording-0705"]').click();
+  await expect(full).toHaveAccessibleName('下載錄音');
+  await expect(voice).toBeHidden();
+  await expect(music).toBeHidden();
+
+  // Their stems leave before the Take does.
+  await page.locator('[data-take-id="recording-0712"]').click();
+  await expect(voice).toBeVisible();
+  await publishHistory(page, initialHistory());
+  await expect(voice).toBeHidden();
+  await expect(full).toHaveText('下載錄音');
 });
 
 test('Take History review-first sheet stays readable on desktop', async ({ page }) => {

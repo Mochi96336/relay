@@ -334,13 +334,19 @@ const takeController = new TakeController({
 /**
  * Take status as sent to pages: with this server's wall clock, against which
  * a page measures a recording's elapsed time (`take.startedAtMs` is on the
- * same clock), so a phone's own clock being off does not show in it.
+ * same clock), so a phone's own clock being off does not show in it. Each
+ * recording also says where its voice and music download apart, or null.
  */
 function takeStatusMessage(status = takeController.statusPayload()) {
-  return { ...status, serverNowMs: Date.now() };
+  const history = status.history.map((item) => ({ ...item, tracks: takeStems.tracksFor(item.takeId) }));
+  return { ...status, history, serverNowMs: Date.now() };
 }
-/** Voice and song stems beside each Take, for balance analysis; `RELAY_TAKE_STEMS=0` turns them off. */
-const takeStems = new TakeStemRecorder({ takeDir, sampleRate: MIX_SAMPLE_RATE });
+/** Voice and song stems beside each Take, to analyse and to download; `RELAY_TAKE_STEMS=0` turns them off. */
+const takeStems = new TakeStemRecorder({
+  takeDir,
+  sampleRate: MIX_SAMPLE_RATE,
+  onTracksChange: () => broadcastJson(takeStatusMessage()),
+});
 
 const logBackingFollow = (event: Record<string, unknown>) => console.log('[backing-follow]', JSON.stringify(event));
 /** The song's gain follows the voice (`RELAY_BACKING_FOLLOWS_VOICE=1`); null leaves the fixed song gain alone. */

@@ -6,6 +6,7 @@ import express from 'express';
 import { installDesignLab } from './design-lab.js';
 import { SongLyricsRetryLater, type SongLyrics } from './song-lyrics.js';
 import { TakeShapeCache } from './take-shape.js';
+import { takeTrackPath } from './take-stems.js';
 
 const TAKE_ARTIFACT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -81,7 +82,7 @@ export function createRelayHttpServer(options: RelayHttpServerOptions): Server {
     }
   });
 
-  app.get('/takes/:takeId.wav', (req, res) => {
+  const sendTakeWav = (req: express.Request, res: express.Response, filePath: (takeId: string) => string) => {
     if (options.relayKey && req.query.key !== options.relayKey) {
       res.sendStatus(401);
       return;
@@ -95,7 +96,7 @@ export function createRelayHttpServer(options: RelayHttpServerOptions): Server {
     res.type('audio/wav');
     // A Take retention removed (or never finished) is simply not there: 404,
     // not express's default handler and an ENOENT stack in the journal.
-    res.sendFile(path.join(options.takeDir, takeId + '.wav'), (error) => {
+    res.sendFile(filePath(takeId), (error) => {
       if (!error) return;
       if (res.headersSent) {
         res.end();
@@ -104,7 +105,16 @@ export function createRelayHttpServer(options: RelayHttpServerOptions): Server {
       res.removeHeader('Content-Type');
       res.sendStatus((error as NodeJS.ErrnoException).code === 'ENOENT' ? 404 : 500);
     });
+  };
+  app.get('/takes/:takeId.wav', (req, res) => {
+    sendTakeWav(req, res, (takeId) => path.join(options.takeDir, takeId + '.wav'));
   });
+  // Its voice and its music apart, while their stems are kept (take-stems.ts).
+  for (const track of ['voice', 'music'] as const) {
+    app.get(`/takes/:takeId/${track}.wav`, (req, res) => {
+      sendTakeWav(req, res, (takeId) => takeTrackPath(options.takeDir, takeId, track));
+    });
+  }
 
   // The recording's shape for the review waveform, read from its WAV.
   app.get('/takes/:takeId/shape', async (req, res) => {

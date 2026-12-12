@@ -79,6 +79,44 @@ test('the cache reads a file once until it changes', async () => {
   });
 });
 
+test('GET /takes/:id/voice.wav and music.wav serve its stems behind the room key', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'relay-tracks-http-'));
+  const takeDir = path.join(root, 'takes');
+  await mkdir(path.join(takeDir, 'stems'), { recursive: true });
+  await writeFile(path.join(takeDir, 'stems', `${TAKE_ID}-voice.wav`), 'voice');
+  await writeFile(path.join(takeDir, 'stems', `${TAKE_ID}-backing.wav`), 'song');
+  const server = createRelayHttpServer({
+    publicDir: root,
+    takeDir,
+    build: 'fixturebuild',
+    relayKey: 'secret',
+    remoteStatus: () => ({}),
+    observationStatusV1: () => ({}),
+    readiness: () => ({ ready: true }),
+  });
+  try {
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const base = `http://127.0.0.1:${address.port}/takes/`;
+
+    assert.equal((await fetch(`${base}${TAKE_ID}/voice.wav`)).status, 401);
+    const voice = await fetch(`${base}${TAKE_ID}/voice.wav?key=secret`);
+    assert.equal(voice.status, 200);
+    assert.match(voice.headers.get('content-type') ?? '', /audio\/wav/);
+    assert.equal(voice.headers.get('cache-control'), 'private, no-store');
+    assert.equal(await voice.text(), 'voice');
+    assert.equal(await (await fetch(`${base}${TAKE_ID}/music.wav?key=secret`)).text(), 'song');
+
+    assert.equal((await fetch(`${base}${TAKE_ID}/backing.wav?key=secret`)).status, 404);
+    assert.equal((await fetch(`${base}not-a-take/voice.wav?key=secret`)).status, 404);
+    assert.equal((await fetch(`${base}44444444-4444-4444-8444-444444444444/music.wav?key=secret`)).status, 404);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('GET /takes/:id/shape serves a Take\'s shape behind the room key', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'relay-shape-http-'));
   const publicDir = path.join(root, 'public');

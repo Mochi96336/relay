@@ -295,3 +295,70 @@ test('the stems keep clear of the Take\'s own free-space reserve', () => {
     });
   }
 });
+
+const tracksOf = (takeId: string) => ({ voice: `/takes/${takeId}/voice.wav`, music: `/takes/${takeId}/music.wav` });
+
+test('a Take in which voice and song were both heard offers them apart, also after a restart, until its stems go', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.takeDir, `${TAKE}.wav`), '');
+    let changes = 0;
+    const recorder = new TakeStemRecorder({
+      takeDir: f.takeDir, sampleRate: RATE, policy: open, log: () => {}, onTracksChange: () => { changes += 1; },
+    });
+    record(recorder, TAKE, 1);
+    assert.equal(recorder.tracksFor(TAKE), null, 'not while it records');
+    recorder.settle(null);
+    await recorder.shutdown();
+    assert.deepEqual(recorder.tracksFor(TAKE), tracksOf(TAKE));
+    assert.equal(changes, 1);
+
+    const restarted = new TakeStemRecorder({
+      takeDir: f.takeDir, sampleRate: RATE, policy: open, log: () => {}, onTracksChange: () => { changes += 1; },
+    });
+    assert.deepEqual(restarted.tracksFor(TAKE), tracksOf(TAKE));
+    assert.equal(changes, 1, 'what a start finds is not a change');
+
+    // The Take leaves; its stems and the offer follow at the next Take.
+    rmSync(path.join(f.takeDir, `${TAKE}.wav`));
+    record(restarted, OTHER, 0.1);
+    assert.equal(restarted.tracksFor(TAKE), null);
+    assert.equal(changes, 2);
+    await restarted.shutdown();
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('a Take without a song, or with a stem missing, offers no tracks', async () => {
+  const f = fixture();
+  try {
+    for (const takeId of [TAKE, OTHER]) writeFileSync(path.join(f.takeDir, `${takeId}.wav`), '');
+    const recorder = f.recorder();
+    record(recorder, TAKE, 1, null, -200);
+    record(recorder, OTHER, 1);
+    recorder.settle(null);
+    await recorder.shutdown();
+    assert.equal(recorder.tracksFor(TAKE), null, 'silent song');
+    assert.deepEqual(recorder.tracksFor(OTHER), tracksOf(OTHER));
+    rmSync(path.join(f.stems, `${OTHER}-backing.wav`));
+    assert.equal(f.recorder().tracksFor(OTHER), null, 'half of it');
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('tracks kept from before are still offered when recording stems is turned off', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.takeDir, `${TAKE}.wav`), '');
+    const recorder = f.recorder();
+    record(recorder, TAKE, 1);
+    recorder.settle(null);
+    await recorder.shutdown();
+    const off = new TakeStemRecorder({ takeDir: f.takeDir, sampleRate: RATE, policy: { ...open, enabled: false }, log: () => {} });
+    assert.deepEqual(off.tracksFor(TAKE), tracksOf(TAKE));
+  } finally {
+    f.cleanup();
+  }
+});

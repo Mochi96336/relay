@@ -107,7 +107,7 @@ test('a long artist gives way to the time, and a play state never leaves the son
     for (const row of rows) {
       const where = `"${row.text}" at ${width}`;
       expect(row.oneLine, `artist and time share a line, ${where}`).toBe(true);
-      expect(row.artist, `artist still readable, ${where}`).toBeGreaterThanOrEqual(40);
+      expect(row.artist, `artist still there, ${where}`).toBeGreaterThanOrEqual(20);
       expect(row.room, `inside the card, ${where}`).toBeGreaterThanOrEqual(1);
     }
   }

@@ -57,11 +57,12 @@
    that is silent says so, as a muted video does: a speaker over the artwork and
    a line under the time. Nothing is added around the card, so nothing moves;
    a press anywhere starts sound, the card is just where people look. */
-/* Over the artwork only, with the artwork's own corners. */
+/* Over the artwork only, with the artwork's own corners. It shares the
+   artwork's grid cell: words taller than the artwork move both together. */
+.song-observer > :is(img, .song-observer-sound-badge) {
+  grid-area: 1 / 1;
+}
 .song-observer-sound-badge {
-  position: absolute;
-  top: var(--space-item);
-  left: var(--space-item);
   width: 128px;
   height: 72px;
   border-radius: var(--radius-control);

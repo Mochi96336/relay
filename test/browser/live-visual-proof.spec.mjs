@@ -88,6 +88,31 @@ test('on the narrowest phones the song card keeps the whole artwork, with the so
   }
 });
 
+test('a long artist gives way to the time, and a play state never leaves the song card', async ({ page }) => {
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 740 });
+    await openState(page, 'listener&content=long');
+    const rows = await page.locator('#song-observer').evaluate((card) => {
+      const status = card.querySelector('#room-song-playback');
+      const read = (text) => {
+        status.hidden = !text;
+        status.textContent = text;
+        const author = card.querySelector('#room-song-author').getBoundingClientRect();
+        const time = card.querySelector('#room-song-timeline').getBoundingClientRect();
+        const last = text ? status.getBoundingClientRect() : time;
+        return { text, oneLine: Math.abs(author.top - time.top) < 1, artist: author.width, room: card.getBoundingClientRect().bottom - last.bottom };
+      };
+      return ['', '已暫停', '播放已中斷', 'Paused', 'Playback interrupted'].map(read);
+    });
+    for (const row of rows) {
+      const where = `"${row.text}" at ${width}`;
+      expect(row.oneLine, `artist and time share a line, ${where}`).toBe(true);
+      expect(row.artist, `artist still readable, ${where}`).toBeGreaterThanOrEqual(40);
+      expect(row.room, `inside the card, ${where}`).toBeGreaterThanOrEqual(1);
+    }
+  }
+});
+
 test('with no song and someone else singing, the song card stays and says so', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openState(page, 'no-song');

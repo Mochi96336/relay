@@ -34,3 +34,30 @@ export function implausibleProbeMatch(target: ProbeTarget, correlation: number, 
   return `weak match (correlation ${correlation.toFixed(3)} below ${PROBE_STRONG_CORRELATION})`
     + ` at implausible latency ${latencyMs.toFixed(0)} ms (outside ${min}-${max} ms)`;
 }
+
+/** A Mic probe match under the correlation threshold, kept to compare with the next attempt. */
+export type WeakMicMatch = { correlation: number; latencyMs: number };
+
+/** Under this a match is noise: agreement between two of them says nothing. */
+const AGREEING_MIN_CORRELATION = 0.25;
+/** Two attempts of one Mic, timed separately, land this close. */
+const AGREEING_WITHIN_MS = 50;
+/** Every Mic measured from 2026-11-12 to 2026-12-12 was within 115-325 ms. */
+const AGREEING_LATENCY_RANGE_MS = Object.freeze({ min: MIC_PROBE_LATENCY_RANGE_MS.min, max: 400 });
+
+/**
+ * Whether two weak matches of one Mic, from separate probes, are the chime
+ * after all. A chance peak can be anywhere in a search window of several
+ * seconds, so two of them rarely land together where a probe can be heard.
+ *
+ * In the month to 2026-12-12, 4 of 47 runs that failed every attempt had such
+ * a pair, where pairing attempts of different runs gives 0.8. On 2026-12-12 a
+ * laptop Mic heard 265/310 ms and 275/265 ms, was rejected both times, and
+ * measured 300 ms when it passed; those songs had their voice about 150 ms off.
+ */
+export function weakMicMatchesAgree(first: WeakMicMatch, second: WeakMicMatch) {
+  const { min, max } = AGREEING_LATENCY_RANGE_MS;
+  return [first, second].every(({ correlation, latencyMs }) => (
+    correlation >= AGREEING_MIN_CORRELATION && latencyMs >= min && latencyMs <= max
+  )) && Math.abs(first.latencyMs - second.latencyMs) <= AGREEING_WITHIN_MS;
+}

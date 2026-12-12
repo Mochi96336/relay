@@ -483,6 +483,12 @@ export class MicTrack {
     return true;
   }
 
+  /** Moves the Mic gain; what the compressor knows of this voice moves with it. */
+  setGainDb(targetDb: number, running: boolean) {
+    this.compressor?.micGainChanged(targetDb - this.gain.targetDb);
+    this.gain.setTargetDb(targetDb, running);
+  }
+
   /** What the alignment asks for, before the buffer's limits are applied. */
   get requestedMicAdvanceMs() {
     const calibrated = this.readHead.alignment.calibratedMicLagMs;

@@ -122,8 +122,11 @@ export class MicFrontierCorrection {
    * Bounded settling window after a truly stalled frontier starts moving again.
    * A queued stale packet must not instantly redefine seconds of outage as live
    * latency, but a genuinely steady late stream must regain frontier correction.
+   * Also armed when a healthy stream first overruns (see `update`).
    */
   private resumeGuardFrames = 0;
+  /** The last frame's overrun and requested advance; null before the first frame. */
+  private lastFrame: { overrun: number; requested: number } | null = null;
   /**
    * Correction still to be taken at the bounded slew rate, after a frontier
    * that ran out gradually was stepped back only to just inside arrived audio.
@@ -250,6 +253,7 @@ export class MicFrontierCorrection {
     this.frontierAtLastFrame = 0;
     this.idleFrames = 0;
     this.resumeGuardFrames = 0;
+    this.lastFrame = null;
     this.slewTarget = null;
     this.recentSlack.length = 0;
     this.inTransit = false;
@@ -326,6 +330,7 @@ export class MicFrontierCorrection {
     this.trackProgress(frame.frontier);
     if (!frame.expected) {
       this.correction = 0;
+      this.lastFrame = null;
       this.slewTarget = null;
       this.recentSlack.length = 0;
       return;
@@ -341,6 +346,26 @@ export class MicFrontierCorrection {
       && Math.max(...recentSlack) <= this.gradualSlackSamples;
     recentSlack.push(-overrun);
     if (recentSlack.length > this.gradualWindowFrames) recentSlack.shift();
+    const gradual = overrun <= this.frameSamples && frontierHasBeenShort;
+
+    // A healthy stream that has just overrun is usually a phone whose radio
+    // paused for a few hundred milliseconds and is about to deliver all of it.
+    // On 2026-12-12 one did that every few seconds and always caught up within
+    // a second, but each pause was answered as lasting lateness: the voice went
+    // back 215 ms, replaying it, stayed late for up to three seconds and then
+    // skipped 215 ms. So lateness has to last a safety window before it is held
+    // back for, as after a stall. A read head that moved itself past the
+    // frontier is not waiting for anything, and neither is a first frame.
+    const requested = frame.appliedAdvanceSamples + this.correction;
+    const lastFrame = this.lastFrame;
+    this.lastFrame = { overrun, requested };
+    if (
+      overrun > 0
+      && !gradual
+      && lastFrame !== null
+      && lastFrame.overrun <= 0
+      && overrun > requested - lastFrame.requested
+    ) this.resumeGuardFrames = this.stallFrames + 1;
 
     // A true stall can resume by draining queued old PCM. Do not let the first
     // such packet reinterpret the whole outage as stable live latency: with the
@@ -371,7 +396,7 @@ export class MicFrontierCorrection {
         frame.capSamples,
         this.correction + overrun + marginSamples,
       );
-      if (overrun <= this.frameSamples && frontierHasBeenShort) {
+      if (gradual) {
         // One frame of cushion covers packet-sized arrival steps, so the
         // frontier is not overrun again before the slew has built slack.
         this.correction = Math.min(

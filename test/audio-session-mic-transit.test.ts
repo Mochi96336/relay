@@ -17,7 +17,14 @@ function packet(firstSampleIndex: number) {
   return { generation: 7, firstSampleIndex, pcm };
 }
 
-type Second = { atS: number; appliedMs: number; headroomMs: number; starvedFrames: number };
+type Second = {
+  atS: number;
+  appliedMs: number;
+  headroomMs: number;
+  starvedFrames: number;
+  /** The furthest any frame of this second was heard from the calibrated advance. */
+  heardOffMs: number;
+};
 
 /**
  * How the mixer learns what is in transit: `exact` tells it once a second from
@@ -51,6 +58,7 @@ function run(
   let next = 0;
   let newestArrivedEnd = 0;
   let starved = 0;
+  let heardOffMs = 0;
   const perSecond: Second[] = [];
   for (let nowMs = 0; nowMs <= seconds * 1_000; nowMs += 5) {
     while (((next + PACKET) / RATE) * 1_000 <= nowMs) {
@@ -82,6 +90,7 @@ function run(
     }
     session.drain((_frame, evidence) => {
       if (evidence.micStarvedSamples > 0 || evidence.micGapSamples > 0) starved += 1;
+      heardOffMs = Math.max(heardOffMs, Math.abs((session.heardMicAdvanceMs ?? CALIBRATED_MS) - CALIBRATED_MS));
     }, nowMs);
     if (nowMs % 1_000 === 0) {
       perSecond.push({
@@ -89,8 +98,10 @@ function run(
         appliedMs: Math.round(session.appliedMicAdvanceMs),
         headroomMs: Math.round(session.liveMicHeadroomMs ?? Number.NaN),
         starvedFrames: starved,
+        heardOffMs,
       });
       starved = 0;
+      heardOffMs = 0;
     }
   }
   return perSecond;
@@ -110,7 +121,43 @@ function halfThroughputQueue() {
   };
 }
 
+/**
+ * A phone radio as on 2026-12-12 (iPhone in Germany): every 6 s, for about
+ * 700 ms, it opens only every 150 ms and lets out 60% of real time, then sends
+ * everything it kept. In order, nothing lost; about 450 ms late at worst.
+ */
+function choppyRadio() {
+  let window = -1;
+  let opening = 0;
+  let room = 0;
+  return (sentMs: number) => {
+    const index = Math.floor(sentMs / 6_000);
+    const startsAt = index * 6_000 + 3_000;
+    if (index === 0 || sentMs < startsAt || sentMs >= startsAt + 750) return sentMs + 150;
+    if (index !== window) {
+      window = index;
+      opening = startsAt + 150;
+      room = 9;
+    }
+    while (opening < sentMs || room === 0) {
+      opening += 150;
+      room = 9;
+    }
+    room -= 1;
+    return Math.min(opening, startsAt + 750) + 150;
+  };
+}
+
 describe('Mic audio still in transit', () => {
+  test('a phone that pauses for a moment and catches up does not move the voice', () => {
+    const seconds = run(60, choppyRadio(), { reports: { lagMs: () => 150 } });
+    assert.ok(seconds.some(({ starvedFrames }) => starvedFrames > 0), 'the pauses must run past the headroom');
+    for (const second of seconds.filter(({ atS }) => atS >= 2)) {
+      assert.ok(second.heardOffMs <= 10, `at ${second.atS} s the voice was heard ${second.heardOffMs} ms off the song`);
+      assert.ok(second.starvedFrames <= 13, `at ${second.atS} s ${second.starvedFrames} frames had holes`);
+    }
+  });
+
   test('is not waited for: the voice stays on the song and comes back on time once live audio arrives', () => {
     const seconds = run(90, halfThroughputQueue());
     const during = seconds.filter(({ atS }) => atS > 20 && atS <= 40);

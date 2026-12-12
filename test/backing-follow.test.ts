@@ -165,3 +165,54 @@ test('the memory learns the owner\'s own Mic, not a second singer, and starts ov
   assert.equal(f.singingVoiceLufs(), null, 'what was sung at the old gain was kept by the caller, not mixed with the new');
   assert.ok(Math.abs(f.ownFloorLufs()! - floorBefore - 6) < 1e-9, 'the floor moved with the gain');
 });
+
+/** A voice over its own tablet's speaker: phrases at `voice`, breaths no quieter than the speaker at `bleed`. */
+function singOverSpeaker(f: BackingFollow, seconds: number, { voice = -17, bleed = -23, song = -18 } = {}) {
+  let sung = 0;
+  let phrases = 0;
+  for (let ms = 0; ms < seconds * 1000; ms += 100) {
+    const breath = ms % 4_000 >= 3_500;
+    f.observe({
+      elapsedMs: 100,
+      voiceMomentaryLufs: breath ? bleed : voice,
+      voiceShortTermLufs: voice,
+      songShortTermLufs: song,
+      active: true,
+    });
+    if (breath) continue;
+    phrases += 1;
+    if (f.status().singing) sung += 1;
+  }
+  return sung / phrases;
+}
+
+test('a singer who never leaves a quiet moment keeps being followed', () => {
+  const f = follow();
+  withFloor(f, -45);
+  f.songChanged(-18, null);
+  assert.ok(singOverSpeaker(f, 180) > 0.99, 'three minutes over the singer\'s own speaker');
+  // The song drops 6 dB in the fourth minute: the gain still answers it.
+  const before = f.gainDb;
+  singOverSpeaker(f, 10, { song: -24 });
+  assert.ok(Math.abs(f.gainDb - (before + 6)) < 0.2, `${before} -> ${f.gainDb}`);
+  run(f, 60, { voice: -24, song: -18 });
+  assert.equal(f.status().singing, false, 'the speaker alone, 7 dB under the voice, is not singing');
+});
+
+test('a steady room never becomes a voice by having once stood over its floor', () => {
+  const f = follow();
+  withFloor(f, -60);
+  run(f, 60, { voice: -42, song: -18 }); // a fan is switched on
+  assert.equal(f.status().singing, false);
+});
+
+test('how loud a voice sings moves with its gain and is forgotten for the next singer', () => {
+  const f = follow();
+  withFloor(f, -45);
+  singOverSpeaker(f, 120);
+  f.micGainChanged(-8);
+  assert.ok(singOverSpeaker(f, 60, { voice: -25, bleed: -31 }) > 0.99, 'the same voice, 8 dB down');
+  f.ownerChanged(-18, null, -30);
+  run(f, 2, { voice: -25, song: -18 });
+  assert.equal(f.status().singing, false, 'the next singer is judged by their own floor');
+});

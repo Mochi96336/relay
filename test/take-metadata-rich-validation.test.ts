@@ -75,7 +75,8 @@ function quality(
     | 'take-quality-v3'
     | 'take-quality-v4'
     | 'take-quality-v5'
-    | 'take-quality-v6',
+    | 'take-quality-v6'
+    | 'take-quality-v7',
 ) {
   const evidence: Record<string, unknown> = v1Evidence();
   if (policyVersion !== 'take-quality-v1') {
@@ -88,15 +89,17 @@ function quality(
     || policyVersion === 'take-quality-v4'
     || policyVersion === 'take-quality-v5'
     || policyVersion === 'take-quality-v6'
+    || policyVersion === 'take-quality-v7'
   ) {
     evidence.timingDivergenceToleranceMs = 150;
   }
   if (policyVersion === 'take-quality-v4' || policyVersion === 'take-quality-v5'
-    || policyVersion === 'take-quality-v6') {
+    || policyVersion === 'take-quality-v6' || policyVersion === 'take-quality-v7') {
     evidence.micInputClippedSamples = 0;
     evidence.micInputClippedMs = 0;
   }
-  if (policyVersion === 'take-quality-v5' || policyVersion === 'take-quality-v6') {
+  if (policyVersion === 'take-quality-v5' || policyVersion === 'take-quality-v6'
+    || policyVersion === 'take-quality-v7') {
     evidence.events = {
       ...(evidence.events as Record<string, number>),
       'mic-input-gap': 0,
@@ -294,7 +297,7 @@ test('quality v5 requires explicit Mic input-gap event evidence', async () => {
 });
 
 test("quality v6 keeps the second singer's part, and its issue codes do not exist before v6", async (t) => {
-  const secondSinger = (version: 'take-quality-v5' | 'take-quality-v6') => {
+  const secondSinger = (version: 'take-quality-v5' | 'take-quality-v6' | 'take-quality-v7') => {
     const value = quality(version);
     Object.assign(value.evidence, {
       secondaryAudibleSamples: 48_000, secondaryAudibleMs: 1_000,
@@ -313,6 +316,7 @@ test("quality v6 keeps the second singer's part, and its issue codes do not exis
   for (const [index, version, kept] of [
     [2, 'take-quality-v6', true],
     [3, 'take-quality-v5', false],
+    [4, 'take-quality-v7', true],
   ] as const) {
     await t.test(version, async () => {
       const id = takeId(index);
@@ -340,7 +344,7 @@ test('invalid archived quality policy versions fail closed', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'relay-take-rich-policy-'));
   try {
     const invalid = quality('take-quality-v5') as Record<string, unknown>;
-    invalid.policyVersion = 'take-quality-v7';
+    invalid.policyVersion = 'take-quality-v999';
     await writeCrashCandidate(directory, id, metadata(id, invalid));
     const entry = await recover(directory, id);
 

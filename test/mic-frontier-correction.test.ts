@@ -44,15 +44,50 @@ function frame(
   };
 }
 
-test('a stream that is suddenly late is held back in one step, with the safety margin', () => {
+/** Frames a healthy stream must stay late, its frontier moving, before it is held back for. */
+const LATE_FRAMES = 12;
+
+/** Feeds that much lateness of `slack` from `start`; returns where the next frame starts. */
+function staysLate(subject: MicFrontierCorrection, start: number, slack: number) {
+  for (let index = 0; index < LATE_FRAMES; index += 1, start += FRAME) subject.update(frame(subject, start, slack));
+  return start;
+}
+
+test('a stream that stays late is held back in one step, with the safety margin', () => {
   const subject = correction();
   let start = 100_000;
   for (let index = 0; index < 60; index += 1, start += FRAME) subject.update(frame(subject, start, 4_800));
   assert.equal(subject.correctionSamples, 0);
 
   // 400 ms later than the read window allows.
+  for (let index = 0; index < LATE_FRAMES - 1; index += 1, start += FRAME) {
+    subject.update(frame(subject, start, -19_200));
+    assert.equal(subject.correctionSamples, 0, 'it may be about to catch up');
+  }
   subject.update(frame(subject, start, -19_200));
   assert.equal(subject.correctionSamples, 19_200 + MARGIN);
+});
+
+test('a stream that catches up within the safety window is not held back for', () => {
+  const subject = correction();
+  let start = 100_000;
+  for (let pause = 0; pause < 5; pause += 1) {
+    for (let index = 0; index < 60; index += 1, start += FRAME) subject.update(frame(subject, start, 16_000));
+    for (let index = 0; index < LATE_FRAMES - 1; index += 1, start += FRAME) {
+      subject.update(frame(subject, start, -720 - index * 480));
+    }
+    assert.equal(subject.correctionSamples, 0, `pause ${pause + 1} moved the voice`);
+  }
+});
+
+test('a read head that moves itself past the frontier is held back at once', () => {
+  const subject = correction();
+  let start = 100_000;
+  for (let index = 0; index < 60; index += 1, start += FRAME) subject.update(frame(subject, start, 4_800));
+  // A new calibration asks for 300 ms more; the stream itself is as it was.
+  const frontier = start + 6_576 + SPAN + 4_800;
+  subject.update({ ...frame(subject, start, 0), frontier, appliedAdvanceSamples: 6_576 + 14_400 });
+  assert.equal(subject.correctionSamples, 14_400 - 4_800 + MARGIN);
 });
 
 test('a frontier that has stopped is starvation, not lateness to chase', () => {
@@ -86,9 +121,8 @@ test('the correction is given back at the bounded rate once there is slack again
   const subject = correction();
   let start = 100_000;
   for (let index = 0; index < 60; index += 1, start += FRAME) subject.update(frame(subject, start, 4_800));
-  subject.update(frame(subject, start, -19_200));
+  start = staysLate(subject, start, -19_200);
   const held = subject.correctionSamples;
-  start += FRAME;
   // Delayed audio catches up: more than the margin of slack.
   subject.update(frame(subject, start, MARGIN + 1));
   assert.equal(subject.correctionSamples, held - 10); // 1% of a 20 ms frame
@@ -98,8 +132,7 @@ test('slack well past the margin is delayed audio that caught up, and is given b
   const subject = correction();
   let start = 100_000;
   for (let index = 0; index < 60; index += 1, start += FRAME) subject.update(frame(subject, start, 4_800));
-  subject.update(frame(subject, start, -19_200));
-  start += FRAME;
+  start = staysLate(subject, start, -19_200);
   // 150 ms of slack past the margin: holding on would keep the voice that late.
   subject.update(frame(subject, start, MARGIN + 7_200));
   assert.equal(subject.correctionSamples, 19_200 + MARGIN - 7_200);
@@ -110,8 +143,7 @@ test('audio still in transit is not held back for, but lateness from before it i
   let start = 100_000;
   for (let index = 0; index < 60; index += 1, start += FRAME) subject.update(frame(subject, start, 4_800));
   // A capture that is steadily 400 ms late, with nothing in transit.
-  subject.update(frame(subject, start, -19_200));
-  start += FRAME;
+  start = staysLate(subject, start, -19_200);
   const steady = subject.correctionSamples;
   subject.noteTransit(40);
 
@@ -140,7 +172,7 @@ test('a report below the start of a transit episode does not start one', () => {
   let start = 100_000;
   for (let index = 0; index < 60; index += 1, start += FRAME) subject.update(frame(subject, start, 4_800));
   subject.noteTransit(300);
-  subject.update(frame(subject, start, -19_200));
+  staysLate(subject, start, -19_200);
   assert.equal(subject.correctionSamples, 19_200 + MARGIN);
 });
 
@@ -148,7 +180,7 @@ test('confirmed capture loss is due to fold only for its own capture, near the b
   const subject = correction();
   let start = 100_000;
   for (let index = 0; index < 60; index += 1, start += FRAME) subject.update(frame(subject, start, 4_800));
-  subject.update({ ...frame(subject, start, -100_000) });
+  staysLate(subject, start, -100_000);
   const held = subject.correctionSamples;
   assert.ok(CAP - held <= RATE, 'within a second of the bound');
 
@@ -176,7 +208,7 @@ function foldedAfterLoss(lossMs: number) {
   const subject = correction();
   let start = 100_000;
   for (let index = 0; index < 60; index += 1, start += FRAME) subject.update(frame(subject, start, 4_800));
-  subject.update({ ...frame(subject, start, -100_000) });
+  staysLate(subject, start, -100_000);
   subject.noteCaptureLoss(7, lossMs);
   const shift = subject.foldDue(true, 7, CAP);
   assert.ok(shift > 0);
@@ -256,7 +288,7 @@ test('a calibration measured before a fold gives none of it up', () => {
   subject.noteCalibrationMeasured();
   let start = 100_000;
   for (let index = 0; index < 60; index += 1, start += FRAME) subject.update(frame(subject, start, 4_800));
-  subject.update({ ...frame(subject, start, -100_000) });
+  staysLate(subject, start, -100_000);
   subject.noteCaptureLoss(7, 1_000);
   const shift = subject.foldDue(true, 7, CAP);
   subject.rebase(shift);
@@ -285,7 +317,7 @@ test('a fresh anchor has already absorbed the loss it was told about', () => {
   subject.reset(7);
   let start = 100_000;
   for (let index = 0; index < 60; index += 1, start += FRAME) subject.update(frame(subject, start, 4_800));
-  subject.update({ ...frame(subject, start, -100_000) });
+  staysLate(subject, start, -100_000);
   assert.equal(subject.foldDue(true, 7, CAP), 0);
 });
 

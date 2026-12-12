@@ -261,6 +261,9 @@ async function measure(
   // audible. Unexplained when no frame it touches reported any Mic sample
   // missing; a silence that starts in a hole may end in the next frame's fade-in.
   const scored = frames.filter(({ start }) => start >= scoreFrom && start + MIX_FRAME_SAMPLES <= scoreTo);
+  // The last packets can end inside a frame, and a loss there is in that
+  // frame's evidence too.
+  const accounted = frames.filter(({ start }) => start >= scoreFrom && start < scoreTo);
   let silentSamples = 0;
   let unexplainedSilentSamples = 0;
   let run: number[] = [];
@@ -298,8 +301,8 @@ async function measure(
     scenario: `${scenario.name}${sampleRate === 48_000 ? '' : ` @ ${sampleRate} Hz`}${level === SINGING_LEVEL ? '' : ` @ level ${level}`}`,
     packetMs: opusBitrate ? 20 : PACKET_MS,
     missingPackets: outcome.missing,
-    evidenceGapMs: Math.round((scored.reduce((sum, { gap }) => sum + gap, 0) / MIX_RATE) * 1_000),
-    evidenceMissingMs: Math.round((scored.reduce((sum, { missing }) => sum + missing, 0) / MIX_RATE) * 1_000),
+    evidenceGapMs: Math.round((accounted.reduce((sum, { gap }) => sum + gap, 0) / MIX_RATE) * 1_000),
+    evidenceMissingMs: Math.round((accounted.reduce((sum, { missing }) => sum + missing, 0) / MIX_RATE) * 1_000),
     clicks,
     worstClick,
     clippedSamples,

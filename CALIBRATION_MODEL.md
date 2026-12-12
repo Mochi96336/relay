@@ -97,7 +97,8 @@ replacement requests retire old motion. Inactive fallback work cannot restart
 an acoustic correction's quiet wait.
 
 `freezeFallbackAtHeard` withdraws an unheard fallback jump and stops its walk at
-the last emitted fallback component. `resetFallbackForOwner` retires the previous
+the last emitted fallback component. It is not used while the estimate still asks for
+nearly the same move: a waiting jump then lands, and the rest is corrected after. `resetFallbackForOwner` retires the previous
 singer's baseline. These are distinct from retaining measurement authority while
 its media mapping is unavailable.
 

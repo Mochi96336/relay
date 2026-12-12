@@ -2112,6 +2112,7 @@ function refreshLiveMicNetworkCompensation() {
   const decision = fallbackPlacement.decide(
     candidateMs === null ? null : candidateMs + (fallbackOffset()?.ms ?? 0),
     session.alignment.networkCompensationMs, videoId, performance.now(),
+    session.heardNetworkCompensationMs,
   );
   if (decision.kind === 'place') {
     session.setAlignment({ networkCompensationMs: decision.ms });
@@ -2122,7 +2123,7 @@ function refreshLiveMicNetworkCompensation() {
     // per-frame slew bound, so steps became crossfaded read-head jumps: the
     // pops heard from singers whose boot probe failed.
     session.slewNetworkCompensationTo(decision.ms);
-  } else {
+  } else if (decision.kind === 'hold') {
     // Withdraw an unheard jump too: hold describes where the voice was heard,
     // not an accepted target still waiting for a quiet moment.
     session.freezeFallbackAtHeard();

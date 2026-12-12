@@ -11,9 +11,9 @@ test('graceful shutdown waits for the loudness memories after remembering the vo
   assert.ok(start >= 0, 'gracefulShutdown exists');
   const body = source.slice(start, source.indexOf('\n}\n', start));
   const remember = body.indexOf('rememberFollowedVoice();');
-  const flush = body.indexOf('await Promise.all([voiceLoudnessMemory?.flush(), youtubeLoudness?.flush()]);');
+  const flush = body.indexOf('await Promise.all([voiceLoudnessMemory?.flush(), youtubeLoudness?.flush(), micPathMemory.flush()]);');
   assert.ok(remember >= 0, 'shutdown remembers the voice');
-  assert.ok(flush > remember, 'shutdown waits for both writers after remembering');
+  assert.ok(flush > remember, 'shutdown waits for every writer after remembering');
   assert.ok(flush < body.indexOf('process.exit') || !body.includes('process.exit'));
   assert.ok(flush < body.indexOf('client.terminate()'), 'before sockets and the server close');
 });

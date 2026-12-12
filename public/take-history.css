@@ -234,12 +234,30 @@ body:has(.take-history-panel[open]) {
   line-height: var(--leading-tight);
 }
 
-.take-history-review-footer .take-download {
+.take-history-downloads {
   flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+
+.take-history-downloads > span {
+  color: var(--dim);
+  font-size: var(--font-body);
+}
+
+/* The words sit at the right edge of their touch areas, so the last one ends
+   on the waveform's own edge. */
+.take-history-downloads .take-download {
+  min-width: 44px;
   min-height: 44px;
+  padding-left: var(--space-group);
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
 }
+
+.take-history-downloads > [hidden] { display: none; }
 
 @media (max-width: 420px) {
   .take-history-sheet {

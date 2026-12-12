@@ -78,8 +78,8 @@ test('durable Take history keeps Live compact and reuses one review player in a 
     'a closed history sheet must not fetch the selected WAV');
   assert.match(history, /panel\.addEventListener\('toggle', \(\) => \{[^}]*if \(panel\.open\) renderSelection\(\);/,
     'opening history loads the selected Take into the player');
-  assert.match(history, /recordingDownload\.href = href/);
-  assert.match(history, /recordingDownload\.download = `relay-take-/);
+  assert.match(history, /const name = `relay-take-\$\{shortTakeId\(entry\.takeId\)\}`/);
+  assert.match(history, /setDownload\(recordingDownload, href, `\$\{name\}\.wav`, t\('takeHistory\.download'\)\)/);
   assert.match(history, /selectedTakeId = status\.take\.takeId/,
     'a newly finalized Take becomes the comparison target immediately');
   assert.match(history, /status\.take\.takeId !== lastReadyTakeId\) \{\s*lastReadyTakeId = status\.take\.takeId;\s*selectedTakeId = status\.take\.takeId;/,

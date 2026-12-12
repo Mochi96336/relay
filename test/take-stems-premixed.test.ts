@@ -53,6 +53,7 @@ test('a premixed local file is not judged as singing: its stem is voice and song
     await recorder.shutdown();
     const summary = JSON.parse(readFileSync(path.join(f.stems, `${TAKE}.loudness.json`), 'utf8'));
     assert.equal(summary.premixedSeconds, 3);
+    assert.equal(recorder.tracksFor(TAKE), null, 'its voice track would carry a song too');
     assert.equal(summary.singingSeconds, 3, 'only the sung stretch over a separate song');
     const [local, sung] = summary.songs;
     assert.deepEqual([local.song, local.premixed, sung.song, sung.premixed], ['local:Song', true, 'video', false]);

@@ -2,6 +2,11 @@ function validQualityVerdict(value) {
   return value === null || value === 'clean' || value === 'review' || value === 'degraded';
 }
 
+function validTracks(value) {
+  return value === undefined || value === null
+    || (typeof value === 'object' && typeof value.voice === 'string' && typeof value.music === 'string');
+}
+
 export function validHistoryEntry(entry) {
   return Boolean(
     entry
@@ -15,6 +20,8 @@ export function validHistoryEntry(entry) {
     // Absent from servers that predate local file Takes.
     && (entry.localFileTitle === undefined || entry.localFileTitle === null
       || typeof entry.localFileTitle === 'string')
+    // Absent from servers that predate separate voice and music.
+    && validTracks(entry.tracks)
     && entry.artifact
     && typeof entry.artifact.url === 'string'
     && Number.isFinite(Number(entry.artifact.durationMs))
@@ -76,8 +83,11 @@ export function historyFromStatus(status, previous = []) {
     : null;
   if (current) {
     const existing = next.findIndex((entry) => entry.takeId === current.takeId);
-    if (existing >= 0) next.splice(existing, 1, current);
-    else next.unshift(current);
+    // Only the history knows whether the Take's voice and music were kept.
+    if (existing >= 0) {
+      const { tracks } = next[existing];
+      next.splice(existing, 1, tracks ? { ...current, tracks } : current);
+    } else next.unshift(current);
   }
 
   return next.sort((a, b) => Number(b.endedAtMs) - Number(a.endedAtMs));

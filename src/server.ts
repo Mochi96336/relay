@@ -1,4 +1,5 @@
 import { FallbackPlacement, FallbackTargetJournal, SampleSongFallback } from './sample-song-fallback.js';
+import { FallbackPathOffset } from './fallback-path-offset.js';
 import { CalibrationAuthorityJournal } from './calibration-authority-journal.js';
 import { RobotOffsetDelay } from './robot-offset-delay.js';
 import { ChoirRuntime, refuseChoirMessage } from './choir-runtime.js';
@@ -1804,7 +1805,7 @@ function timingCalibrationStatusPayload() {
     robotDeltaFresh: robotDeltaIsFresh(nowMs),
     robotContentTransition: robotContentTransitionStatus(nowMs),
     fallbackNetworkMs: alignment.networkCompensationMs,
-    sampleSongFallback: { candidateMs: sampleSongCandidateMs, selected: sampleSongSelected,
+    sampleSongFallback: { candidateMs: sampleSongCandidateMs, pathOffsetMs: fallbackPathOffset.ms, selected: sampleSongSelected,
       held: fallbackPlacement.placed && !sampleSongSelected,
       active: fallbackPlacement.placed && alignment.calibratedMicLagMs === null, approximate: true,
       evidence: sampleSongFallback.diagnostics(nowMs) },
@@ -2029,6 +2030,7 @@ const sampleSongFallback = new SampleSongFallback();
 let sampleSongCandidateMs: number | null = null;
 let sampleSongSelected = false;
 const fallbackPlacement = new FallbackPlacement(MIC_WALK_LIMIT_MS);
+const fallbackPathOffset = new FallbackPathOffset();
 let robotSongObservation: Record<string, unknown> | null = null;
 let sampleSongEpoch: number | null = null;
 let sampleSongMicOwner: string | null = null;
@@ -2043,6 +2045,7 @@ function refreshLiveMicNetworkCompensation() {
     sampleSongEpoch = session.generation;
     sampleSongMicOwner = participants.micOwnerId;
     fallbackPlacement.reset();
+    fallbackPathOffset.reset();
     // Another singer's placement says nothing about this one.
     if (ownerChanged) session.resetFallbackForOwner();
   }
@@ -2063,12 +2066,27 @@ function refreshLiveMicNetworkCompensation() {
   if (estimating && sampleSongFallback.rejection === 'awaiting-audio') return;
   sampleSongCandidateMs = candidateMs;
   sampleSongSelected = sampleSongCandidateMs !== null;
+  const { calibratedMicLagMs, fineTuneMs } = session.alignment;
+  if (fallbackPathOffset.observe({
+    context: bootProbeContext(),
+    videoId,
+    candidateMs,
+    // As the mixer asks for it, without the singer's own fine tuning, which
+    // is taken off either kind of alignment alike.
+    calibratedAdvanceMs: calibratedMicLagMs === null ? null : session.requestedMicAdvanceMs + fineTuneMs,
+  }, performance.now())) {
+    console.warn('[mic-fallback-offset]', JSON.stringify({
+      offsetMs: Math.round(fallbackPathOffset.ms!), candidateMs: Math.round(candidateMs!),
+      calibrationKind: appliedCalibrationKind(),
+    }));
+  }
   // The transport estimate (half the control socket's RTT) once stood in
   // for a missing candidate, but it measures neither the players' offset nor
   // the phone's own delay, and not even the path the voice takes; it could sit
   // a second from the song and on the other side of it.
   const decision = fallbackPlacement.decide(
-    sampleSongCandidateMs, session.alignment.networkCompensationMs, videoId, performance.now(),
+    candidateMs === null ? null : candidateMs + (fallbackPathOffset.ms ?? 0),
+    session.alignment.networkCompensationMs, videoId, performance.now(),
   );
   if (decision.kind === 'place') {
     session.setAlignment({ networkCompensationMs: decision.ms });
@@ -2115,6 +2133,7 @@ function noteFallbackTarget(timeline: ReturnType<typeof currentTimelineStatus>) 
     reason,
     targetMs: Math.round(targetMs),
     candidateMs: sampleSongCandidateMs === null ? null : Math.round(sampleSongCandidateMs),
+    pathOffsetMs: fallbackPathOffset.ms === null ? null : Math.round(fallbackPathOffset.ms),
     calibrated: session.alignment.calibratedMicLagMs !== null,
     networkCompensationMs: Math.round(session.alignment.networkCompensationMs),
     appliedMicAdvanceMs: Math.round(session.appliedMicAdvanceMs),

@@ -33,6 +33,14 @@ confirmed authority; a provisional candidate cannot overwrite an existing
 confirmed result. Candidate strategy, confirmed result provenance and the target
 currently handed to the mixer are separate facts.
 
+What the fallback cannot establish, a calibration on the same path does. Once per
+song, when both are known and their difference has held still for three seconds,
+`FallbackPathOffset` learns it; the fallback adds it from then on. It matters
+whenever a calibration is withdrawn while the path stays the same, above all
+during the eight seconds or so a new song's player offset takes to settle. The
+result is still a fallback: approximate, and never calibration authority. It is
+dropped with the capture, session or singer it was learned on.
+
 Content analysis searches the whole lag in one measurement. On the Robot route,
 the backing evidence is mapped into a stable reference frame. The live target is
 the reference lag plus the committed player-delta change divided by rate. Do

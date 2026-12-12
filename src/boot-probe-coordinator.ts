@@ -75,6 +75,8 @@ export type BootProbeHost = {
   micPageClockOffsetMs?: (nowMs: number) => number | null;
   /** Whether the Mic page plays the room's song, or is taking it over, so its clock is coming. */
   micPageClockExpected?: (nowMs: number) => boolean;
+  /** The clock every `nowMs` is read from, as it stands when a request leaves. */
+  sendClockMs?: () => number;
   send: (target: ProbeTarget, request: { type: string; target: ProbeTarget; requestId: number; leadMs: number }) => void;
   changed: () => void;
   onBackingMeasured: (latencyMs: number) => void;
@@ -200,7 +202,12 @@ export class BootProbeCoordinator {
     const request = {
       target,
       requestId,
-      serverSentAtMs: nowMs,
+      // Not `nowMs`: the Robot's request leaves in the tick that has just
+      // located the Mic's notes, which takes tens of milliseconds. Dated from
+      // before that, the wait read as travel, half of it was taken off as the
+      // way back, and the Robot's path came out 9-47 ms too long (median 14),
+      // which put the voice late by the same amount.
+      serverSentAtMs: this.host.sendClockMs?.() ?? nowMs,
       sessionGeneration: this.audio.generation,
       generation: this.captureGeneration(target),
     };

@@ -58,7 +58,7 @@ function fixture(options: {
       stale: () => content.measurement.isStaleFor(context),
       apply,
     },
-    route: { robotActive: () => false, bootSettled: () => true, bootExhausted: () => false, evidenceMappingReady: () => true },
+    route: { robotActive: () => false, bootSettled: () => true, bootExhausted: () => false, evidenceMappingReady: () => true, bootReclaimPending: () => false },
     media: {
       active: () => true, backingConnected: () => state.backing, micControlConnected: () => true,
       streamsFlowing: () => true, timeline: () => ({ connected: true, state: 1 }), noteMicMeasured: () => {},

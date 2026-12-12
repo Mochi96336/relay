@@ -100,13 +100,14 @@ test('a long artist gives way to the time, and a play state never leaves the son
         const author = card.querySelector('#room-song-author').getBoundingClientRect();
         const time = card.querySelector('#room-song-timeline').getBoundingClientRect();
         const last = text ? status.getBoundingClientRect() : time;
-        return { text, oneLine: Math.abs(author.top - time.top) < 1, artist: author.width, room: card.getBoundingClientRect().bottom - last.bottom };
+        return { text, beside: time.left >= author.right - 1, artist: author.width, room: card.getBoundingClientRect().bottom - last.bottom };
       };
       return ['', '已暫停', '播放已中斷', 'Paused', 'Playback interrupted'].map(read);
     });
     for (const row of rows) {
       const where = `"${row.text}" at ${width}`;
-      expect(row.oneLine, `artist and time share a line, ${where}`).toBe(true);
+      // By the side, not the top: a CJK fallback font makes the artist's box taller than the time's.
+      expect(row.beside, `time follows the artist on its line, ${where}`).toBe(true);
       expect(row.artist, `artist still there, ${where}`).toBeGreaterThanOrEqual(20);
       expect(row.room, `inside the card, ${where}`).toBeGreaterThanOrEqual(1);
     }

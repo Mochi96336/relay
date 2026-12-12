@@ -17,6 +17,7 @@ const CONFIG: BootProbeCoordinatorConfig = {
 function fixture(overrides: Partial<BootProbeCoordinatorConfig> = {}) {
   const config = { ...CONFIG, ...overrides };
   const state = {
+    micPcm: null as ((start: number, count: number) => Int16Array<ArrayBuffer>) | null,
     enabled: true, audibleProbeBlocked: false, active: true, generation: 10,
     micGeneration: 2, backingGeneration: 3, micSourceRate: RATE, backingSourceRate: RATE,
     reachedSamples: 1_000_000, gapSamples: 0, frontierMissingSamples: 0,
@@ -25,7 +26,6 @@ function fixture(overrides: Partial<BootProbeCoordinatorConfig> = {}) {
     deltaMs: 40, playbackRate: 2,
     pageClockExpected: false, pageClockOffsetMs: null as number | null,
     latencyMs: { mic: 120, backing: 60 }, correlation: { mic: 0.95, backing: 0.9 },
-    micPcm: null as ((start: number, count: number) => Int16Array<ArrayBuffer>) | null,
     pcmReads: 0, evidenceReads: 0, analyses: 0, measured: 0,
     pathReads: [] as ProbeTarget[], backingMeasurements: [] as number[],
   };

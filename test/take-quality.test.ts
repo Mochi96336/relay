@@ -147,7 +147,7 @@ test('raw microphone input clipping reviews the Take without pretending the fina
   }));
 
   const result = quality.assessment();
-  assert.equal(result.policyVersion, 'take-quality-v7');
+  assert.equal(result.policyVersion, 'take-quality-v6');
   assert.equal(result.evidence.micInputClippedSamples, 6);
   assert.equal(result.evidence.micInputClippedMs, (6 / RATE) * 1000);
   assert.equal(result.evidence.clippedSamples, 0);
@@ -163,7 +163,7 @@ test('a worklet input gap prevents a padded-silence Take from assessing clean', 
   quality.observeFrame(960, frameState(), mixedFrame());
 
   const result = quality.assessment();
-  assert.equal(result.policyVersion, 'take-quality-v7');
+  assert.equal(result.policyVersion, 'take-quality-v6');
   assert.equal(result.evidence.events['mic-input-gap'], 1);
   assert.equal(result.verdict, 'review');
   assert.deepEqual(
@@ -420,7 +420,7 @@ test("the second singer is judged as a voice in the Take, by the same rule as A"
   }));
 
   const result = quality.assessment();
-  assert.equal(result.policyVersion, 'take-quality-v7');
+  assert.equal(result.policyVersion, 'take-quality-v6');
   assert.equal(result.evidence.secondaryAudibleMs, 17 * 20);
   assert.equal(result.evidence.secondaryStarvedMs, 300);
   assert.equal(result.evidence.secondaryGapMs, 1);
@@ -470,7 +470,7 @@ test('once the singer has put the Mic down, the song playing on is not a fault o
   assert.equal(result.evidence.robotDeltaMissingMs, 20);
   assert.equal(result.verdict, 'review');
   // How long the song played alone is still on record.
-  assert.equal(result.evidence.recordedDurationMs - result.evidence.micExpectedMs!, 10_000);
+  assert.equal(result.evidence.micUnheldMs, 10_000);
 });
 
 test('a Mic that drops while someone holds it still counts against the Take', () => {
@@ -480,6 +480,7 @@ test('a Mic that drops while someone holds it still counts against the Take', ()
       mixedFrame({ micUnavailableSamples: 960, micExpectedSamples: 0 }));
   }
   const result = quality.assessment();
+  assert.equal(result.evidence.micUnheldMs, 0);
   assert.equal(result.evidence.micUnavailableMs, 1000);
   assert.equal(result.evidence.networkEstimateMs, 1000);
   assert.equal(result.verdict, 'degraded');

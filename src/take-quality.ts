@@ -1,6 +1,6 @@
 import type { MixFrameEvidence } from './audio-session.js';
 
-export const TAKE_QUALITY_POLICY_VERSION = 'take-quality-v7' as const;
+export const TAKE_QUALITY_POLICY_VERSION = 'take-quality-v6' as const;
 
 export type TakeQualityVerdict = 'clean' | 'review' | 'degraded';
 export type TakeQualitySeverity = 'warning' | 'critical';
@@ -26,8 +26,9 @@ export type TakeQualityFrameState = {
   /**
    * Whether someone holds the Mic. With no one holding it and the last
    * singer's audio played out, there is no voice to be missing or misplaced:
-   * from v7 the Mic's absence and its timing are then not evidence. A holder
-   * whose Mic dropped still counts. Left out, the Mic counts as held.
+   * the Mic's absence and its timing are then not evidence, and the time goes
+   * to `micUnheldMs`. A holder whose Mic dropped still counts. Left out, the
+   * Mic counts as held.
    */
   micHeld?: boolean;
   timingMode: 'network-estimate' | 'acoustic-calibration';
@@ -131,6 +132,14 @@ export type TakeQualityEvidence = {
    */
   micExpectedSamples?: number;
   micExpectedMs?: number;
+  /**
+   * How much of the Take no one held the Mic for, and was not judged as if a
+   * voice were missing. A v6 Take without it was judged before this rule. It
+   * is a field and not a v7 because a Relay that does not know a policy
+   * version discards the Take's whole metadata, title and singer included.
+   */
+  micUnheldSamples?: number;
+  micUnheldMs?: number;
   calibrationStaleSamples: number;
   calibrationStaleMs: number;
   alignmentClampedSamples: number;
@@ -483,6 +492,7 @@ export class TakeQualityTracker {
   private unheaderedSamples = 0;
   private secondaryAudibleSamples = 0;
   private micExpectedSamples = 0;
+  private micUnheldSamples = 0;
   private secondaryGapSamples = 0;
   private secondaryStarvedSamples = 0;
   private micUnavailableSamples = 0;
@@ -524,7 +534,8 @@ export class TakeQualityTracker {
     this.micStarvedSamples += audio.micStarvedSamples;
     if (audio.micStarvedSamples > 0) this.micStarvedFrames += 1;
     const voiceAbsent = state.micHeld === false && (audio.micExpectedSamples ?? 0) === 0;
-    if (!voiceAbsent) this.micUnavailableSamples += audio.micUnavailableSamples;
+    if (voiceAbsent) this.micUnheldSamples += sampleCount;
+    else this.micUnavailableSamples += audio.micUnavailableSamples;
 
     if (this.options.backingExpected !== false) {
       this.backingGapSamples += audio.backingGapSamples;
@@ -630,6 +641,8 @@ export class TakeQualityTracker {
       } : {}),
       micExpectedSamples: this.micExpectedSamples,
       micExpectedMs: toMs(this.micExpectedSamples),
+      micUnheldSamples: this.micUnheldSamples,
+      micUnheldMs: toMs(this.micUnheldSamples),
       calibrationStaleSamples: this.calibrationStaleSamples,
       calibrationStaleMs: toMs(this.calibrationStaleSamples),
       alignmentClampedSamples: this.alignmentClampedSamples,

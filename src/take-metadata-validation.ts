@@ -15,7 +15,6 @@ const TAKE_QUALITY_POLICY_VERSIONS = new Set([
   'take-quality-v4',
   'take-quality-v5',
   'take-quality-v6',
-  'take-quality-v7',
 ]);
 
 const TAKE_QUALITY_VERDICTS = new Set(['clean', 'review', 'degraded']);
@@ -172,7 +171,6 @@ function isTakeQualityEvidence(value: unknown, policyVersion: string) {
   const events = recordValue(evidence.events);
   if (!events) return false;
   const eventKinds = policyVersion === 'take-quality-v5' || policyVersion === 'take-quality-v6'
-    || policyVersion === 'take-quality-v7'
     ? TAKE_QUALITY_V5_EVENT_KINDS
     : TAKE_QUALITY_LEGACY_EVENT_KINDS;
   for (const kind of eventKinds) {
@@ -185,7 +183,6 @@ function isTakeQualityEvidence(value: unknown, policyVersion: string) {
     || policyVersion === 'take-quality-v4'
     || policyVersion === 'take-quality-v5'
     || policyVersion === 'take-quality-v6'
-    || policyVersion === 'take-quality-v7'
   ) {
     if (!nonNegativeSafeInteger(evidence.timingDivergedSamples)) return false;
     if (!nonNegativeFinite(evidence.timingDivergedMs)) return false;
@@ -196,7 +193,6 @@ function isTakeQualityEvidence(value: unknown, policyVersion: string) {
     || policyVersion === 'take-quality-v4'
     || policyVersion === 'take-quality-v5'
     || policyVersion === 'take-quality-v6'
-    || policyVersion === 'take-quality-v7'
   ) {
     if (!positiveFinite(evidence.timingDivergenceToleranceMs)) return false;
     if (
@@ -205,7 +201,7 @@ function isTakeQualityEvidence(value: unknown, policyVersion: string) {
     ) return false;
   }
   if (policyVersion === 'take-quality-v4' || policyVersion === 'take-quality-v5'
-    || policyVersion === 'take-quality-v6' || policyVersion === 'take-quality-v7') {
+    || policyVersion === 'take-quality-v6') {
     if (!nonNegativeSafeInteger(evidence.micInputClippedSamples)) return false;
     if (!nonNegativeFinite(evidence.micInputClippedMs)) return false;
   }
@@ -236,6 +232,8 @@ const OPTIONAL_DURATION_PAIRS = [
   ['secondaryStarvedSamples', 'secondaryStarvedMs'],
   // How much of the Take had a Mic up; absent on older Takes.
   ['micExpectedSamples', 'micExpectedMs'],
+  // How much of it no one held the Mic for; absent on Takes judged before that mattered.
+  ['micUnheldSamples', 'micUnheldMs'],
 ] as const;
 const TIMING_KINDS = new Set(['none', 'content', 'boot-probe']);
 const ESTIMATE_SOURCES = new Set(['sample-song', 'transport']);
@@ -245,7 +243,7 @@ function isTakeQualityIssue(value: unknown, policyVersion: string) {
   if (!issue) return false;
   const allowedCodes = policyVersion === 'take-quality-v1'
     ? TAKE_QUALITY_V1_ISSUE_CODES
-    : policyVersion === 'take-quality-v6' || policyVersion === 'take-quality-v7'
+    : policyVersion === 'take-quality-v6'
       ? TAKE_QUALITY_V6_ISSUE_CODES
     : policyVersion === 'take-quality-v5'
       ? TAKE_QUALITY_V5_ISSUE_CODES
@@ -324,7 +322,7 @@ export function normalizePersistedTakeRichFields(
   if (take.quality !== undefined && take.quality !== null) {
     if (!isStoredTakeQualityAssessment(take.quality)) return null;
     // TakeLibrary's public type predates archival policy-version widening. The
-    // runtime validator above preserves v1 to v6 verbatim; consumers rely only
+    // runtime validator above preserves v1/v2/v3/v4/v5 verbatim; consumers rely only
     // on the stable verdict/evidence surface and must not re-assess old Takes.
     quality = structuredClone(take.quality) as TakeQualityAssessment;
   }

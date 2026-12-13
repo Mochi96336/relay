@@ -493,6 +493,21 @@ test('the Robot leg is never held to the Mic latency range', () => {
   assert.ok(f.calibration.result !== null);
 });
 
+test('a Robot chime played two seconds late is asked for again, not taken as the path', (t) => {
+  t.mock.method(console, 'log', () => {});
+  const f = fixture({ minCorrelation: 0.5 });
+  f.measure('mic', 0);
+  // 2026-12-04 04:51: 2165 ms at 0.995.
+  f.state.latencyMs.backing = 2_165;
+  f.measure('backing', 100);
+  assert.equal(f.calibration.result, null);
+  assert.deepEqual(f.state.backingMeasurements, [], 'the second Mic must not get it either');
+  f.state.latencyMs.backing = 60;
+  f.measure('backing', 300);
+  assert.ok(f.calibration.result !== null);
+  assert.deepEqual(f.state.backingMeasurements, [60]);
+});
+
 test('a Mic probe waits, boundedly, for the clock of a page that plays the song', () => {
   const f = fixture({ pageClockWaitMs: 4_000 });
   f.state.pageClockExpected = true;

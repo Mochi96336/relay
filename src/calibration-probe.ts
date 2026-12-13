@@ -40,6 +40,38 @@ export type ProbeLocation = {
   correlation: number;
 };
 
+/** Either side of a note's start: how long it is listened to, and how far from the start. */
+const NOTE_START_WINDOW_MS = 20;
+const NOTE_START_MARGIN_MS = 2.5;
+
+/**
+ * How much louder each note's own pitch gets where a chime at `offsetSamples`
+ * would start it; the least of the three.
+ *
+ * `locateProbe` scores the three notes together, and one or two sounds where
+ * notes would be are enough for 0.5: a single 1568 Hz ping scores 0.608. A
+ * chance match has some note that starts nothing there.
+ */
+export function weakestNoteStart(samples: Int16Array, sampleRate: number, offsetSamples: number): number {
+  const length = Math.round((sampleRate * NOTE_START_WINDOW_MS) / 1000);
+  const margin = Math.round((sampleRate * NOTE_START_MARGIN_MS) / 1000);
+  const loudness = (start: number, frequencyHz: number) => {
+    let sumCos = 0;
+    let sumSin = 0;
+    for (let i = Math.max(0, -start); i < length && start + i < samples.length; i += 1) {
+      const phase = (2 * Math.PI * frequencyHz * i) / sampleRate;
+      sumCos += samples[start + i]! * Math.cos(phase);
+      sumSin += samples[start + i]! * Math.sin(phase);
+    }
+    return Math.hypot(sumCos, sumSin) / length;
+  };
+  return Math.min(...PROBE_NOTES.map(({ offsetMs, frequencyHz }) => {
+    const at = offsetSamples + Math.round((sampleRate * offsetMs) / 1000);
+    // Half a step of 16-bit PCM keeps digital silence from dividing by nothing.
+    return loudness(at + margin, frequencyHz) / (loudness(at - margin - length, frequencyHz) + 0.5);
+  }));
+}
+
 function noteSample(secondsIntoNote: number, frequencyHz: number): number {
   if (secondsIntoNote < 0) return 0;
   const envelope = Math.exp(-secondsIntoNote * NOTE_DECAY_PER_SECOND);

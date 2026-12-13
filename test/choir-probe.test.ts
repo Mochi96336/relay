@@ -146,8 +146,22 @@ test('a partial chime 40 ms after its target is rejected on the second Mic', () 
   f.probe.played({ requestId: f.sentB[0], generation: 7 }, 100);
   f.probe.tick(200);
   assert.equal(f.probe.state, 'failed');
-  assert.match(f.probe.failureReason!, /weak match.*40 ms/);
+  assert.match(f.probe.failureReason!, /implausible latency 40 ms/);
   assert.equal(f.probe.advanceMs(0, 1), null);
+});
+
+test('a single ping where the last note would be is not the chime on the second Mic', () => {
+  const f = fixture();
+  f.b.view.read = (start, count) => Int16Array.from({ length: count }, (_, i) => {
+    // 150 ms after its target (350 ms), plus the last note's 330.
+    const seconds = (start + i) / RATE - 0.83;
+    return seconds < 0 ? 0 : Math.round(6_000 * Math.exp(-70 * seconds) * Math.sin(2 * Math.PI * 1568 * seconds));
+  });
+  f.probe.begin('b:7', 0);
+  f.probe.played({ requestId: f.sentB[0], generation: 7 }, 100);
+  f.probe.tick(200);
+  assert.equal(f.probe.state, 'failed');
+  assert.match(f.probe.failureReason!, /not every note starts/);
 });
 
 test('a stale reply, a silent page and a changed capture all end the probe', () => {

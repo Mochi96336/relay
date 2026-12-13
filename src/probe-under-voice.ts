@@ -15,11 +15,14 @@ import { PROBE_NOTES } from './calibration-probe.js';
  * 205 ms apart. Attempts of one run put the chime at the same latency and the
  * voice wherever it was, so their evidence is averaged.
  *
- * The thresholds are from voice stems of real Takes with no chime in them
- * (750 runs of three attempts): one, two and three attempts stayed under
- * 0.034, 0.018 and 0.017 in 99.9% of them. With a simulated chime 18 dB under
- * the voice's peak, three attempts find it in 87% of runs rather than 67%; at
- * 24 dB, 51% rather than 39%. One result in a hundred is wrong, as before.
+ * A note counts only for what was not there just before it: a chord held in the
+ * song has all three pitches at every latency, and starts none of them.
+ *
+ * The thresholds are from voice and song stems of real Takes with no chime in
+ * them: in 2,400 runs of one, two and three attempts the most was 0.027, 0.013
+ * and 0.009. With a simulated chime 18 dB under the peak, a run of three
+ * attempts calibrates 88% of the time over a voice and 85% over a song; at
+ * 24 dB, 56% and 36%.
  */
 const STEP_MS = 5;
 /** Every Mic measured from 2026-11-12 to 2026-12-12 was within 115-325 ms. */
@@ -27,8 +30,12 @@ const LATENCY_RANGE_MS = Object.freeze({ min: 80, max: 400 });
 const NOTE_WINDOW_MS = 30;
 const NOTE_ATTACK_MS = 3;
 const NOTE_DECAY_PER_SECOND = 70;
+/** How far back "just before" is, in steps: the note's window, and a step clear of its start. */
+const BEFORE_STEPS = NOTE_WINDOW_MS / STEP_MS + 1;
+/** Taken off twice over: a held chord wavers, and by itself that looks like notes starting. */
+const BEFORE_WEIGHT = 2;
 /** Average share needed after one, two, and three or more attempts. */
-const THRESHOLDS = [0.05, 0.03, 0.022] as const;
+const THRESHOLDS = [0.04, 0.02, 0.014] as const;
 /** Keeps a digitally silent stretch from being all note. */
 const FLOOR_PER_SAMPLE = 4;
 
@@ -81,14 +88,13 @@ export function probeEvidence(samples: Int16Array, sampleRate: number, targetOff
   const notes = noteShapes(sampleRate);
   const at = (latencyMs: number) => targetOffset + Math.round((sampleRate * latencyMs) / 1000);
   const last = notes[notes.length - 1]!;
-  if (at(LATENCY_RANGE_MS.min) < 0
+  if (at(LATENCY_RANGE_MS.min - BEFORE_STEPS * STEP_MS) < 0
     || at(LATENCY_RANGE_MS.max) + last.offsetSamples + last.cos.length > samples.length) return null;
   const steps = (LATENCY_RANGE_MS.max - LATENCY_RANGE_MS.min) / STEP_MS + 1;
-  return Float64Array.from({ length: steps }, (_, step) => {
-    const start = at(LATENCY_RANGE_MS.min + step * STEP_MS);
-    return Math.cbrt(notes.reduce((product, note) => (
-      product * noteShare(samples, start + note.offsetSamples, note)), 1));
-  });
+  const shares = notes.map((note) => Float64Array.from({ length: BEFORE_STEPS + steps }, (_, index) => (
+    noteShare(samples, at(LATENCY_RANGE_MS.min + (index - BEFORE_STEPS) * STEP_MS) + note.offsetSamples, note))));
+  return Float64Array.from({ length: steps }, (_, step) => Math.cbrt(shares.reduce((product, share) => (
+    product * Math.max(0, share[step + BEFORE_STEPS]! - BEFORE_WEIGHT * share[step]!)), 1)));
 }
 
 export type ProbeUnderVoiceMatch = { latencyMs: number; share: number; attempts: number };

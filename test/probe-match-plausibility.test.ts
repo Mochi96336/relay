@@ -28,6 +28,11 @@ test('the range is inclusive and the reason names both numbers', () => {
   assert.equal(implausibleProbeMatch('backing', 0.6, 5), null);
 });
 
+test('no match is strong enough to have come before the chime, or two seconds after', () => {
+  for (const latencyMs of [-200, 40, 1_800]) assert.notEqual(implausibleProbeMatch('mic', 1, latencyMs), null);
+  assert.notEqual(implausibleProbeMatch('backing', 1, -200), null);
+});
+
 test("a Robot chime played two seconds late is refused, however well it matched", () => {
   for (const latencyMs of [55, 95, 200, 500]) assert.equal(implausibleProbeMatch('backing', 0.95, latencyMs), null);
   assert.match(implausibleProbeMatch('backing', 0.995, 2_165)!, /2165 ms/);

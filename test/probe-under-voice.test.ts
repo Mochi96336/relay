@@ -42,6 +42,19 @@ test('a voice without the chime is never taken for it', () => {
   assert.equal(new ProbeUnderVoice().add('1:1', probeEvidence(new Int16Array(RATE * 2), RATE, TARGET)!), null, 'nor silence');
 });
 
+test('a chord held through the window is not the chime, though it has all its pitches', () => {
+  for (const level of [30, 300, 3_000]) {
+    for (let run = 0; run < 4; run++) {
+      const heard = new ProbeUnderVoice();
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const chord = Int16Array.from({ length: RATE * 1.5 }, (_, i) => Math.round(PROBE_NOTES.reduce((sum, note, k) => (
+          sum + level * Math.sin(2 * Math.PI * note.frequencyHz * i / RATE + k + run + attempt)), 0)));
+        assert.equal(heard.add('1:1', probeEvidence(chord, RATE, TARGET)!), null, `level ${level}, run ${run}, attempt ${attempt}`);
+      }
+    }
+  }
+});
+
 test('attempts add up: what one leaves open, three settle', () => {
   const chime = { latencyMs: 220, belowVoiceDb: 24 };
   let first = 0, third = 0;

@@ -1,6 +1,6 @@
 /**
  * Design Lab check mode: reads a rendered frame and marks where it departs
- * from DESIGN.md. It only reads the page and draws an overlay on top; it never
+ * from docs/DESIGN.md. It only reads the page and draws an overlay on top; it never
  * changes the page. A finding is a place to look, not a verdict: whether the
  * page should change is a design decision.
  */

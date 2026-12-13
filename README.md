@@ -48,7 +48,7 @@ The target deployment uses the phone plus an unattended robot/host. During deskt
 - **Product state and diagnostics are separate surfaces.** Normal Live UI reads product/domain semantics from the contracts that own them, including server ProductStatus, browser-local capture evidence, and Presence/session authority state where those contracts apply. Technical transport, sample/timing, calibration, and operational evidence stays in diagnostics rather than becoming a second source of product authority.
 - **WebTransport is optional.** When direct microphone WebTransport is unavailable or not configured, microphone media continues over the WebSocket compatibility path.
 
-Normative ownership details live in [ARCHITECTURE_BOUNDARIES.md](ARCHITECTURE_BOUNDARIES.md) and [SESSION_MODEL.md](SESSION_MODEL.md).
+Normative ownership details live in [ARCHITECTURE_BOUNDARIES.md](docs/ARCHITECTURE_BOUNDARIES.md) and [SESSION_MODEL.md](docs/SESSION_MODEL.md).
 
 ## Quick start
 
@@ -117,7 +117,7 @@ PORT=3100 npm run robot:source
 
 The robot source page must use `localhost`, not `127.0.0.1`; that hostname difference is part of the validated deployment contract.
 
-Robot infrastructure authentication, PipeWire setup, Chromium/Xvfb behavior, systemd user units, startup checks, backing capture latency, and direct WebTransport deployment are documented in [ROBOT_DEPLOYMENT.md](ROBOT_DEPLOYMENT.md).
+Robot infrastructure authentication, PipeWire setup, Chromium/Xvfb behavior, systemd user units, startup checks, backing capture latency, and direct WebTransport deployment are documented in [ROBOT_DEPLOYMENT.md](docs/ROBOT_DEPLOYMENT.md).
 
 ## Audio transport
 
@@ -137,7 +137,7 @@ Microphone loss is handled in layers, all without lowering PCM quality:
 
 Robot backing audio currently enters through `backing:stdin` and the normal backing publisher path.
 
-For deployment details, certificate requirements, UDP reachability, and media-ticket behavior, see [ROBOT_DEPLOYMENT.md](ROBOT_DEPLOYMENT.md).
+For deployment details, certificate requirements, UDP reachability, and media-ticket behavior, see [ROBOT_DEPLOYMENT.md](docs/ROBOT_DEPLOYMENT.md).
 
 ## Recording model
 
@@ -155,7 +155,7 @@ Normal Live surfaces consume product/domain state from the owners responsible fo
 
 For machine-readable monitoring, `GET /api/status/v1` is the stable read-only observation contract. It reports anonymous workload and route health such as `idle`, `live`, `degraded`, or `fault` without exposing participant identity, credentials, Takes, or internal runtime generations.
 
-See [OBSERVATION_CONTRACT.md](OBSERVATION_CONTRACT.md) for the versioned observation schema and consumer boundary.
+See [OBSERVATION_CONTRACT.md](docs/OBSERVATION_CONTRACT.md) for the versioned observation schema and consumer boundary.
 
 ## Verification
 
@@ -193,12 +193,12 @@ Claims about those boundaries should come from explicit handset/robot rehearsal,
 
 ## Documentation
 
-- [ARCHITECTURE_BOUNDARIES.md](ARCHITECTURE_BOUNDARIES.md) — normative ownership and authority boundaries between product, diagnostics, recording, and UI.
-- [CALIBRATION_MODEL.md](CALIBRATION_MODEL.md) — calibration coordinates, evidence, authority, audible read-head policy, verification and physical limits.
-- [SESSION_MODEL.md](SESSION_MODEL.md) — participant identity, presence, Mic lease, takeover, reconnect, and publisher transport lifecycle.
-- [ROBOT_DEPLOYMENT.md](ROBOT_DEPLOYMENT.md) — robot Chromium/PipeWire route, launcher, systemd deployment, infrastructure auth, and optional WebTransport setup.
-- [OBSERVATION_CONTRACT.md](OBSERVATION_CONTRACT.md) — stable machine-readable monitoring contract.
-- [CHOIR.md](CHOIR.md) — the second Mic (two singers, off unless enabled): roles, media path, how the second voice is placed, and its diagnostics.
-- [DESIGN.md](DESIGN.md) — how the Live page looks and behaves: one card, look follows meaning, transient state never moves the page, tokens enforced by `npm run lint:css`.
+- [ARCHITECTURE_BOUNDARIES.md](docs/ARCHITECTURE_BOUNDARIES.md) — normative ownership and authority boundaries between product, diagnostics, recording, and UI.
+- [CALIBRATION_MODEL.md](docs/CALIBRATION_MODEL.md) — calibration coordinates, evidence, authority, audible read-head policy, verification and physical limits.
+- [SESSION_MODEL.md](docs/SESSION_MODEL.md) — participant identity, presence, Mic lease, takeover, reconnect, and publisher transport lifecycle.
+- [ROBOT_DEPLOYMENT.md](docs/ROBOT_DEPLOYMENT.md) — robot Chromium/PipeWire route, launcher, systemd deployment, infrastructure auth, and optional WebTransport setup.
+- [OBSERVATION_CONTRACT.md](docs/OBSERVATION_CONTRACT.md) — stable machine-readable monitoring contract.
+- [CHOIR.md](docs/CHOIR.md) — the second Mic (two singers, off unless enabled): roles, media path, how the second voice is placed, and its diagnostics.
+- [DESIGN.md](docs/DESIGN.md) — how the Live page looks and behaves: one card, look follows meaning, transient state never moves the page, tokens enforced by `npm run lint:css`.
 
 The README intentionally stays at the repository-entry level. Detailed state machines, calibration internals, implementation history, temporary debugging paths, and PR-era milestones belong in their owning code, tests, or dedicated engineering documents rather than being duplicated here.

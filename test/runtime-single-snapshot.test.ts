@@ -29,7 +29,7 @@ test('Robot route identity stays separate from Robot player-delta timing depende
 });
 
 /**
- * ARCHITECTURE_BOUNDARIES.md section 7: "a configuration flag that turns off
+ * docs/ARCHITECTURE_BOUNDARIES.md section 7: "a configuration flag that turns off
  * boot probing cannot also turn off Robot content authority, mapping
  * readiness, or Robot Take quality semantics."
  *

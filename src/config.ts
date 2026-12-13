@@ -114,7 +114,7 @@ export function loadRelayConfig(env: Env = process.env) {
     ),
     livePrebufferMs: envNumber(env, 'RELAY_LIVE_PREBUFFER_MS', 400, { min: 1 }),
     micOpusTrial: envBoolean(env, 'RELAY_MIC_OPUS_TRIAL', false),
-    // The second Mic (CHOIR.md).
+    // The second Mic (docs/CHOIR.md).
     choir: envBoolean(env, 'RELAY_CHOIR', false),
     micRetentionMs: envNumber(env, 'RELAY_MIC_RETENTION_MS', 3_000, { min: 1 }),
     // High-pass corner on every Mic (mic-low-cut.ts); 0 turns it off.

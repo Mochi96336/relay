@@ -66,7 +66,7 @@ test('the room has one playback-rate source and it defaults to 1x, never to zero
 });
 
 /**
- * ARCHITECTURE_BOUNDARIES.md: "Revoking a media mapping is one transaction."
+ * docs/ARCHITECTURE_BOUNDARIES.md: "Revoking a media mapping is one transaction."
  *
  * A rate change invalidates the mapping for the same reason a destructive seek
  * does - every delta already folded into the reference frame was converted at

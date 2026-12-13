@@ -51,6 +51,10 @@ test('real protocol places the voice by sample/song at once and holds it when bo
     assert.equal(authority.every(line => line.kind === 'none' && line.applicability === 'revoke' && line.appliedMs === null),
       true, JSON.stringify(authority));
     assert.equal(authority[0].hasResult, false);
+    // What the capture has lost, and how much of it folds gave back: no health
+    // report has arrived for this phone, so the loss is unknown rather than 0.
+    assert.equal(authority[0].micCaptureLossMs, null);
+    assert.equal(authority[0].micTimelineFoldedMs, 0);
     // The placement was one jump, made over the silent fixture Mic, and journaled.
     const jumps = server.stderr().split('\n').filter(line => line.startsWith('[mic-read-head] '))
       .map(line => JSON.parse(line.slice('[mic-read-head] '.length))).filter(line => line.kind === 'jump');

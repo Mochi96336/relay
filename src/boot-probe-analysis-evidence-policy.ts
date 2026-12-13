@@ -31,7 +31,9 @@ function positiveFinite(value: number, name: string) {
  * AudioSession preserves positioned packet loss as holes and readRange renders
  * those holes as zeroes. A reached frontier therefore proves span, not usable
  * PCM. This policy keeps transport incompleteness out of the correlator and
- * uses the same maximum-gap semantics as content calibration.
+ * uses the same maximum-gap semantics as content calibration. A Mic window
+ * refused for its gap may still be searched for a chime that came through whole
+ * (`probeFoundDespiteGap`).
  */
 export function decideBootProbeAnalysisEvidence(
   input: BootProbeAnalysisEvidenceInput,

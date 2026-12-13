@@ -16,7 +16,7 @@ export type FallbackPathEvidence = {
   videoId: string;
   /** Sample/song's own answer; null when it has none now. */
   candidateMs: number | null;
-  /** The advance the applied calibration asks for; null while none is applied. */
+  /** The advance the applied calibration asks for; null while none is applied, or only provisionally. */
   calibratedAdvanceMs: number | null;
 };
 

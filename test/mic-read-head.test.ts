@@ -10,7 +10,7 @@ function fixture() {
     return head.plan({ sampleRate: 1_000, frameSamples: 20, startSample: sample,
       previousAdvanceSamplesExact: head.emittedAdvanceSamples ?? advance,
       appliedAdvanceMs: advance, runtimeCalibrationSlewFraction: .006, readHeadCrossfadeMs: 5,
-    }, 0, { mayWait: true, canKeepReading: () => safe, quiet: () => quiet });
+    }, 0, { mayWait: true, canKeepReading: () => safe, peakDb: () => quiet ? -96 : 0 });
   }
   function emit(advance: number, quiet = false, complete = true, safe = true) {
     const frame = plan(advance, quiet, safe);

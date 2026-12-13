@@ -22,7 +22,7 @@ function emitAt(track: MicTrack, advanceSamples: number) {
     previousAdvanceSamplesExact: advanceSamples - .1,
     appliedAdvanceMs: advanceSamples * 1000 / 48_000,
     runtimeCalibrationSlewFraction: .01, readHeadCrossfadeMs: 5,
-  }, 0, { mayWait: false, canKeepReading: () => true, quiet: () => false });
+  }, 0, { mayWait: false, canKeepReading: () => true, peakDb: () => 0 });
   track.readHead.emittedFrame(frame, 0, true);
 }
 

@@ -24,6 +24,7 @@ import {
   captureLevelSnapshot,
   enforceUnprocessedCapture,
   readCaptureSettings,
+  readDefaultOutputLabel,
 } from './capture-observability.js';
 import { splitPcmForPacketLimit } from './audio-packetizer.js';
 import { createReconnectBackoff } from './reconnect-backoff.js';
@@ -95,12 +96,21 @@ let captureAppliedSettings = null;
 let roomSongAvailable = null;
 let roomCanStartCalibration = null;
 let pendingPublisherTakeoverOwnerId = null;
+// Device names are readable only once the Mic is granted, and asking takes a
+// moment, so the probe reports the name read last.
+let audioOutputLabel = null;
+async function refreshAudioOutputLabel() {
+  audioOutputLabel = await readDefaultOutputLabel();
+}
+navigator.mediaDevices?.addEventListener?.('devicechange', () => { void refreshAudioOutputLabel(); });
+
 const calibrationProbePlayback = new CalibrationProbePlayback({
   getCapture: () => ({ context: publisherSession.context, sessionEpoch: publisherSession.epoch, generation: publisherSession.generation >>> 0 }),
   isCurrentCapture: isCurrentPublisherCapture,
   isControlOpen: () => publisherSession.socket?.readyState === WebSocket.OPEN,
   sendControl: (message) => audioTransport.sendControlJson(message),
   onDisconnected: markPublisherAuthorityStale,
+  outputLabel: () => audioOutputLabel,
 });
 
 let captureInputGapSamples = 0;
@@ -1272,6 +1282,7 @@ async function startPublisher(takeoverExpectedOwnerId = null) {
     if (publisherSession.encoder) audioTransport.fallback.setEncodedBitrate(publisherSession.encoder.bitrate);
     const captureStream = publisherSession.stream;
     captureAppliedSettings = readCaptureSettings(captureStream);
+    void refreshAudioOutputLabel();
     publishLocalMicState();
     if (!isCurrentPublisherSession(sessionEpoch)) return;
 

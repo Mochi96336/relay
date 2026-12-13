@@ -333,3 +333,17 @@ describe('capture observability', () => {
     assert.equal(captureLevelSnapshot({ peakDbfs: '-18', rmsDbfs: '-31' }), null);
   });
 });
+
+test('the default output is named only when the browser says which one it is', async () => {
+  const { readDefaultOutputLabel } = await import('../public/capture-observability.js');
+  const listing = (devices: object[]) => ({ enumerateDevices: async () => devices as MediaDeviceInfo[] });
+  assert.equal(await readDefaultOutputLabel(listing([
+    { kind: 'audioinput', deviceId: 'default', label: 'Default - Microphone' },
+    { kind: 'audiooutput', deviceId: 'a1', label: 'Speakers' },
+    { kind: 'audiooutput', deviceId: 'default', label: 'Default - Headphones' },
+  ])), 'Default - Headphones');
+  assert.equal(await readDefaultOutputLabel(listing([{ kind: 'audiooutput', deviceId: 'a1', label: 'Speakers' }])), null);
+  assert.equal(await readDefaultOutputLabel(listing([{ kind: 'audiooutput', deviceId: 'default', label: '' }])), null);
+  assert.equal(await readDefaultOutputLabel({ enumerateDevices: async () => { throw new Error('denied'); } }), null);
+  assert.equal(await readDefaultOutputLabel(undefined), null);
+});

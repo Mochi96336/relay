@@ -2136,12 +2136,16 @@ function noteCalibrationAuthority(nowMs: number) {
   }
   const { applicability, evidence } = calibrationAlignment.applicabilityDecision();
   const appliedMs = session.alignment.calibratedMicLagMs;
-  const change = calibrationAuthorityJournal.note({ kind: evidence.kind, applicability, appliedMs }, nowMs);
+  const change = calibrationAuthorityJournal.note({
+    kind: evidence.kind, applicability, appliedMs, provisional: evidence.calibrationProvisional,
+  }, nowMs);
   if (!change) return;
   const desiredMs = calibrationAlignment.desiredLagMs(nowMs);
   console.warn('[mic-calibration]', JSON.stringify({
     change,
     applicability,
+    // Why the last measurement ended without a result, when it did.
+    error: calibration.status().error,
     appliedMs: appliedMs === null ? null : Math.round(appliedMs),
     desiredMs: desiredMs === null ? null : Math.round(desiredMs),
     pathDifferenceMs: bootProbe.pathDifferenceMs === null ? null : Math.round(bootProbe.pathDifferenceMs),

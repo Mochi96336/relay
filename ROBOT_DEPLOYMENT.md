@@ -388,6 +388,8 @@ calibration). `[mic-read-head]` journals every read-head jump and walk.
 or boot probe), whether it applies, holds or is revoked, and the inputs of that
 decision, each time one of them changes or the applied lag moves 20 ms.
 Reload the phone after updating so it publishes capture anchors.
+A provisional result that becomes confirmed has its own line (`change: "confirmed"`),
+and `error` says why the last measurement ended without a result.
 
 To capture concurrent shadow evidence without restarting services or changing
 calibration, run `node scripts/sample-song-shadow.mjs 180 /absolute/path/run.jsonl`

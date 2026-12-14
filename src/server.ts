@@ -2085,6 +2085,7 @@ function refreshLiveMicNetworkCompensation() {
   sampleSongCandidateMs = candidateMs;
   sampleSongSelected = sampleSongCandidateMs !== null;
   const { calibratedMicLagMs, fineTuneMs } = session.alignment;
+  const desiredMicLagMs = desiredCalibratedMicLagMs(performance.now());
   if (fallbackPathOffset.observe({
     context: bootProbeContext(),
     videoId,
@@ -2095,6 +2096,8 @@ function refreshLiveMicNetworkCompensation() {
     // elsewhere, and what it taught would stay, for this song and on disk.
     calibratedAdvanceMs: calibratedMicLagMs === null || calibration.status().provisional ? null
       : session.requestedMicAdvanceMs + fineTuneMs,
+    calibrationBehindMs: calibratedMicLagMs === null || desiredMicLagMs === null ? null
+      : desiredMicLagMs - calibratedMicLagMs,
   }, performance.now())) {
     const micKey = singingMicKey();
     const rounded = (ms: number | null) => ms === null ? null : Math.round(ms);

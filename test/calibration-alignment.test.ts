@@ -301,6 +301,34 @@ test('boot reapplication alone folds the current media delta into retained pipel
   assert.equal(f.audio.alignment.calibratedMicLagMs, 320);
 });
 
+test('a new probe result replaces the old alignment though the player delta moved before it landed', () => {
+  for (const previous of ['content', 'boot-probe'] as const) {
+    const f = fixture();
+    f.seed(previous, 100);
+    f.state.targetLag = 100;
+    f.state.bootResult = { ...f.state.bootResult!, advanceMs: 100 };
+    f.alignment.sync();
+    assert.equal(f.audio.alignment.calibratedMicLagMs, 100, previous);
+
+    // Measured at a delta of 40; the player's median is 40.25 by the time it
+    // is applied. Neither that nor the 60 ms it corrects reaches the threshold.
+    f.seed('boot-probe', 160);
+    f.state.bootResult = { ...f.state.bootResult!, advanceMs: 160 };
+    f.state.deltaMs = 40.25;
+    assert.equal(f.alignment.sync(), false);
+    f.alignment.reapplyBoot(0);
+    assert.equal(f.alignment.sync(), true);
+    assert.equal(f.audio.alignment.calibratedMicLagMs, 160.25, previous);
+    assert.deepEqual(f.diagnostics, [{ reason: 'new-result', previous: 100, next: 160.25 }]);
+
+    // Once it is in, the same result follows the player only past the threshold.
+    f.state.deltaMs = 41;
+    f.alignment.reapplyBoot(0);
+    assert.equal(f.alignment.sync(), false);
+    assert.equal(f.reapplied.length, 1);
+  }
+});
+
 test('valid boot evidence can reclaim revoked content, while a mapping hold cannot be reclaimed', () => {
   const f = fixture();
   f.seed('content', 310);

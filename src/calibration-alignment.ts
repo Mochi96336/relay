@@ -215,6 +215,8 @@ export class CalibrationAlignment {
       completedContextMatches: probe.completedContextMatches(this.host.probeContext()),
       advanceMs: this.bootAdvanceMs(nowMs),
       appliedMicLagMs: applied,
+      resultPending: appliedKind === 'boot-probe' && (this.appliedAuthority?.kind !== appliedKind
+        || this.appliedAuthority.revision !== measurement.confirmedRevision),
       reapplyThresholdMs: this.jitterThresholdMs,
     });
     if (decision.kind === 'none') return;

@@ -20,6 +20,7 @@ function input(
     completedContextMatches: true,
     advanceMs: 160,
     appliedMicLagMs: 100,
+    resultPending: false,
     reapplyThresholdMs: 40,
     ...overrides,
   };
@@ -43,6 +44,17 @@ test('movement exactly at the reapply threshold is applied', () => {
   assert.deepEqual(
     decideBootProbeReapplication(input({ advanceMs: 140 })),
     { kind: 'reapply', reason: 'delta-moved', advanceMs: 140 },
+  );
+});
+
+test('a result the mixer has not taken yet is applied however small the change', () => {
+  assert.deepEqual(
+    decideBootProbeReapplication(input({ advanceMs: 101, resultPending: true })),
+    { kind: 'reapply', reason: 'new-result', advanceMs: 101 },
+  );
+  assert.deepEqual(
+    decideBootProbeReapplication(input({ advanceMs: 101, resultPending: true, robotDeltaFresh: false })),
+    { kind: 'none' },
   );
 });
 

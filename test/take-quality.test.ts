@@ -277,7 +277,8 @@ test('divergence below the mixer own re-apply threshold is player jitter, not dr
 
   const result = quality.assessment();
   assert.equal(result.evidence.timingDivergedSamples, 0);
-  assert.equal(result.evidence.peakTimingDivergenceMs, 0);
+  assert.equal(result.evidence.timingHeldOffSamples, 0);
+  assert.equal(result.evidence.peakTimingDivergenceMs, 39);
   assert.equal(result.verdict, 'clean');
 });
 
@@ -326,6 +327,10 @@ test('the tolerance is the mixer own re-apply threshold, not a number of our own
   const lenientResult = lenient.assessment();
   assert.equal(lenientResult.evidence.timingDivergedSamples, 0);
   assert.equal(lenientResult.verdict, 'clean');
+  // Not charged, but not hidden either: a zero here once read as aligned.
+  assert.equal(lenientResult.evidence.peakTimingDivergenceMs, 120);
+  assert.equal(lenientResult.evidence.timingHeldOffSamples, 960);
+  assert.equal(lenientResult.evidence.timingHeldOffMs, 20);
 
   // The same live error exceeds a stricter mixer's normal correction tolerance.
   const strict = new TakeQualityTracker({ sampleRate: RATE, timingDivergenceToleranceMs: 40 });
@@ -333,6 +338,7 @@ test('the tolerance is the mixer own re-apply threshold, not a number of our own
 
   const strictResult = strict.assessment();
   assert.equal(strictResult.evidence.timingDivergedSamples, 960);
+  assert.equal(strictResult.evidence.timingHeldOffSamples, 0);
   assert.equal(strictResult.verdict, 'review');
 });
 

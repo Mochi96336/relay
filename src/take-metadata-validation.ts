@@ -223,6 +223,8 @@ function isTakeQualityEvidence(value: unknown, policyVersion: string) {
 
 const OPTIONAL_DURATION_PAIRS = [
   ['heavyLimitedSamples', 'heavyLimitedMs'],
+  // How long the mixer knowingly left the voice off its target.
+  ['timingHeldOffSamples', 'timingHeldOffMs'],
   ['sampleSongEstimateSamples', 'sampleSongEstimateMs'],
   ['bootProbeAlignedSamples', 'bootProbeAlignedMs'],
   ['contentAlignedSamples', 'contentAlignedMs'],

@@ -304,6 +304,7 @@ test('boot reapplication alone folds the current media delta into retained pipel
 test('a new probe result replaces the old alignment though the player delta moved before it landed', () => {
   for (const previous of ['content', 'boot-probe'] as const) {
     const f = fixture();
+    f.state.pathDifferenceMs = 60;
     f.seed(previous, 100);
     f.state.targetLag = 100;
     f.state.bootResult = { ...f.state.bootResult!, advanceMs: 100 };
@@ -312,6 +313,7 @@ test('a new probe result replaces the old alignment though the player delta move
 
     // Measured at a delta of 40; the player's median is 40.25 by the time it
     // is applied. Neither that nor the 60 ms it corrects reaches the threshold.
+    f.state.pathDifferenceMs = 120;
     f.seed('boot-probe', 160);
     f.state.bootResult = { ...f.state.bootResult!, advanceMs: 160 };
     f.state.deltaMs = 40.25;

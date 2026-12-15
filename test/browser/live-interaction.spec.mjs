@@ -1676,7 +1676,7 @@ test('production DOM: audio the page delivers too late is not sent and leaves it
     command.type === 'audio-uplink-health'
   )));
   expect(report.captureDispatch.maxLagMs).toBeGreaterThanOrEqual(900);
-  expect(report.captureDispatch.backlogMs).toBe(400);
+  expect(report.captureDispatch.backlogMs).toBe(600);
 });
 
 test('production DOM: a rebuilt capture reports only its own dropped audio', async ({ page }) => {
@@ -1703,18 +1703,18 @@ test('production DOM: a rebuilt capture reports only its own dropped audio', asy
   )), rebuilt);
   expect(report.droppedSamples.captureBacklog).toBe(0);
   expect(report.droppedSamples.total).toBe(0);
-  expect(report.captureDispatch?.maxLagMs ?? 0).toBeLessThan(400);
+  expect(report.captureDispatch?.maxLagMs ?? 0).toBeLessThan(600);
 });
 
 test('production DOM: audio dropped in the first seconds after page load is still shown', async ({ page }) => {
   await livePhone(page);
-  // 0.55 s of capture clock is enough to date a chunk 500 ms late, past the
-  // 400 ms backlog budget, while the page is under 2 s old.
-  await page.waitForFunction(() => window.__relayInteractionHarness.captureContextTime() > 0.55, null, { timeout: 5_000 });
+  // 0.75 s of capture clock is enough to date a chunk 700 ms late, past the
+  // 600 ms backlog budget, while the page is under 2 s old.
+  await page.waitForFunction(() => window.__relayInteractionHarness.captureContextTime() > 0.75, null, { timeout: 5_000 });
   const droppedAtMs = await page.evaluate(() => {
     const harness = window.__relayInteractionHarness;
     harness.emitCaptureMessage({
-      type: 'pcm', buffer: new ArrayBuffer(1_920), capturedAtContextTime: harness.captureContextTime() - 0.5,
+      type: 'pcm', buffer: new ArrayBuffer(1_920), capturedAtContextTime: harness.captureContextTime() - 0.7,
     });
     return performance.now();
   });

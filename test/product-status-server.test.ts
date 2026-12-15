@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { LIVE_PREBUFFER_MS } from '../shared/live-buffer.js';
 import { RelayClient, participantIdFor, sleep, startRelay, statusz } from './helpers/harness.js';
 import { requestProductStatus } from './support/client-commands.js';
 
@@ -122,7 +123,7 @@ test('stale Backing catch-up stays transport-streaming but is not product-playab
     // Establish the capture clock, then let the mixer run far beyond its
     // frontier while the socket itself remains connected.
     backing.sendPcm(pcm(40));
-    await sleep(750);
+    await sleep(LIVE_PREBUFFER_MS + 350);
 
     // One queued old frame arrives now. Transport freshness is real, but this
     // frame still belongs near the beginning of the capture and cannot cover

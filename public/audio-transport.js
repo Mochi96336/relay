@@ -1,5 +1,6 @@
 import { MicMediaPathRecovery } from './mic-media-path-recovery.js';
 import { encodeAudioUplinkHealth } from '../shared/audio-uplink-health-wire.js';
+import { LIVE_PREBUFFER_MS } from '../shared/live-buffer.js';
 import {
   MAX_RETRANSMIT_REQUEST_SEQUENCES,
   decodeRetransmitRequest,
@@ -47,10 +48,10 @@ const DEFAULT_DATAGRAM_WRITE_TIMEOUT_MS = 1000;
  * waiting costs no timeline accuracy - Relay places it by sample index and the
  * mix reads hundreds of milliseconds behind the frontier. The age bound keeps
  * a genuinely backpressured path dropping instead of building stale voice.
- * 48 packets holds the ~400 ms capture-dispatch budget at two datagrams per
+ * 72 packets holds the 600 ms capture-dispatch budget at two datagrams per
  * 20 ms chunk.
  */
-const DEFAULT_DATAGRAM_BACKLOG_PACKETS = 48;
+const DEFAULT_DATAGRAM_BACKLOG_PACKETS = 72;
 const DEFAULT_DATAGRAM_BACKLOG_MS = 200;
 
 /**
@@ -60,11 +61,11 @@ const DEFAULT_DATAGRAM_BACKLOG_MS = 200;
  * Writes resolve once the browser has queued a datagram, so a congested QUIC
  * path can hold audio there that nothing above sees. On 2026-10-09 an iPhone
  * submitted every packet while Relay received about half and its captured
- * audio queued up to 6 s. Relay's mix reads 400 ms behind arrival, so audio
- * queued past 300 ms cannot be heard on time. Best effort: whether Safari
+ * audio queued up to 6 s. Audio queued to within 100 ms of Relay's prebuffer
+ * cannot also cross the network in time to be heard. Best effort: whether Safari
  * honours it is what the reported value and [mic-uplink-backlog] are for.
  */
-const DEFAULT_DATAGRAM_OUTGOING_MAX_AGE_MS = 300;
+const DEFAULT_DATAGRAM_OUTGOING_MAX_AGE_MS = LIVE_PREBUFFER_MS - 100;
 
 /**
  * Recently sent media packets kept to answer Relay's retransmission requests.

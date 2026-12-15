@@ -4,6 +4,9 @@ import { RelayClient, sleep, startRelay } from './helpers/harness.js';
 import { joinSampleSongRoom, sampleSongVideoId as videoId } from './support/sample-song-room.js';
 test('real protocol places the voice by sample/song at once and holds it when both reporters stop', async () => {
   const server = await startRelay({
+    // Short enough that the voice is already playing when it is placed: placed
+    // before its first frame there is no jump to see.
+    RELAY_LIVE_PREBUFFER_MS: '400',
     RELAY_AUTO_CALIBRATE: '0', RELAY_CALIBRATION_PROBE: '0', RELAY_CALIBRATION_VALIDATION: '0' });
   const clients: RelayClient[] = [];
   try {

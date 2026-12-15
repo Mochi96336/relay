@@ -20,7 +20,7 @@ function fixture({ realClock = false, ...overrides }: Partial<BootProbeCoordinat
     micPcm: null as ((start: number, count: number) => Int16Array<ArrayBuffer>) | null,
     enabled: true, audibleProbeBlocked: false, active: true, generation: 10,
     micGeneration: 2, backingGeneration: 3, micSourceRate: RATE, backingSourceRate: RATE,
-    reachedSamples: 1_000_000, gapSamples: 0, frontierMissingSamples: 0,
+    reachedSamples: 1_000_000, gapSamples: 0, gapSamplesInChime: 0, frontierMissingSamples: 0,
     backingIsRobot: true, robotSourceConnected: true, ready: true,
     calibrationStale: false, staleReads: 0, forbidGenerationRead: false,
     deltaMs: 40, playbackRate: 2,
@@ -57,9 +57,11 @@ function fixture({ realClock = false, ...overrides }: Partial<BootProbeCoordinat
     },
   });
   let readingTarget: ProbeTarget = 'mic';
-  const evidence = () => {
+  const evidence = (_start: number, count: number) => {
     state.evidenceReads++;
-    return { gapSamples: state.gapSamples, frontierMissingSamples: state.frontierMissingSamples, unheaderedSamples: 0 };
+    // Everything but the whole search window is the span of a chime found in it.
+    const gapSamples = count < RATE ? state.gapSamplesInChime : state.gapSamples;
+    return { gapSamples, frontierMissingSamples: state.frontierMissingSamples, unheaderedSamples: 0 };
   };
   const read = (target: ProbeTarget, count: number) => {
     readingTarget = target;
@@ -218,17 +220,53 @@ test('analysis waits for the captured frontier; its deadline consumes the attemp
   assert.equal(f.state.analyses, 0);
 });
 
-for (const gap of ['missing-frontier', 'source-gap'] as const) {
-  test(`${gap} evidence cannot reach the probe correlator`, (t) => {
-    t.mock.method(console, 'log', () => {});
-    const f = fixture();
-    f.state.frontierMissingSamples = gap === 'missing-frontier' ? 1 : 0;
-    f.state.gapSamples = gap === 'source-gap' ? Math.ceil(MAX_CAPTURE_GAP_MS * RATE / 1_000) + 1 : 0;
+const TOO_MUCH_GAP = Math.ceil(MAX_CAPTURE_GAP_MS * RATE / 1_000) + 1;
+
+test('a window past the capture frontier cannot reach the probe correlator', (t) => {
+  t.mock.method(console, 'log', () => {});
+  const f = fixture();
+  f.state.frontierMissingSamples = 1;
+  f.measure('mic', 0);
+  assert.equal(f.state.evidenceReads, 1);
+  assert.equal(f.state.pcmReads, 0);
+  assert.equal(f.state.analyses, 0);
+  assert.equal(f.coordinator.status(30).attempts.mic, 1);
+});
+
+test('a Robot window with a gap cannot reach the probe correlator', (t) => {
+  t.mock.method(console, 'log', () => {});
+  const f = fixture();
+  f.measure('mic', 0);
+  f.state.gapSamples = TOO_MUCH_GAP;
+  f.measure('backing', 100);
+  assert.equal(f.state.analyses, 1, 'the Mic leg only');
+  assert.equal(f.calibration.result, null);
+});
+
+test('a Mic chime that came through whole counts, though audio around it was lost', () => {
+  const f = fixture();
+  f.state.gapSamples = TOO_MUCH_GAP;
+  f.measure('mic', 0);
+  assert.equal(f.coordinator.hasMicLeg, true);
+  f.state.gapSamples = 0;
+  f.measure('backing', 100);
+  assert.equal(f.calibration.result?.micLagMs, 80);
+});
+
+for (const [why, change] of [
+  ['lost a part of itself', { gapSamplesInChime: 1 }],
+  ['is only a fair match', { correlation: { mic: 0.69, backing: 0.9 } }],
+  ['is where no chime can be heard', { latencyMs: { mic: 1_400, backing: 60 } }],
+] as const) {
+  test(`a match in a Mic window with a gap does not count when it ${why}`, (t) => {
+    const log = t.mock.method(console, 'log', () => {});
+    const f = fixture({ minCorrelation: 0.5 });
+    Object.assign(f.state, { gapSamples: TOO_MUCH_GAP, ...change });
     f.measure('mic', 0);
-    assert.equal(f.state.evidenceReads, 1);
-    assert.equal(f.state.pcmReads, 0);
-    assert.equal(f.state.analyses, 0);
+    assert.equal(f.coordinator.hasMicLeg, false);
     assert.equal(f.coordinator.status(30).attempts.mic, 1);
+    assert.equal(f.coordinator.status(30).micProbeUnheard, false);
+    assert.match(String(log.mock.calls.at(-1)?.arguments[1]), /captured audio gap/);
   });
 }
 

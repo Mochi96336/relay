@@ -9,7 +9,7 @@ import { bootProbeTopologyReady } from './boot-probe-topology-admission-policy.j
 import { MAX_CAPTURE_GAP_MS, type CalibrationSession } from './calibration-session.js';
 import { locateProbe, PROBE_REFERENCE_MS } from './calibration-probe.js';
 import type { ProbeTarget } from './probe-lifecycle.js';
-import { implausibleProbeMatch, weakMicMatchesAgree } from './probe-match-plausibility.js';
+import { implausibleProbeMatch, probeFoundDespiteGap, weakMicMatchesAgree } from './probe-match-plausibility.js';
 import { probeEvidence, ProbeUnderVoice } from './probe-under-voice.js';
 import { probeScheduleTime, sanitizeProbeTimingDiagnostics } from './probe-timing-diagnostics.js';
 import type { TimingRuntime } from './timing-runtime.js';
@@ -475,11 +475,17 @@ export class BootProbeCoordinator {
       sampleRate: this.config.sampleRate,
       maxGapMs: MAX_CAPTURE_GAP_MS,
     });
-    if (evidenceDecision.kind === 'reject') {
+    const mayOutliveGap = analysis.target === 'mic'
+      && evidenceDecision.kind === 'reject' && evidenceDecision.reason === 'gap';
+    const failForGap = () => {
+      if (evidenceDecision.kind !== 'reject') return;
       const reason = evidenceDecision.reason === 'frontier-missing'
         ? `captured audio window was incomplete (${evidenceDecision.frontierMissingSamples} samples beyond the capture frontier)`
         : `captured audio gap ${evidenceDecision.gapMs.toFixed(1)} ms exceeded ${MAX_CAPTURE_GAP_MS} ms`;
       this.failAttempt(analysis.target, reason, nowMs);
+    };
+    if (evidenceDecision.kind === 'reject' && !mayOutliveGap) {
+      failForGap();
       return;
     }
 
@@ -487,6 +493,15 @@ export class BootProbeCoordinator {
     const { offsetSamples, correlation } = this.analyzeProbe(window, this.config.sampleRate);
     const actualSample = analysis.windowStart + offsetSamples;
     const latencyMs = ((actualSample - analysis.targetSample) / this.config.sampleRate) * 1000;
+    if (mayOutliveGap) {
+      const chimeSamples = Math.ceil((PROBE_REFERENCE_MS * this.config.sampleRate) / 1000);
+      const gapSamplesInChime = timeline.evidence(actualSample, chimeSamples).gapSamples;
+      if (!probeFoundDespiteGap({ correlation, latencyMs, gapSamplesInChime })) {
+        failForGap();
+        return;
+      }
+      if (this.config.debug) console.log(`[probe] mic chime came through whole; ${Math.round(evidenceDecision.gapMs)} ms of audio around it did not`);
+    }
     this.runtime.noteCorrelation(analysis.target, correlation);
 
     if (this.config.debug) {

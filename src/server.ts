@@ -2211,6 +2211,7 @@ function noteCalibrationAuthority(nowMs: number) {
   const change = calibrationAuthorityJournal.note({ kind: evidence.kind, applicability, appliedMs }, nowMs);
   if (!change) return;
   const desiredMs = calibrationAlignment.desiredLagMs(nowMs);
+  const delivery = micCaptureDelivery.status();
   console.warn('[mic-calibration]', JSON.stringify({
     change,
     applicability,
@@ -2221,6 +2222,10 @@ function noteCalibrationAuthority(nowMs: number) {
     usedPathDifferenceMs: calibrationAlignment.pathDifferenceMs === null ? null
       : Math.round(calibrationAlignment.pathDifferenceMs),
     robotDeltaMs: robotDeltaIsFresh(nowMs) ? Math.round(robotPlayerOffset.offsetMs(nowMs)!) : null,
+    // Lost capture time moves the voice on its timeline, away from a path measured
+    // before the loss; a fold takes its share back.
+    micCaptureLossMs: delivery?.generation === micRuntime.mediaGeneration ? delivery?.lossMs ?? null : null,
+    micTimelineFoldedMs: Math.round(session.micTimelineFoldedMs),
     ...evidence,
   }));
 }

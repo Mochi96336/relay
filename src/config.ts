@@ -2,6 +2,7 @@ import process from 'node:process';
 
 import { LIVE_PREBUFFER_MS } from '../shared/live-buffer.js';
 import { MIC_LOW_CUT_HZ } from './mic-low-cut.js';
+import { PROBE_VOICE_HOLD_MS } from './probe-voice-hold.js';
 
 export type Env = Readonly<Record<string, string | undefined>>;
 
@@ -155,6 +156,7 @@ export function loadRelayConfig(env: Env = process.env) {
     probeSearchMarginMs: envNumber(env, 'RELAY_CALIBRATION_PROBE_SEARCH_MARGIN_MS', 3_000, { min: 1 }),
     probeMinCorrelation: envNumber(env, 'RELAY_CALIBRATION_PROBE_MIN_CORRELATION', 0.5, { min: 0, max: 1 }),
     probePageClockWaitMs: envNumber(env, 'RELAY_CALIBRATION_PROBE_PAGE_CLOCK_WAIT_MS', 4_000, { min: 0 }),
+    probeVoiceHoldMs: envNumber(env, 'RELAY_CALIBRATION_PROBE_VOICE_HOLD_MS', PROBE_VOICE_HOLD_MS, { min: 0 }),
     probeDebug: envBoolean(env, 'RELAY_CALIBRATION_PROBE_DEBUG', false),
     probeAnalysisTimeoutMs: envNumber(env, 'RELAY_CALIBRATION_PROBE_ANALYSIS_TIMEOUT_MS', 8_000, { min: 1 }),
     calibrationDeltaReapplyMs: envNumber(env, 'RELAY_CALIBRATION_DELTA_REAPPLY_MS', 40, { min: 1 }),

@@ -148,8 +148,20 @@ export type TakeQualityEvidence = {
   robotDeltaMissingMs: number;
   timingDivergedSamples: number;
   timingDivergedMs: number;
-  /** Worst divergence seen, so a brief large excursion is not averaged away. */
+  /**
+   * Worst divergence seen, so a brief large excursion is not averaged away.
+   * Evidence, not a verdict: it counts below the tolerance too. A Take without
+   * `timingHeldOffSamples` was recorded when it did not, and its zero only
+   * means the tolerance was never reached.
+   */
   peakTimingDivergenceMs: number;
+  /**
+   * How long the voice sat off its target by an amount the default mixer would
+   * correct and this one's wider tolerance leaves alone. The peak cannot say
+   * that: every jump waiting for a quiet moment raises it for an instant.
+   */
+  timingHeldOffSamples?: number;
+  timingHeldOffMs?: number;
   /**
    * The tolerance this assessment actually applied.
    *
@@ -506,6 +518,7 @@ export class TakeQualityTracker {
   private alignmentClampedSamples = 0;
   private robotDeltaMissingSamples = 0;
   private timingDivergedSamples = 0;
+  private timingHeldOffSamples = 0;
   private peakTimingDivergenceMs = 0;
   private readonly events = emptyEvents();
 
@@ -569,9 +582,11 @@ export class TakeQualityTracker {
 
       if (state.timingDivergenceMs !== null) {
         const divergenceMs = Math.abs(state.timingDivergenceMs);
+        this.peakTimingDivergenceMs = Math.max(this.peakTimingDivergenceMs, divergenceMs);
         if (divergenceMs >= this.divergenceToleranceMs) {
           this.timingDivergedSamples += sampleCount;
-          this.peakTimingDivergenceMs = Math.max(this.peakTimingDivergenceMs, divergenceMs);
+        } else if (divergenceMs >= DEFAULT_TIMING_DIVERGENCE_TOLERANCE_MS) {
+          this.timingHeldOffSamples += sampleCount;
         }
       }
     }
@@ -652,6 +667,8 @@ export class TakeQualityTracker {
       timingDivergedSamples: this.timingDivergedSamples,
       timingDivergedMs: toMs(this.timingDivergedSamples),
       peakTimingDivergenceMs: this.peakTimingDivergenceMs,
+      timingHeldOffSamples: this.timingHeldOffSamples,
+      timingHeldOffMs: toMs(this.timingHeldOffSamples),
       timingDivergenceToleranceMs: this.divergenceToleranceMs,
       recordingInterrupted: false,
       events: { ...this.events },

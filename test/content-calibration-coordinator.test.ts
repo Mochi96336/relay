@@ -11,7 +11,7 @@ function analysis(micLagMs: number): TimingCalibrationAnalysis {
 
 function fixture(options: { automatic?: boolean; enabled?: boolean; analyze?: ContentCalibrationConfig['validation']['analyze'] } = {}) {
   const state = {
-    now: 0, robot: true, bootSettled: true, bootExhausted: false, mapping: true,
+    now: 0, robot: true, bootSettled: true, bootExhausted: false, mapping: true, reclaimPending: false,
     active: true, stale: false,
     backing: true, mic: true, flowing: true, playing: true,
     measured: 0, kindReads: 0,
@@ -40,6 +40,7 @@ function fixture(options: { automatic?: boolean; enabled?: boolean; analyze?: Co
       bootSettled: () => state.bootSettled,
       bootExhausted: () => state.bootExhausted,
       evidenceMappingReady: () => state.mapping,
+      bootReclaimPending: () => state.reclaimPending,
     },
     media: {
       active: () => state.active,
@@ -125,6 +126,18 @@ for (const [closed, expected] of [
     assert.equal(f.coordinator.measurement.collecting, false);
   });
 }
+
+test('automatic admission waits while a measured path is about to be applied', () => {
+  const f = fixture();
+  f.state.reclaimPending = true;
+  f.tick(0);
+  assert.equal(f.coordinator.measurement.collecting, false);
+  assert.deepEqual(f.liveReads, []);
+  f.state.reclaimPending = false;
+  // The retry schedule was not spent by the wait.
+  f.tick(1);
+  assert.equal(f.coordinator.measurement.collecting, true);
+});
 
 test('healthy boot authority upgrades to content but cannot become a validation baseline', () => {
   const f = fixture();

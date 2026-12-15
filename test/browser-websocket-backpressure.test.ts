@@ -223,6 +223,7 @@ for (const reply of ['played', 'failed']) {
         publisherSession: { context, epoch: 1, generation: 2, socket },
         isCurrentPublisherCapture: () => true, socket, WebSocket: { OPEN: 1 }, audioTransport,
         markPublisherAuthorityStale() { throw new Error('congestion is not loss of authority'); },
+        audioOutputLabel: null,
       });
       const source = parseTypeScriptSource(appUrl, await readFile(appUrl, 'utf8'));
       vm.runInContext(`const probe = ${variableInitializerCode(source, 'calibrationProbePlayback')}`, scope);

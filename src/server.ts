@@ -16,7 +16,8 @@ import { BackingRuntime } from './backing-runtime.js';
 import { SoundAdjustments, type ClosedSoundAdjustments } from './sound-adjustments.js';
 import { SourceRuntime } from './source-runtime.js';
 import { loadAudioTransportConfig } from './audio-transport-config.js';
-import { parseAudioUplinkHealth, type AudioUplinkHealth } from './audio-uplink-health.js';
+import { MAX_INPUT_LABEL_LENGTH, displayText, parseAudioUplinkHealth, type AudioUplinkHealth } from './audio-uplink-health.js';
+import { sanitizeProbeTimingDiagnostics } from './probe-timing-diagnostics.js';
 import { parseMicPresenceTelemetry } from './mic-presence-telemetry.js';
 import { micPresenceDisplayValues } from '../shared/mic-presence-precision.js';
 import { monitorBacklogBudgetBytes } from './monitor-backpressure.js';
@@ -2927,6 +2928,21 @@ function restoreMicGainFor(participantId: string, requestedGainDb: number | null
   broadcastJson(mixSettingsPayload());
 }
 
+/**
+ * Names where the singer's page played its chime. On 2026-12-12 a USB Mic that
+ * hears the chime on most nights heard none of three, one of them in silence,
+ * and nothing said whether the sound had gone to headphones.
+ */
+function logProbeOutput(payload: Record<string, unknown>) {
+  const timing = sanitizeProbeTimingDiagnostics(payload.timingDiagnostics);
+  console.log('[probe-output]', JSON.stringify({
+    requestId: Number.isSafeInteger(payload.requestId) ? payload.requestId : null,
+    outputLabel: displayText(payload.outputLabel, MAX_INPUT_LABEL_LENGTH),
+    baseLatencyMs: timing?.baseLatencyMs ?? null,
+    outputLatencyMs: timing?.outputLatencyMs ?? null,
+  }));
+}
+
 function resetMicAudibility() {
   probeSilenceHold.reset();
   probeVoiceHold.reset();
@@ -3838,6 +3854,7 @@ const infrastructureEventProtocol = createRelayInfrastructureEventProtocol<Relay
     if (target === 'mic' ? fromPublisher : fromActiveRobot) {
       const nowMs = performance.now();
       if (payload.type === 'calibration-probe-played') {
+        if (target === 'mic') logProbeOutput(payload);
         bootProbe.played({ requestId: payload.requestId, generation: payload.generation,
           timingDiagnostics: payload.timingDiagnostics }, nowMs);
       } else {

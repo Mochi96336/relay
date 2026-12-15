@@ -27,10 +27,11 @@ export class CalibrationProbePlayback {
 
   constructor({ getCapture, isCurrentCapture, isControlOpen, sendControl, onDisconnected,
     nowMs = () => performance.now(), timingDiagnostics = probeTimingDiagnostics,
+    outputLabel = () => null,
     warn = (...args) => console.warn(...args),
   }) {
     Object.assign(this, { getCapture, isCurrentCapture, isControlOpen, sendControl,
-      onDisconnected, nowMs, timingDiagnostics, warn });
+      onDisconnected, nowMs, timingDiagnostics, outputLabel, warn });
   }
 
   // Server advancement or control disconnect retires preparation only. A probe
@@ -155,6 +156,7 @@ export class CalibrationProbePlayback {
         // the generation it read off a PCM frame header, which is a uint32.
         generation: expectedGeneration,
         timingDiagnostics: this.timingDiagnostics(context, receivedAtMs, startTime, scheduledAtMs),
+        outputLabel: this.outputLabel(),
       });
       if (!result.sent) {
         this.#retirePlayback();

@@ -68,3 +68,6 @@ export function captureInputClippingDetected(
 export function captureRecentInputClippingDetected(
   clipping: CaptureClippingSnapshot | null | undefined,
 ): boolean;
+
+/** The default audio output's name; null when the browser does not tell. */
+export function readDefaultOutputLabel(mediaDevices?: Pick<MediaDevices, 'enumerateDevices'>): Promise<string | null>;

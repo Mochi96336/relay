@@ -13,6 +13,8 @@ export class CalibrationProbePlayback {
     onDisconnected: () => void;
     nowMs?: () => number;
     timingDiagnostics?: (context: AudioContext, receivedAtMs: number, scheduledContextSeconds: number, scheduledAtMs: number) => unknown;
+    /** Where the page's sound goes, for the server's journal. */
+    outputLabel?: () => string | null;
     warn?: (...args: unknown[]) => void;
   });
   play(requestId: number, leadMs: number): Promise<void>;

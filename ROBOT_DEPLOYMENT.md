@@ -495,6 +495,9 @@ consistent with the exchange (the request was not received before it was sent,
 nor acknowledged after the reply arrived); otherwise the estimate above
 applies. `RELAY_SONG_REPORT_TRAVEL_TIME=0` turns this off as well.
 
+Each Mic probe writes a `[probe-output]` line: the name and latency of the output
+the page played it through. Only Chrome names its default output; others give null.
+
 ### Timing diagnostics and capture restart evidence
 
 The main timing surface shows the applied alignment and YouTube playback clocks.

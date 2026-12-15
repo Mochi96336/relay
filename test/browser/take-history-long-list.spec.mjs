@@ -100,7 +100,8 @@ async function expectReviewVisibleInSheet(page) {
 }
 
 test('pointer selection of a deep recording returns review controls without stealing focus', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  // A phone on its side: too short to hold the review, so the sheet scrolls whole.
+  await page.setViewportSize({ width: 844, height: 390 });
   await installHarness(page);
   await publishLongHistory(page);
 
@@ -123,7 +124,8 @@ test('pointer selection of a deep recording returns review controls without stea
 });
 
 test('keyboard selection of a deep recording moves focus with the revealed review', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  // A phone on its side: too short to hold the review, so the sheet scrolls whole.
+  await page.setViewportSize({ width: 844, height: 390 });
   await installHarness(page);
   await publishLongHistory(page);
 
@@ -152,3 +154,43 @@ test('keyboard selection of a deep recording moves focus with the revealed revie
   });
   expect(activeControlVisible).toBe(true);
 });
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 667 }, { width: 1280, height: 800 }]) {
+  test(`only the list scrolls under the selected recording at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await installHarness(page);
+    await publishLongHistory(page);
+
+    const list = page.locator('.take-history-groups');
+    const review = page.locator('.take-history-review');
+    const geometry = () => page.evaluate(() => {
+      const top = (selector) => document.querySelector(selector).getBoundingClientRect().top;
+      const groups = document.querySelector('.take-history-groups');
+      return {
+        heading: top('.take-history-panel-heading'),
+        review: top('.take-history-review'),
+        list: top('.take-history-groups'),
+        scroll: groups.scrollTop,
+      };
+    });
+
+    const opened = await geometry();
+    await expect(list).toHaveAttribute('data-more-above', 'false');
+    await expect(list).toHaveAttribute('data-more-below', 'true');
+
+    await list.evaluate((node) => { node.scrollTop = 120; });
+    await expect(list).toHaveAttribute('data-more-above', 'true');
+    expect(await geometry()).toEqual({ ...opened, scroll: 120 });
+
+    // Choosing a recording in view keeps the place in the list.
+    await list.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+    await expect(list).toHaveAttribute('data-more-below', 'false');
+    const end = await geometry();
+    await page.locator('[data-take-id="recording-17"]').click();
+    await expect(page.locator('#recording-player')).toHaveAttribute('src', /recording-17\.wav/);
+    expect(await geometry()).toEqual(end);
+    expect(end).toEqual({ ...opened, scroll: end.scroll });
+    await expect(review).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}

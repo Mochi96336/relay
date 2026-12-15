@@ -72,6 +72,20 @@ test('a ready lifecycle Take overlays lossy recovery without leaking the full Ta
   assert.equal('quality' in history[0], false);
 });
 
+test('a ready Take keeps the voice and music its history offers', async () => {
+  const { historyFromStatus, validHistoryEntry } = await import(modelUrl.href);
+  const tracks = { voice: '/takes/one/voice.wav', music: '/takes/one/music.wav' };
+  const status = (history: unknown[]) => historyFromStatus({
+    lifecycle: 'ready',
+    history,
+    take: { takeId: 'one', endedAtMs: 3_000, song: null, artifact: { url: '/takes/one.wav', durationMs: 900 } },
+  }, [])[0];
+  assert.deepEqual(status([historyItem({ takeId: 'one', tracks })]).tracks, tracks);
+  assert.equal(status([historyItem({ takeId: 'one', tracks: null })]).tracks, undefined);
+  assert.equal(validHistoryEntry(historyItem({ tracks })), true);
+  assert.equal(validHistoryEntry(historyItem({ tracks: { voice: '/takes/one/voice.wav' } })), false);
+});
+
 test('Take history groups attempts by song while keeping voice and recovered recordings distinct', async () => {
   const { groupHistory } = await import(modelUrl.href);
   const groups = groupHistory([

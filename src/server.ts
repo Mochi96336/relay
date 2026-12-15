@@ -105,6 +105,7 @@ import { BackingFollow } from './backing-follow.js';
 import { VoiceLoudnessMemory } from './voice-loudness-memory.js';
 import { YoutubeLoudness, playedLoudnessLkfs } from './youtube-loudness.js';
 import { createTakeCommandHandlers } from './take-command-handlers.js';
+import { TakeReadinessJournal } from './take-readiness-journal.js';
 import { takeSongSnapshotForMic } from './take-song-snapshot.js';
 import { SERVER_INCARNATION } from './server-incarnation.js';
 import {
@@ -1988,11 +1989,14 @@ function productStatusFacts(nowMs: number): ProductStatusFacts {
 }
 
 let lastProductStatusJson = '';
+const takeReadinessJournal = new TakeReadinessJournal();
 function broadcastProductStatus(nowMs = performance.now()) {
   const status = productStatusPayload(nowMs);
   const serialized = JSON.stringify(status);
   if (serialized === lastProductStatusJson) return false;
   lastProductStatusJson = serialized;
+  const readiness = takeReadinessJournal.note(status.actions.startTakeBlockedReason, nowMs);
+  if (readiness) console.warn('[take-readiness]', JSON.stringify(readiness));
   broadcastJson(status);
   return true;
 }
@@ -3234,7 +3238,17 @@ const takeCommands = createTakeCommandHandlers<RelaySocket>({
       : null,
     calibrationError: calibration.status().error ?? probeStatus(nowMs).error ?? null,
   }),
-  send: sendJson,
+  // Every command gets exactly one reply, so the replies are the journal.
+  send: (socket, message) => {
+    console.warn('[take-command]', JSON.stringify({
+      command: message.command,
+      accepted: message.type === 'take-command-accepted',
+      reason: message.reason ?? null,
+      takeId: message.takeId ?? null,
+      participant: socket.participantId ? participantLogLabel(socket.participantId) : null,
+    }));
+    sendJson(socket, message);
+  },
 });
 
 const commandProtocol = createRelayCommandProtocol<RelaySocket>({

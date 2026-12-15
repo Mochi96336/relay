@@ -15,7 +15,7 @@ const PATH = { sessionGeneration: 1, micGeneration: 5, backingGeneration: 9, mic
 /** Refreshes every 250 ms, as song clocks arrive, from `fromMs` for `seconds`. */
 function singFor(offset: FallbackPathOffset, seconds: number, fromMs: number, at: {
   videoId?: string; context?: typeof PATH;
-  candidateMs: number | null | ((index: number) => number | null); calibratedMs: number | null;
+  candidateMs: number | null | ((index: number) => number | null); calibratedMs: number | null; behindMs?: number | null;
 }) {
   let learned = 0;
   const refreshes = Math.round(seconds * 4) + 1;
@@ -23,6 +23,7 @@ function singFor(offset: FallbackPathOffset, seconds: number, fromMs: number, at
     const candidateMs = typeof at.candidateMs === 'function' ? at.candidateMs(index) : at.candidateMs;
     if (offset.observe({
       context: at.context ?? PATH, videoId: at.videoId ?? 'song-a', candidateMs, calibratedAdvanceMs: at.calibratedMs,
+      calibrationBehindMs: at.behindMs ?? 0,
     }, fromMs + index * 250)) learned++;
   }
   return learned;
@@ -65,6 +66,19 @@ test('an estimate that jumps about, lapses or is far out teaches nothing', () =>
   assert.equal(offset.ms, 200);
 });
 
+test('a calibration the mixer has not brought up to the player teaches nothing until it has', () => {
+  const offset = new FallbackPathOffset();
+  // The player moved 100 ms: sample/song is there, the calibration is not.
+  singFor(offset, 6, 0, { candidateMs: -80, calibratedMs: -40, behindMs: 100 });
+  singFor(offset, 6, 10_000, { candidateMs: -280, calibratedMs: -40, behindMs: -100 });
+  assert.equal(offset.ms, null);
+  singFor(offset, 3, 20_000, { candidateMs: -80, calibratedMs: 60, behindMs: 0 });
+  assert.equal(offset.ms, 140);
+  // The player's ordinary wobble is no obstacle.
+  singFor(offset, 3, 30_000, { videoId: 'song-b', candidateMs: -80, calibratedMs: 60, behindMs: 25 });
+  assert.equal(offset.ms, 140);
+});
+
 test('another capture is another path', () => {
   const offset = new FallbackPathOffset();
   singFor(offset, 3, 0, { candidateMs: -180, calibratedMs: -40 });
@@ -80,14 +94,14 @@ const CLOCK_MS = 200;
 
 /** A singing room whose Mic really lags by `lagMs()`, for as long as `run` takes. */
 async function withSingingRoom(takes: string, agreement: string, lagMs: () => number, run: (room: {
-  tick(robotOffsetMs: number): Promise<void>; status(): Promise<any>;
-}) => Promise<void>) {
+  tick(robotOffsetMs: number, clockMs?: number): Promise<void>; status(): Promise<any>;
+}) => Promise<void>, env: Record<string, string> = {}) {
   const PIECE = RATE / 20;
   const LEAD = RATE;
   const server = await startRelay({
     RELAY_TAKE_DIR: takes,
     RELAY_CALIBRATION_PROBE: '0', RELAY_CALIBRATION_VALIDATION: '0', RELAY_AUTO_CALIBRATE: '1',
-    RELAY_AUTO_CALIBRATION_RETRY_MS: '100', RELAY_CALIBRATION_AGREEMENT: agreement,
+    RELAY_AUTO_CALIBRATION_RETRY_MS: '100', RELAY_CALIBRATION_AGREEMENT: agreement, ...env,
   });
   const clients: RelayClient[] = [];
   let pump: NodeJS.Timeout | undefined;
@@ -108,13 +122,13 @@ async function withSingingRoom(takes: string, agreement: string, lagMs: () => nu
     };
     feed();
     pump = setInterval(feed, 20);
-    const tick = async (robotOffsetMs: number) => {
+    const tick = async (robotOffsetMs: number, clockMs = CLOCK_MS) => {
       const sampleIndex = sent, seconds = sent / RATE, at = Date.now();
       phone.send({ type: 'audio-uplink-health', ...uplinkHealthReport(1, sent, { inputGapActive: false, capture: {
         inputLabel: 'Desk Mic', device: 'Test', audioSessionType: null,
         echoCancellation: false, noiseSuppression: false, autoGainControl: false } }) });
       robot.send({ type: 'robot-player-offset', offsetMs: robotOffsetMs, songObservation: {
-        videoId: sampleSongVideoId, state: 1, mediaSeconds: seconds + CLOCK_MS / 1000, playbackRate: 1, observedAtUnixMs: at } });
+        videoId: sampleSongVideoId, state: 1, mediaSeconds: seconds + clockMs / 1000, playbackRate: 1, observedAtUnixMs: at } });
       telemetry(1, seconds, { generation: 1, sampleRate: RATE, sampleIndex, mediaDeltaSeconds: 0, uncertaintyMs: 40 });
       await sleep(30);
       backing.send({ type: 'backing-song-clock', generation: 1, sampleRate: RATE, sampleIndex, observedAtUnixMs: at });
@@ -196,5 +210,34 @@ test('only a confirmed calibration is learned: a provisional one that was wrong 
   const offsetsMs = storedOffsets(takes);
   assert.equal(offsetsMs.length, 1);
   assert.ok(Math.abs(offsetsMs[0]! - (CONFIRMED_MS - CLOCK_MS)) < 25, String(offsetsMs));
+  rmSync(takes, { recursive: true, force: true });
+});
+
+test('a player move the mixer leaves alone is not learned as the path', async () => {
+  // As deployed: the calibration follows the player only past 150 ms.
+  const LAG_MS = 150;
+  const MOVE_MS = 100;
+  let moveMs = 0;
+  const takes = mkdtempSync(path.join(tmpdir(), 'relay-path-offset-'));
+  await withSingingRoom(takes, '1', () => LAG_MS + moveMs, async ({ tick, status }) => {
+    const step = () => tick(CLOCK_MS + moveMs, CLOCK_MS + moveMs);
+    let live = await status();
+    for (let i = 0; i < 120 && live.activeMicLagMs === null; i++) { await step(); live = await status(); }
+    assert.notEqual(live.activeMicLagMs, null, JSON.stringify(live));
+    assert.equal(live.sampleSongFallback.pathOffsetMs, null);
+    moveMs = MOVE_MS;
+    // Until both the player's report and sample/song have followed, then well
+    // past the three seconds a difference takes to settle.
+    for (let i = 0; i < 32; i++) await step();
+    live = await status();
+    assert.ok(live.desiredCalibratedMicLagMs - live.activeMicLagMs > 60, JSON.stringify(live));
+    assert.notEqual(live.sampleSongFallback.candidateMs, null);
+    assert.equal(live.sampleSongFallback.pathOffsetMs, null, JSON.stringify(live.sampleSongFallback));
+    moveMs = 0;
+    for (let i = 0; i < 80 && live.sampleSongFallback.pathOffsetMs === null; i++) { await step(); live = await status(); }
+  }, { RELAY_CALIBRATION_DELTA_REAPPLY_MS: '150' });
+  const offsetsMs = storedOffsets(takes);
+  assert.equal(offsetsMs.length, 1);
+  assert.ok(Math.abs(offsetsMs[0]! - (LAG_MS - CLOCK_MS)) < 25, String(offsetsMs));
   rmSync(takes, { recursive: true, force: true });
 });

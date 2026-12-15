@@ -10,6 +10,8 @@ const SETTLE_MS = 3000;
  * 150 ms within five seconds.
  */
 const STEADY_MS = 50;
+/** Farthest the mixer may trail its calibration and still show the path: the default re-apply threshold. */
+const MAX_BEHIND_MS = 40;
 
 export type FallbackPathEvidence = {
   context: BootProbeContext;
@@ -18,6 +20,11 @@ export type FallbackPathEvidence = {
   candidateMs: number | null;
   /** The advance the applied calibration asks for; null while none is applied, or only provisionally. */
   calibratedAdvanceMs: number | null;
+  /**
+   * How far the applied calibration sits from where the same calibration would
+   * put the voice now; null while that is unknown.
+   */
+  calibrationBehindMs: number | null;
 };
 
 /**
@@ -34,6 +41,11 @@ export type FallbackPathEvidence = {
  * It is learned once per song, as the calibration lands. Sample/song drifts
  * within a song and starts over with the next one, so a later reading carries
  * the drift along. Another capture is another path and starts from nothing.
+ *
+ * The mixer leaves a calibration where it is until the player has moved past a
+ * threshold, 150 ms on the Pi, while sample/song follows the player at once.
+ * The difference then holds the player's move as well, and nothing is learned
+ * until the two are together again.
  */
 export class FallbackPathOffset {
   private context: BootProbeContext | null = null;
@@ -52,8 +64,9 @@ export class FallbackPathOffset {
       this.reset();
       this.context = { ...evidence.context };
     }
-    const { videoId, candidateMs, calibratedAdvanceMs } = evidence;
-    if (candidateMs === null || calibratedAdvanceMs === null || videoId === this.learnedVideoId) {
+    const { videoId, candidateMs, calibratedAdvanceMs, calibrationBehindMs } = evidence;
+    const behind = calibrationBehindMs !== null && Math.abs(calibrationBehindMs) >= MAX_BEHIND_MS;
+    if (candidateMs === null || calibratedAdvanceMs === null || behind || videoId === this.learnedVideoId) {
       this.readings = [];
       return false;
     }

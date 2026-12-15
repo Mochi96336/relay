@@ -74,3 +74,16 @@ export function weakMicMatchesAgree(first: WeakMicMatch, second: WeakMicMatch) {
     correlation >= AGREEING_MIN_CORRELATION && latencyMs >= min && latencyMs <= max
   )) && Math.abs(first.latencyMs - second.latencyMs) <= AGREEING_WITHIN_MS;
 }
+
+/**
+ * Whether a Mic probe found in a window that lost audio is still a measurement.
+ *
+ * A phone that drops a few hundred milliseconds rarely drops the chime itself,
+ * and the timeline keeps the rest of the window where it was. A chime that lost
+ * a part can still match, at the wrong place, so all of it has to be there.
+ */
+export function probeFoundDespiteGap(match: { correlation: number; latencyMs: number; gapSamplesInChime: number }) {
+  const { min, max } = MIC_PROBE_LATENCY_RANGE_MS;
+  return match.gapSamplesInChime === 0 && match.correlation >= PROBE_STRONG_CORRELATION
+    && match.latencyMs >= min && match.latencyMs <= max;
+}

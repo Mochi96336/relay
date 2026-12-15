@@ -165,7 +165,7 @@ test('Take History visible wording is owned by the registered feature dictionary
   assert.match(history, /t\('takeHistory\.notice\.paused'\)/);
   assert.match(history, /t\('takeHistory\.download'\)/);
   assert.match(history, /t\('takeHistory\.panelAria'\)/);
-  assert.doesNotMatch(history, /localCopy\(|Recordings don’t play while you hold the mic\.|拿著 Mic 時不能播放錄音。/);
+  assert.doesNotMatch(history, /localCopy\(|No playback while you hold the mic\.|拿著 Mic 時不能播放錄音。/);
   assert.match(liveCopy, /'takeHistory\.group\.voice': 'Voice only'/);
   assert.match(liveCopy, /'takeHistory\.group\.voice': '純人聲'/);
 });

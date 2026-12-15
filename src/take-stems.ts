@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, statfsSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, statfsSync } from 'node:fs';
 import { rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -8,13 +8,17 @@ import { takeStoragePolicyFromEnv } from './take-storage.js';
 import { WavTakeWriter } from './wav-take-writer.js';
 
 /**
- * Voice and song stems beside each Take, for analysis only.
+ * Voice and song stems beside each Take, for analysis and to download.
  *
  * A Take is the mixed room, one channel: whether a singer was buried or the
  * song too loud cannot be read back out of it. The stems are each source's
  * share of that same mix, frame for frame, so a balance question can be
  * answered from a real session and a different mix can be rendered offline
- * before it is tried live.
+ * before it is tried live. The voice stem is dry: the reverb is added to the
+ * mix after it.
+ *
+ * A Take in which both were heard offers them to the page as its voice and
+ * music tracks (`tracksFor`).
  *
  * Never authority over the Take: a stem that cannot be written is dropped and
  * logged, the Take goes on. Files live in `<takeDir>/stems/`, which the Take
@@ -26,6 +30,16 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 const STEM_FILE = new RegExp(`^(${UUID})(?:-(?:voice|backing)\\.wav(?:\\.part)?|\\.loudness\\.json(?:\\.part)?)$`, 'i');
 const PART_FILE = /\.part$/;
+
+export type TakeTrack = 'voice' | 'music';
+/** Where the page downloads each track of a Take (relay-http-server.ts). */
+export type TakeTracks = Record<TakeTrack, string>;
+
+const TRACK_STEM: Record<TakeTrack, 'voice' | 'backing'> = { voice: 'voice', music: 'backing' };
+
+export function takeTrackPath(takeDir: string, takeId: string, track: TakeTrack) {
+  return path.join(takeDir, 'stems', `${takeId.toLowerCase()}-${TRACK_STEM[track]}.wav`);
+}
 
 /** A voice this loud is singing, not the song leaking into a quiet Mic. A first guess the stems will refine. */
 export const VOCAL_ACTIVE_MOMENTARY_LUFS = -40;
@@ -147,17 +161,24 @@ export class TakeStemRecorder {
    */
   private passedTakeId: string | null = null;
   private chain: Promise<void> = Promise.resolve();
+  /** Takes whose two stems are kept and were both heard. */
+  private readonly offered = new Set<string>();
 
   constructor(private readonly options: {
     takeDir: string;
     sampleRate: number;
     policy?: TakeStemPolicy;
     log?: (event: Record<string, unknown>) => void;
+    /** The Takes that offer tracks changed, after construction. */
+    onTracksChange?: () => void;
   }) {
     this.directory = path.join(options.takeDir, 'stems');
     if (!this.policy.enabled) {
       // Recording stems is off, but stems recorded before still age out.
-      if (existsSync(this.directory)) this.pruneQuietly();
+      if (existsSync(this.directory)) {
+        this.pruneQuietly();
+        this.readOffered();
+      }
       return;
     }
     try {
@@ -170,6 +191,36 @@ export class TakeStemRecorder {
       this.pruneSync();
     } catch (error) {
       this.log({ event: 'storage-error', error: errorMessage(error) });
+    }
+    this.readOffered();
+  }
+
+  /** A Take's voice and music to download, or null when it has not both. */
+  tracksFor(takeId: string): TakeTracks | null {
+    if (!this.offered.has(takeId.toLowerCase())) return null;
+    const base = `/takes/${encodeURIComponent(takeId)}`;
+    return { voice: `${base}/voice.wav`, music: `${base}/music.wav` };
+  }
+
+  /** The Takes recorded before this start, from their loudness summaries. */
+  private readOffered() {
+    let names: string[];
+    try {
+      names = readdirSync(this.directory);
+    } catch {
+      return;
+    }
+    for (const name of names) {
+      const match = STEM_FILE.exec(name);
+      if (!match || !name.endsWith('.loudness.json')) continue;
+      try {
+        const summary = JSON.parse(readFileSync(path.join(this.directory, name), 'utf8')) as TakeLoudnessSummary;
+        const kept = (['voice', 'music'] as const)
+          .every((track) => existsSync(takeTrackPath(this.options.takeDir, match[1], track)));
+        if (kept && bothHeard(summary)) this.offered.add(match[1].toLowerCase());
+      } catch {
+        // An unreadable summary offers nothing; the Take itself is unaffected.
+      }
     }
   }
 
@@ -326,6 +377,7 @@ export class TakeStemRecorder {
     this.active = null;
     if (!active || active.failed) return;
     this.chain = this.chain.then(async () => {
+      let offered = false;
       try {
         const [voice] = await Promise.all([active.voice.finalize(), active.backing.finalize()]);
         const summary = summarize(active, voice.sampleCount);
@@ -333,11 +385,14 @@ export class TakeStemRecorder {
         await writeFile(`${jsonPath}.part`, `${JSON.stringify(summary, null, 2)}\n`);
         await rename(`${jsonPath}.part`, jsonPath);
         this.log({ event: 'finalized', ...summary });
+        offered = bothHeard(summary);
+        if (offered) this.offered.add(active.takeId.toLowerCase());
       } catch (error) {
         this.log({ event: 'failed', takeId: active.takeId, error: errorMessage(error) });
         await Promise.all([active.voice.abort(), active.backing.abort()]).catch(() => {});
       }
       this.pruneQuietly();
+      if (offered) this.options.onTracksChange?.();
     });
   }
 
@@ -384,11 +439,25 @@ export class TakeStemRecorder {
         bytes -= group.bytes;
       }
     }
+    let offeredChanged = false;
     for (const takeId of removals) {
+      // Withdrawn before its files go: a failed removal must not leave a link to half of it.
+      offeredChanged = this.offered.delete(takeId) || offeredChanged;
       for (const name of groups.get(takeId)!.files) rmSync(path.join(this.directory, name), { force: true });
     }
+    if (offeredChanged) this.options.onTracksChange?.();
     if (removals.size > 0) this.log({ event: 'pruned', takeIds: [...removals] });
   }
+}
+
+/**
+ * Whether the stems are a voice and a song worth having apart: one silent
+ * throughout is no track, and a premixed local file put both in the Mic's.
+ */
+function bothHeard(summary: TakeLoudnessSummary) {
+  return summary.integratedLufs.voice !== null
+    && summary.integratedLufs.backing !== null
+    && summary.premixedSeconds === 0;
 }
 
 const round = (value: number | null) => (value === null || !Number.isFinite(value) ? null : Math.round(value * 10) / 10);

@@ -148,7 +148,44 @@ if (root && recentButton && review && recordingPlayer && recordingDownload
   const reviewNoticeNode = document.createElement('span');
   reviewNoticeNode.className = 'take-history-notice';
   reviewNoticeNode.setAttribute('aria-live', 'polite');
-  reviewFooter.append(reviewNoticeNode, recordingDownload);
+  // One place to download from. A Take whose voice and music were both kept
+  // offers them beside the whole recording; any other Take has one file.
+  const downloads = document.createElement('div');
+  downloads.className = 'take-history-downloads';
+  const downloadsLabel = document.createElement('span');
+  downloadsLabel.setAttribute('aria-hidden', 'true');
+  const trackLink = (id) => {
+    const link = document.createElement('a');
+    link.id = id;
+    link.className = 'take-download text-action';
+    return link;
+  };
+  const voiceDownload = trackLink('download-voice');
+  const musicDownload = trackLink('download-music');
+  downloads.append(downloadsLabel, recordingDownload, voiceDownload, musicDownload);
+  reviewFooter.append(reviewNoticeNode, downloads);
+
+  function setDownload(link, href, name, text, label = null) {
+    link.href = href;
+    link.download = name;
+    link.textContent = text;
+    if (label) link.setAttribute('aria-label', label);
+    else link.removeAttribute('aria-label');
+  }
+
+  function renderDownloads(entry, href) {
+    const tracks = entry.tracks ?? null;
+    const name = `relay-take-${shortTakeId(entry.takeId)}`;
+    for (const node of [downloadsLabel, voiceDownload, musicDownload]) node.hidden = !tracks;
+    if (!tracks) {
+      setDownload(recordingDownload, href, `${name}.wav`, t('takeHistory.download'));
+      return;
+    }
+    downloadsLabel.textContent = t('takeHistory.downloadTracks');
+    setDownload(recordingDownload, href, `${name}.wav`, t('takeHistory.track.full'), t('takeHistory.track.fullAria'));
+    setDownload(voiceDownload, artifactUrl(tracks.voice), `${name}-voice.wav`, t('takeHistory.track.voice'), t('takeHistory.track.voiceAria'));
+    setDownload(musicDownload, artifactUrl(tracks.music), `${name}-music.wav`, t('takeHistory.track.music'), t('takeHistory.track.musicAria'));
+  }
 
   review.replaceChildren(selectedSummary, recordingPlayer, transport, reviewFooter);
   const controls = mountMediaTransport(transport, {
@@ -275,6 +312,17 @@ if (root && recentButton && review && recordingPlayer && recordingDownload
     }
   }
 
+  // Which edges of the list hide more of it, for the fade there.
+  function renderListEdges() {
+    const { scrollTop, scrollHeight, clientHeight } = groupsNode;
+    groupsNode.dataset.moreAbove = String(scrollTop > 1);
+    groupsNode.dataset.moreBelow = String(scrollTop + clientHeight < scrollHeight - 1);
+  }
+  groupsNode.addEventListener('scroll', renderListEdges, { passive: true });
+  new ResizeObserver(renderListEdges).observe(groupsNode);
+
+  // Only a screen too short to hold the review in place (take-history.css)
+  // can scroll it away; elsewhere it is always in view.
   function revealReviewAfterSelection() {
     const sheet = panel.querySelector('.take-history-sheet');
     if (!sheet) return;
@@ -393,9 +441,7 @@ if (root && recentButton && review && recordingPlayer && recordingDownload
     }
     transport.setAttribute('aria-label', t('takeHistory.selectedPlaybackAria'));
     renderTransport();
-    recordingDownload.href = href;
-    recordingDownload.download = `relay-take-${shortTakeId(selected.takeId)}.wav`;
-    recordingDownload.textContent = t('takeHistory.download');
+    renderDownloads(selected, href);
     renderNotice();
   }
 
@@ -442,6 +488,7 @@ if (root && recentButton && review && recordingPlayer && recordingDownload
     }
     renderSelection();
     renderRecent();
+    renderListEdges();
   }
 
   function closeHistory({ restoreFocus = true } = {}) {

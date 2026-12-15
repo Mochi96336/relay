@@ -39,6 +39,14 @@ async function startBacking(server: RelayServer, key?: string) {
   return backing;
 }
 
+function toneFrame(frame: number, hz: number, amplitude: number) {
+  const pcm = Buffer.alloc(FRAME_SAMPLES * 2);
+  for (let i = 0; i < FRAME_SAMPLES; i += 1) {
+    pcm.writeInt16LE(Math.round(amplitude * Math.sin((2 * Math.PI * hz * (frame * FRAME_SAMPLES + i)) / RATE)), i * 2);
+  }
+  return pcm;
+}
+
 function feedBacking(backing: RelayClient, frames = 30, value = 10_000) {
   const frame = pcmFrame(value);
   for (let i = 0; i < frames; i += 1) backing.sendPcm(frame);
@@ -182,6 +190,59 @@ test('Relay records the authoritative mixed PCM directly into an authenticated W
     assert.match(authorized.headers.get('cache-control') ?? '', /private/);
     assertWav(Buffer.from(await authorized.arrayBuffer()));
 
+    backing.close();
+    control.close();
+  } finally {
+    await server.stop();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('a Take sung over a song tells every page where its voice and music download', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'relay-take-tracks-'));
+  // Stems keep clear of a nearly full disk; a test machine's may be one.
+  const server = await startRelay({
+    ...FAST,
+    RELAY_TAKE_DIR: directory,
+    RELAY_TAKE_MIN_FREE_GIB: '0',
+    RELAY_TAKE_STEM_MIN_FREE_GIB: '0',
+  });
+  try {
+    const control = await RelayClient.connectAs(server, 'participant-a', 'A');
+    await establishRoomSong(control, 'take-playback-tracks');
+    control.send({ type: 'register', role: 'publisher', sampleRate: RATE, captureGeneration: 1 });
+    await control.waitFor((message) => message.type === 'registered' && message.role === 'publisher');
+    const backing = await startBacking(server);
+    // Tones, not the steady value the other cases feed: loudness ignores DC.
+    const feed = (from: number, frames: number) => {
+      for (let frame = from; frame < from + frames; frame += 1) {
+        control.sendPcm(toneFrame(frame, 440, 8_000));
+        backing.sendPcm(toneFrame(frame, 997, 8_000));
+      }
+    };
+    feed(0, 8);
+    await sleep(60);
+    control.send({ type: 'start-take' });
+    const { takeId } = await control.waitFor((message) => (
+      message.type === 'take-command-accepted' && message.command === 'start'
+    ));
+    for (let frame = 8; frame < 68; frame += 10) {
+      feed(frame, 10);
+      await sleep(200);
+    }
+    control.send({ type: 'stop-take', takeId });
+    const status = await control.waitFor((message) => (
+      message.type === 'take-status'
+      && message.history.some((entry: { takeId: string; tracks: unknown }) => entry.takeId === takeId && entry.tracks)
+    ));
+    const entry = status.history.find((item: { takeId: string }) => item.takeId === takeId);
+    for (const track of ['voice', 'music'] as const) {
+      const response = await fetch(server.httpUrl(entry.tracks[track]));
+      assert.equal(response.status, 200);
+      const bytes = Buffer.from(await response.arrayBuffer());
+      assertWav(bytes);
+      assert.equal((bytes.byteLength - 44) / 2, entry.artifact.durationMs * RATE / 1000, `${track} lines up with the Take`);
+    }
     backing.close();
     control.close();
   } finally {

@@ -522,13 +522,16 @@ Take's own metadata names only the song it started with.
 
 Each Take also gets two stems in `<takeDir>/stems/`: `<takeId>-voice.wav` (both
 Mics after gain and limiter) and `<takeId>-backing.wav` (the song after its
-gain), both after the summing headroom, so together they are the Take except
-where a source was joining or the backstop clamp cut a sample. Beside them,
+gain), both after the summing headroom. The voice's reverb and the output level
+are applied after them, so together they are the dry mix, not the Take to the
+sample. Beside them,
 `<takeId>.loudness.json` holds integrated loudness and the voice-minus-song
 spread over the seconds the voice sang, for the whole Take and per song in the
 order they played (`[take-stems]` journals the same).
 `node scripts/take-balance.mjs` reports it from the stems and `--remix` renders
-a Take again with other gains. A stem that cannot be written never fails its
+a Take again with other gains. When both were heard, and no premixed local file
+played, Recordings offers them to download as the Take's voice and music
+(`/takes/<takeId>/voice.wav`, `music.wav`). A stem that cannot be written never fails its
 Take.
 
 Stems leave with their Take, and on their own after

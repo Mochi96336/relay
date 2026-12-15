@@ -6,11 +6,11 @@
 # never overlap. The live runner itself owns restart grace, cooldown, budget,
 # operator-intent rechecks, and post-restart PCM proof.
 #
-# This unit is not enabled merely by being committed. See ROBOT_DEPLOYMENT.md.
+# This unit is not enabled merely by being committed. See docs/ROBOT_DEPLOYMENT.md.
 
 [Unit]
 Description=Relay robot semantic audio recovery
-Documentation=https://github.com/Mochi96336/relay/blob/main/ROBOT_DEPLOYMENT.md
+Documentation=https://github.com/Mochi96336/relay/blob/main/docs/ROBOT_DEPLOYMENT.md
 # Ordering only. Do not Requires=/Wants= either runtime unit: enabling recovery
 # must never bring a deliberately stopped server or robot source back to life.
 After=relay-server.service relay-robot-source.service

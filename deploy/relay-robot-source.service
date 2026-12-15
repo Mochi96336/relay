@@ -1,6 +1,6 @@
 # The robot's browser audio route: PipeWire sink, parec capture, backing
 # bridge, and Chromium under Xvfb. See deploy/relay-server.service for why
-# these are user units, and ROBOT_DEPLOYMENT.md for the install procedure.
+# these are user units, and docs/ROBOT_DEPLOYMENT.md for the install procedure.
 #
 # Separate from the server on purpose. The phone talks to the server, so
 # collapsing both into one unit would make a Chromium crash end the singer's
@@ -10,7 +10,7 @@
 
 [Unit]
 Description=Relay robot browser audio route
-Documentation=https://github.com/Mochi96336/relay/blob/main/ROBOT_DEPLOYMENT.md
+Documentation=https://github.com/Mochi96336/relay/blob/main/docs/ROBOT_DEPLOYMENT.md
 Requires=relay-server.service
 After=relay-server.service pipewire-pulse.service wireplumber.service
 # Give up rather than thrash. Each attempt creates a Chromium profile and

@@ -13,7 +13,7 @@ import type { ProductDuet } from './product-view-model.js';
 import type { RelaySocket } from './relay-socket-server.js';
 import { SampleSongFallback, type SongSampleAnchor } from './sample-song-fallback.js';
 
-/** What the second singer needs from the rest of Relay. See CHOIR.md. */
+/** What the second singer needs from the rest of Relay. See docs/CHOIR.md. */
 export type ChoirRuntimeDeps = {
   session: AudioSession;
   /** Content windows below this confidence are not a measurement. */

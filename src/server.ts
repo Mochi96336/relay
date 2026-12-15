@@ -426,7 +426,7 @@ function keepRobotBackingPath(latencyMs: number) {
   robotBackingPath = { latencyMs, backingGeneration: session.backingGeneration };
 }
 
-/** The second singer (CHOIR.md); null with Choir off. */
+/** The second singer (docs/CHOIR.md); null with Choir off. */
 const choir = relayConfig.choir ? new ChoirRuntime({
   session,
   contentMinConfidence: relayConfig.calibrationProvisionalConfidence,
@@ -803,7 +803,7 @@ function calibrationContext(): CalibrationContext {
  * that exists, not the measurement anyone happens to prefer. Reading a
  * strategy flag for those made `RELAY_CALIBRATION_PROBE=0` silently retire the
  * Robot content mapping and report `robotRoute: false` for a room plainly on
- * one - see ARCHITECTURE_BOUNDARIES.md section 7.
+ * one - see docs/ARCHITECTURE_BOUNDARIES.md section 7.
  */
 function robotRouteActive() {
   return backingRuntime.isRobot || sourceRuntime.connected();

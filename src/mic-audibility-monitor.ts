@@ -9,7 +9,7 @@
  * produces: its noise floor always moves at least one LSB. This monitor scores
  * fixed windows of emitted frames for exactly those shapes and reports episode
  * edges. It owns no authority and changes no audio; product state stays with
- * the owners in ARCHITECTURE_BOUNDARIES.md.
+ * the owners in docs/ARCHITECTURE_BOUNDARIES.md.
  */
 
 export type MicAudibilityKind =

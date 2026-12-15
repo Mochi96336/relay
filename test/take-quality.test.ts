@@ -453,3 +453,35 @@ test('the Take counts how much of it had a Mic up, so a Take of the song alone r
   assert.equal(evidence.micExpectedMs, 20);
   assert.equal(tracker().assessment().evidence.micExpectedSamples, 0);
 });
+
+test('once the singer has put the Mic down, the song playing on is not a fault of the Take', () => {
+  const quality = tracker();
+  const alone = { micHeld: false, timingMode: 'network-estimate', robotRoute: true, robotDeltaFresh: false } as const;
+  for (let i = 0; i < 50; i++) quality.observeFrame(960, frameState({ micHeld: true }), mixedFrame({ micExpectedSamples: 960 }));
+  // Put down, but the last of the voice is still playing out: still the voice's timing.
+  quality.observeFrame(960, frameState({ ...alone }), mixedFrame({ micExpectedSamples: 960 }));
+  for (let i = 0; i < 500; i++) {
+    quality.observeFrame(960, frameState({ ...alone }), mixedFrame({ micUnavailableSamples: 960, micExpectedSamples: 0 }));
+  }
+
+  const result = quality.assessment();
+  assert.equal(result.evidence.micUnavailableMs, 0);
+  assert.equal(result.evidence.networkEstimateMs, 20);
+  assert.equal(result.evidence.robotDeltaMissingMs, 20);
+  assert.equal(result.verdict, 'review');
+  // How long the song played alone is still on record.
+  assert.equal(result.evidence.micUnheldMs, 10_000);
+});
+
+test('a Mic that drops while someone holds it still counts against the Take', () => {
+  const quality = tracker();
+  for (let i = 0; i < 50; i++) {
+    quality.observeFrame(960, frameState({ micHeld: true, timingMode: 'network-estimate' }),
+      mixedFrame({ micUnavailableSamples: 960, micExpectedSamples: 0 }));
+  }
+  const result = quality.assessment();
+  assert.equal(result.evidence.micUnheldMs, 0);
+  assert.equal(result.evidence.micUnavailableMs, 1000);
+  assert.equal(result.evidence.networkEstimateMs, 1000);
+  assert.equal(result.verdict, 'degraded');
+});

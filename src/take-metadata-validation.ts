@@ -232,6 +232,8 @@ const OPTIONAL_DURATION_PAIRS = [
   ['secondaryStarvedSamples', 'secondaryStarvedMs'],
   // How much of the Take had a Mic up; absent on older Takes.
   ['micExpectedSamples', 'micExpectedMs'],
+  // How much of it no one held the Mic for; absent on Takes judged before that mattered.
+  ['micUnheldSamples', 'micUnheldMs'],
 ] as const;
 const TIMING_KINDS = new Set(['none', 'content', 'boot-probe']);
 const ESTIMATE_SOURCES = new Set(['sample-song', 'transport']);

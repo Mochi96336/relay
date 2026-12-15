@@ -56,6 +56,13 @@ therefore retains committed content authority until PCM evidence proves the new
 boundary. A rate change invalidates the old reference conversion rather than
 reinterpreting it at the new rate.
 
+A song change withdraws content authority and puts the probe back until content
+has measured the new song. What content found is not lost with it: the lag less
+the player delta it was confirmed at is the path, measured later and through the
+song itself, and the probe is applied with that path from then on. A result more
+than 100 ms from the probe stays with its own song, since a lag half a beat off
+looks like that. Another probe, capture or session starts from the probe again.
+
 ## Evidence lifetime and authority
 
 Collection and asynchronous results are fenced by session, capture generations,

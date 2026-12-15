@@ -7,9 +7,9 @@ import { decideBootProbeRunIdentity } from './boot-probe-run-identity-policy.js'
 import { bootProbeStartAuthorityAllowsAttempt, selectBootProbeStartTarget } from './boot-probe-start-policy.js';
 import { bootProbeTopologyReady } from './boot-probe-topology-admission-policy.js';
 import { MAX_CAPTURE_GAP_MS, type CalibrationSession } from './calibration-session.js';
-import { locateProbe, PROBE_REFERENCE_MS } from './calibration-probe.js';
+import { locateProbe, PROBE_REFERENCE_MS, weakestNoteStart } from './calibration-probe.js';
 import type { ProbeTarget } from './probe-lifecycle.js';
-import { implausibleProbeMatch, probeFoundDespiteGap, weakMicMatchesAgree } from './probe-match-plausibility.js';
+import { implausibleProbeMatch, MIN_NOTE_START, probeFoundDespiteGap, weakMicMatchesAgree } from './probe-match-plausibility.js';
 import { probeEvidence, ProbeUnderVoice } from './probe-under-voice.js';
 import { probeScheduleTime, sanitizeProbeTimingDiagnostics } from './probe-timing-diagnostics.js';
 import type { TimingRuntime } from './timing-runtime.js';
@@ -107,6 +107,7 @@ export class BootProbeCoordinator {
     private readonly config: BootProbeCoordinatorConfig,
     private readonly host: BootProbeHost,
     private readonly analyzeProbe = locateProbe,
+    private readonly noteStart = weakestNoteStart,
   ) {
     this.runtime = new BootProbeRuntime(config);
     this.audio = host.audio;
@@ -493,10 +494,11 @@ export class BootProbeCoordinator {
     const { offsetSamples, correlation } = this.analyzeProbe(window, this.config.sampleRate);
     const actualSample = analysis.windowStart + offsetSamples;
     const latencyMs = ((actualSample - analysis.targetSample) / this.config.sampleRate) * 1000;
+    const notesStart = () => this.noteStart(window, this.config.sampleRate, offsetSamples) >= MIN_NOTE_START;
     if (mayOutliveGap) {
       const chimeSamples = Math.ceil((PROBE_REFERENCE_MS * this.config.sampleRate) / 1000);
       const gapSamplesInChime = timeline.evidence(actualSample, chimeSamples).gapSamples;
-      if (!probeFoundDespiteGap({ correlation, latencyMs, gapSamplesInChime })) {
+      if (!probeFoundDespiteGap({ correlation, latencyMs, gapSamplesInChime }) || !notesStart()) {
         failForGap();
         return;
       }
@@ -523,7 +525,9 @@ export class BootProbeCoordinator {
     const unusable = tooWeak
       ? `correlation ${correlation.toFixed(3)} was below ${this.config.minCorrelation.toFixed(3)}`
       // A chance peak, not the chime: treated as not heard, like a weak correlation.
-      : implausibleProbeMatch(analysis.target, correlation, latencyMs);
+      : implausibleProbeMatch(analysis.target, correlation, latencyMs)
+        ?? (analysis.target === 'mic' && !notesStart()
+          ? `match (correlation ${correlation.toFixed(3)}) at ${latencyMs.toFixed(0)} ms where not every note starts` : null);
     if (unusable !== null) {
       const weak: WeakMicLeg = {
         ...leg, latencyMs,
@@ -531,7 +535,7 @@ export class BootProbeCoordinator {
       };
       // Gathered on every such attempt, whether or not two matches agree first.
       const underVoice = analysis.target === 'mic' ? this.micLegUnderVoice(weak, window, analysis.windowStart) : null;
-      const found = (analysis.target === 'mic' && tooWeak ? this.agreedWeakMicLeg(weak) : null) ?? underVoice;
+      const found = (analysis.target === 'mic' && tooWeak && notesStart() ? this.agreedWeakMicLeg(weak) : null) ?? underVoice;
       if (found === null) {
         // The attempt ran and the chime was not in the capture: with headphones it
         // never reaches the Mic, so trying again the same way will not find it.

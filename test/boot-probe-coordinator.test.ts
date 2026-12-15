@@ -28,6 +28,8 @@ function fixture({ realClock = false, ...overrides }: Partial<BootProbeCoordinat
     latencyMs: { mic: 120, backing: 60 }, correlation: { mic: 0.95, backing: 0.9 },
     /** The real clock, when a test needs work to take time; otherwise each call's own `nowMs`. */
     clockMs: null as number | null, analysisTakesMs: 0,
+    /** How much louder the least of the three notes came in. */
+    noteStart: 10,
     pcmReads: 0, evidenceReads: 0, analyses: 0, measured: 0,
     pathReads: [] as ProbeTarget[], backingMeasurements: [] as number[],
   };
@@ -109,7 +111,7 @@ function fixture({ realClock = false, ...overrides }: Partial<BootProbeCoordinat
       offsetSamples: Math.round((config.searchMarginMs / 8 + state.latencyMs[readingTarget]) * RATE / 1_000),
       correlation: state.correlation[readingTarget],
     };
-  });
+  }, () => state.noteStart);
 
   function reply(target: ProbeTarget, nowMs: number) {
     const request = sent.at(-1)!;
@@ -399,15 +401,46 @@ test('a weak Mic match at a latency no probe can have is not a measurement', (t)
   }
 });
 
-test('a weak Mic match at a plausible latency and a strong one anywhere still measure', () => {
-  for (const [correlation, latencyMs] of [[0.55, 260], [0.75, 40], [0.9, 1_485]]) {
+test('a Mic match at a plausible latency measures, and no strength makes up for another', (t) => {
+  t.mock.method(console, 'log', () => {});
+  for (const [correlation, latencyMs, measures] of [
+    [0.55, 260, true], [0.9, 135, true], [0.75, 40, false], [0.9, 1_485, false],
+  ] as const) {
     const f = fixture({ minCorrelation: 0.5 });
     f.state.correlation.mic = correlation;
     f.state.latencyMs.mic = latencyMs;
     f.measure('mic', 0);
-    f.measure('backing', 100);
-    assert.ok(f.calibration.result !== null, `${correlation} at ${latencyMs} ms`);
+    assert.equal(f.coordinator.hasMicLeg, measures, `${correlation} at ${latencyMs} ms`);
   }
+});
+
+test('a Mic match where some note never starts is not the chime', (t) => {
+  t.mock.method(console, 'log', () => {});
+  for (const [correlation, gapSamples] of [[0.61, 0], [0.95, 0], [0.95, RATE]] as const) {
+    const f = fixture({ minCorrelation: 0.5, maxAttempts: 3 });
+    Object.assign(f.state, { noteStart: 1.1, gapSamples });
+    f.state.correlation.mic = correlation;
+    f.measure('mic', 0);
+    assert.equal(f.coordinator.hasMicLeg, false, `${correlation}, gap ${gapSamples}`);
+    f.state.noteStart = 1.3;
+    f.measure('mic', 200);
+    assert.equal(f.coordinator.hasMicLeg, true, `${correlation}, gap ${gapSamples}`);
+  }
+  // Nor do two weak ones vouch for each other.
+  const f = fixture({ minCorrelation: 0.5, maxAttempts: 3 });
+  f.state.noteStart = 1.1;
+  f.state.correlation.mic = 0.4;
+  for (let attempt = 0; attempt < 3; attempt++) f.measure('mic', attempt * 200);
+  assert.equal(f.coordinator.hasMicLeg, false);
+  assert.equal(f.coordinator.status(700).phase, 'failed');
+});
+
+test('the Robot leg is not asked how its notes start', () => {
+  const f = fixture();
+  f.measure('mic', 0);
+  f.state.noteStart = 0;
+  f.measure('backing', 100);
+  assert.ok(f.calibration.result !== null);
 });
 
 test('two weak Mic matches at the same latency are the chime', (t) => {

@@ -1,9 +1,10 @@
 import type { ProbeTarget } from './probe-lifecycle.js';
 
 /**
- * A Mic probe match this strong has always landed where a probe can land: in
- * the 23 results at or above it in the journal from 2026-10-28 to 2026-11-14,
- * every latency was 135-310 ms.
+ * A Mic probe match this strong is the chime: in the 23 results at or above it
+ * in the journal from 2026-10-28 to 2026-11-14, every latency was 135-310 ms.
+ * It still has to land where a chime can: a page can play one late, as the
+ * Robot's did, and then the delay is the page's and not the path's.
  */
 export const PROBE_STRONG_CORRELATION = 0.7;
 
@@ -27,26 +28,32 @@ export const ROBOT_PROBE_MAX_LATENCY_MS = 500;
  * Why a probe match that passed the correlation threshold is still not a
  * measurement, or null when it is.
  *
- * Below the strong correlation the search window (several seconds) holds
+ * The search window (several seconds) holds
  * chance peaks from voice, breath and the song. Below 0.5 only about one
  * result in five fell in a plausible latency, which is what chance gives. On
  * 2026-11-14 two such peaks passed the 0.5 threshold and were applied: 0.584 at
  * 40 ms left one singer 104 ms off for a whole song, and 0.518 at 1485 ms asked
- * for an advance the mix could not give. A weak match therefore also has to land
- * at a latency a probe can have. The Robot leg is a direct capture of the
- * Robot's output and always strongly matched, so only a late one is refused.
+ * for an advance the mix could not give. A match therefore also has to land at
+ * a latency a probe can have. The Robot leg is a direct capture of the
+ * Robot's output and always strongly matched, so only an early or late one is refused.
  */
 export function implausibleProbeMatch(target: ProbeTarget, correlation: number, latencyMs: number) {
   if (target === 'backing') {
-    return latencyMs <= ROBOT_PROBE_MAX_LATENCY_MS ? null
-      : `the Robot's chime arrived after ${latencyMs.toFixed(0)} ms (at most ${ROBOT_PROBE_MAX_LATENCY_MS} ms)`;
+    return latencyMs >= 0 && latencyMs <= ROBOT_PROBE_MAX_LATENCY_MS ? null
+      : `the Robot's chime arrived after ${latencyMs.toFixed(0)} ms (from 0 to ${ROBOT_PROBE_MAX_LATENCY_MS} ms)`;
   }
-  if (correlation >= PROBE_STRONG_CORRELATION) return null;
   const { min, max } = MIC_PROBE_LATENCY_RANGE_MS;
   if (latencyMs >= min && latencyMs <= max) return null;
-  return `weak match (correlation ${correlation.toFixed(3)} below ${PROBE_STRONG_CORRELATION})`
-    + ` at implausible latency ${latencyMs.toFixed(0)} ms (outside ${min}-${max} ms)`;
+  return `match (correlation ${correlation.toFixed(3)}) at implausible latency ${latencyMs.toFixed(0)} ms (outside ${min}-${max} ms)`;
 }
+
+/**
+ * Each note has to come in at least this much louder than its pitch was just
+ * before (see `weakestNoteStart`). In 726 windows of voices and songs from real
+ * Takes, the five chance matches a chime could have had were all under 1.2;
+ * of 700 chimes mixed into them and matched at 0.5 or better, 6 were.
+ */
+export const MIN_NOTE_START = 1.2;
 
 /** A Mic probe match under the correlation threshold, kept to compare with the next attempt. */
 export type WeakMicMatch = { correlation: number; latencyMs: number };

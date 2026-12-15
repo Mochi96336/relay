@@ -10,6 +10,7 @@ import { MAX_CAPTURE_GAP_MS, type CalibrationSession } from './calibration-sessi
 import { locateProbe, PROBE_REFERENCE_MS } from './calibration-probe.js';
 import type { ProbeTarget } from './probe-lifecycle.js';
 import { implausibleProbeMatch, weakMicMatchesAgree } from './probe-match-plausibility.js';
+import { probeEvidence, ProbeUnderVoice } from './probe-under-voice.js';
 import { probeScheduleTime, sanitizeProbeTimingDiagnostics } from './probe-timing-diagnostics.js';
 import type { TimingRuntime } from './timing-runtime.js';
 
@@ -99,6 +100,7 @@ export class BootProbeCoordinator {
   private completedEvidence: Partial<Record<ProbeTarget, ProbeTimingEvidence>> | null = null;
   /** Mic attempts of this run whose match was under the correlation threshold. */
   private weakMicLegs: WeakMicLeg[] = [];
+  private readonly underVoice = new ProbeUnderVoice();
   private pageClockWait: { generation: number | null; sinceMs: number } | null = null;
 
   constructor(
@@ -128,12 +130,12 @@ export class BootProbeCoordinator {
 
   abandon() {
     this.runtime.abandonRun();
-    this.weakMicLegs = [];
+    this.forgetWeakMicAttempts();
   }
 
   clear() {
     this.runtime.clear();
-    this.weakMicLegs = [];
+    this.forgetWeakMicAttempts();
     this.completedEvidence = null;
   }
 
@@ -186,6 +188,11 @@ export class BootProbeCoordinator {
     return this.host.pathReady(target, nowMs);
   }
 
+  private forgetWeakMicAttempts() {
+    this.weakMicLegs = [];
+    this.underVoice.reset();
+  }
+
   private failAttempt(target: ProbeTarget, reason: string, nowMs: number) {
     const failure = this.runtime.failAttempt(target, reason, nowMs);
     const probe = this.runtime.status(nowMs);
@@ -194,7 +201,7 @@ export class BootProbeCoordinator {
       terminal: failure !== null,
     }));
     if (failure) {
-      this.weakMicLegs = [];
+      this.forgetWeakMicAttempts();
       this.timing.restoreCandidateKindToAuthority();
       this.calibration.failPreservingPrimed(failure.message);
       return;
@@ -388,6 +395,25 @@ export class BootProbeCoordinator {
     return stronger;
   }
 
+  /** The chime under the singer's own voice, from this and the run's earlier attempts. */
+  private micLegUnderVoice(leg: WeakMicLeg, window: Int16Array, windowStart: number): ProbeLeg | null {
+    const evidence = probeEvidence(window, this.config.sampleRate, leg.targetSample - windowStart);
+    if (evidence === null) return null;
+    const match = this.underVoice.add(`${leg.sessionGeneration}:${leg.generation}`, evidence);
+    if (match === null) return null;
+    console.log('[probe-under-voice]', JSON.stringify({
+      latencyMs: match.latencyMs,
+      share: Math.round(match.share * 1_000) / 1_000,
+      attempts: match.attempts,
+      correlation: Math.round(leg.correlation * 1_000) / 1_000,
+    }));
+    return {
+      targetSample: leg.targetSample,
+      actualSample: leg.targetSample + Math.round((match.latencyMs * this.config.sampleRate) / 1000),
+      correlation: leg.correlation,
+    };
+  }
+
   private promote(
     mutateProbe: () => void,
     result: () => { micLagMs: number; confidence: number },
@@ -478,44 +504,40 @@ export class BootProbeCoordinator {
     }
 
     let leg: ProbeLeg = { targetSample: analysis.targetSample, actualSample, correlation };
-    const agreed = analysis.target === 'mic' && correlation < this.config.minCorrelation
-      ? this.agreedWeakMicLeg({
+    const tooWeak = correlation < this.config.minCorrelation;
+    const unusable = tooWeak
+      ? `correlation ${correlation.toFixed(3)} was below ${this.config.minCorrelation.toFixed(3)}`
+      // A chance peak, not the chime: treated as not heard, like a weak correlation.
+      : implausibleProbeMatch(analysis.target, correlation, latencyMs);
+    if (unusable !== null) {
+      const weak: WeakMicLeg = {
         ...leg, latencyMs,
         sessionGeneration: analysis.sessionGeneration, generation: analysis.generation,
-      })
-      : null;
-    if (agreed !== null) {
-      leg = agreed;
-    } else if (correlation < this.config.minCorrelation) {
-      // The attempt ran and the chime was not in the capture: with headphones it
-      // never reaches the Mic, so trying again the same way will not find it.
-      this.runtime.markAttemptUnheard(analysis.target);
-      this.failAttempt(
-        analysis.target,
-        `correlation ${correlation.toFixed(3)} was below ${this.config.minCorrelation.toFixed(3)}`,
-        nowMs,
-      );
-      return;
-    }
-    const implausible = agreed === null
-      ? implausibleProbeMatch(analysis.target, correlation, latencyMs)
-      : null;
-    if (implausible !== null) {
-      // A chance peak, not the chime: treated as not heard, like a weak correlation.
-      this.runtime.markAttemptUnheard(analysis.target);
-      this.failAttempt(analysis.target, implausible, nowMs);
-      return;
+      };
+      // Gathered on every such attempt, whether or not two matches agree first.
+      const underVoice = analysis.target === 'mic' ? this.micLegUnderVoice(weak, window, analysis.windowStart) : null;
+      const found = (analysis.target === 'mic' && tooWeak ? this.agreedWeakMicLeg(weak) : null) ?? underVoice;
+      if (found === null) {
+        // The attempt ran and the chime was not in the capture: with headphones it
+        // never reaches the Mic, so trying again the same way will not find it.
+        this.runtime.markAttemptUnheard(analysis.target);
+        this.failAttempt(analysis.target, unusable, nowMs);
+        return;
+      }
+      leg = found;
     }
 
     const evidence = this.evidence[analysis.target];
     if (evidence && evidence.sessionGeneration === analysis.sessionGeneration
       && evidence.captureGeneration === analysis.generation) {
-      Object.assign(evidence, { targetSample: analysis.targetSample, actualSample,
-        latencyMs, correlation, serverAnalyzedAtMs: nowMs });
+      // What is applied, which a weak match's own peak need not be.
+      Object.assign(evidence, { targetSample: leg.targetSample, actualSample: leg.actualSample,
+        latencyMs: ((leg.actualSample - leg.targetSample) / this.config.sampleRate) * 1000,
+        correlation: leg.correlation, serverAnalyzedAtMs: nowMs });
     }
 
     if (analysis.target === 'mic') {
-      this.weakMicLegs = [];
+      this.forgetWeakMicAttempts();
       this.runtime.setMicLeg({
         ...leg,
         sessionGeneration: this.audio.generation,

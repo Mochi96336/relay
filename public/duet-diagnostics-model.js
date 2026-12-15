@@ -16,7 +16,8 @@
  */
 
 import { diagnosticsTranslator } from './diagnostics-copy.js';
-import { finite, row, signedMs } from './diagnostics-rows.js';
+import { adjustmentRow } from './adjustment-diagnostics-model.js';
+import { finite, row, signedDb, signedMs } from './diagnostics-rows.js';
 import { captureDeviceRow } from './mic-diagnostics-model.js';
 
 const english = diagnosticsTranslator('en');
@@ -24,11 +25,6 @@ const english = diagnosticsTranslator('en');
 /** B's compensation still moving toward its target by at least this much. */
 const SETTLING_MS = 5;
 const CLAMPED_MS = 20;
-
-function signedDb(db) {
-  const rounded = Math.round(db * 10) / 10 || 0;
-  return `${rounded > 0 ? '+' : ''}${rounded} dB`;
-}
 
 function samplesMs(samples, rate) {
   const count = finite(samples);
@@ -109,6 +105,9 @@ export function describeDuetMic({ product, statusz } = {}, t = english) {
     const gain = finite(secondary.gainDb);
     rows.push(row('duetGain', t('diag.duet.gain'), gain === null ? t('diag.unknown') : signedDb(gain),
       t('diag.duet.gain.note')));
+    for (const key of ['voiceTrim', 'voiceDynamics', 'voiceLimiter']) {
+      rows.push(adjustmentRow(key, secondary.adjustmentGains?.[key], '', t));
+    }
     rows.push(describeGaps(secondary, t));
   }
   // A and B against each other while both sing, as the mix takes them.

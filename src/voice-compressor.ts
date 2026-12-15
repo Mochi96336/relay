@@ -92,6 +92,7 @@ export class VoiceCompressor {
   private singingSamples = 0;
   private makeupDb = 0;
   private reductionDb = 0;
+  private dynamicsDbNow = 0;
 
   constructor(sampleRate: number) {
     this.attack = onePoleCoefficient(ATTACK_MS, sampleRate);
@@ -116,6 +117,7 @@ export class VoiceCompressor {
     this.singingSamples = 0;
     this.makeupDb = 0;
     this.reductionDb = 0;
+    this.dynamicsDbNow = 0;
   }
 
   /** This voice's singing level, dBFS mean square; null before it has sung. */
@@ -127,6 +129,11 @@ export class VoiceCompressor {
   get trimDb() {
     const singingDb = this.singingDbfs;
     return singingDb === null ? 0 : Math.max(0, singingDb - VOICE_SINGING_CEILING_DBFS);
+  }
+
+  /** What the compression does to the voice now, make-up included: loud phrases below 0 dB, soft ones above. */
+  get dynamicsDb() {
+    return this.dynamicsDbNow;
   }
 
   /**
@@ -181,7 +188,8 @@ export class VoiceCompressor {
     // through a held phrase and would take the make-up off soft lines.
     const makeupShare = singingDb === null ? 0 : Math.min(1, Math.max(0,
       (levelDb - (singingDb - MAKEUP_FADE_END_DB)) / (MAKEUP_FADE_END_DB - SINGING_RELATIVE_GATE_DB)));
-    return 10 ** ((this.makeupDb * makeupShare - this.reductionDb - this.trimDb) / 20);
+    this.dynamicsDbNow = this.makeupDb * makeupShare - this.reductionDb;
+    return 10 ** ((this.dynamicsDbNow - this.trimDb) / 20);
   }
 
   status() {

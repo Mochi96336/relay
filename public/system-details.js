@@ -8,6 +8,7 @@ import {
   describeRobot,
   describeTiming,
 } from './diagnostics-model.js';
+import { describeAdjustments, describePastAdjustments } from './adjustment-diagnostics-model.js';
 import { describeDuetMic, describeDuetTiming } from './duet-diagnostics-model.js';
 import { describeListeners } from './listener-diagnostics-model.js';
 import { describeMicTransport } from './mic-diagnostics-model.js';
@@ -286,6 +287,14 @@ if (
     renderLedger(`${prefix}-advanced`, described.advanced);
   }
 
+  function renderAdjustments(facts) {
+    renderLedger('diag-adjust-ledger', describeAdjustments(facts, t));
+    const past = describePastAdjustments(facts, t);
+    const fold = document.querySelector('#diag-adjust-past');
+    if (fold) fold.hidden = past.length === 0;
+    renderLedger('diag-adjust-past-ledger', past);
+  }
+
   function renderDuet(facts) {
     const mic = describeDuetMic(facts, t);
     // With two Mics the main Mic's rows need a name too.
@@ -495,6 +504,7 @@ if (
     renderLedger('diag-overview-ledger', overview);
     renderLedger('diag-mic-ledger', describeMicTransport(latestStatusz, t));
     renderLedger('diag-audio-ledger', describeAudio(facts, t));
+    renderAdjustments(facts);
     renderListeners(session);
     renderDuet(facts);
     const timingRows = describeTiming(facts, t);

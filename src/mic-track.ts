@@ -483,6 +483,15 @@ export class MicTrack {
     return true;
   }
 
+  /** The gain each automatic stage of this voice applies now, dB; null for one switched off. */
+  adjustmentGains() {
+    return {
+      voiceTrim: this.compressor ? -this.compressor.trimDb : null,
+      voiceDynamics: this.compressor ? this.compressor.dynamicsDb : null,
+      voiceLimiter: this.limiter.gainDb,
+    };
+  }
+
   /** Moves the Mic gain; what the compressor knows of this voice moves with it. */
   setGainDb(targetDb: number, running: boolean) {
     this.compressor?.micGainChanged(targetDb - this.gain.targetDb);

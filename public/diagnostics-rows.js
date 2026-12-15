@@ -19,6 +19,17 @@ export function unknown(t, key, labelKey) {
   return row(key, t(labelKey), t('diag.unknown'));
 }
 
+/** Decibels with their sign, to a tenth. */
+export function signedDb(db) {
+  return `${signedNumber(db)} dB`;
+}
+
+/** The number alone, for a sentence that names the unit once. */
+export function signedNumber(db) {
+  const rounded = Math.round(db * 10) / 10 || 0;
+  return `${rounded > 0 ? '+' : ''}${rounded}`;
+}
+
 /** Milliseconds with their sign, as the Realign value shows them. */
 export function signedMs(ms) {
   const rounded = Math.round(ms) || 0;

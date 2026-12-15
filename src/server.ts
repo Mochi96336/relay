@@ -2178,6 +2178,9 @@ function noteCalibrationAuthority(nowMs: number) {
     appliedMs: appliedMs === null ? null : Math.round(appliedMs),
     desiredMs: desiredMs === null ? null : Math.round(desiredMs),
     pathDifferenceMs: bootProbe.pathDifferenceMs === null ? null : Math.round(bootProbe.pathDifferenceMs),
+    // Where the next song starts: the probe's path, or what content made of it.
+    usedPathDifferenceMs: calibrationAlignment.pathDifferenceMs === null ? null
+      : Math.round(calibrationAlignment.pathDifferenceMs),
     robotDeltaMs: robotDeltaIsFresh(nowMs) ? Math.round(robotPlayerOffset.offsetMs(nowMs)!) : null,
     ...evidence,
   }));

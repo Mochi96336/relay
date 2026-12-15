@@ -1133,6 +1133,7 @@ const contentCalibration = new ContentCalibrationCoordinator({
     bootSettled: bootProbeSettled,
     bootExhausted: probeCalibrationExhausted,
     evidenceMappingReady: robotContentEvidenceMappingReady,
+    bootReclaimPending: (nowMs) => calibrationAlignment.bootReclaimPending(nowMs),
   },
   media: {
     active: () => session.active,

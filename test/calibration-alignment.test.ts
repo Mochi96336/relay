@@ -477,6 +477,31 @@ test('boot retention replaces a previous content slew target even when the read 
   assert.equal(f.audio.alignment.calibratedMicLagMs, 310, 'later frames must not follow the retired content target');
 });
 
+test('a measured path is pending reclaim only while it waits for the player offset', () => {
+  const f = fixture();
+  f.seed('boot-probe', 160);
+  f.state.deltaFresh = false;
+  assert.equal(f.alignment.bootReclaimPending(0), false, 'an applied result needs no reclaim');
+  f.context.sourceGeneration++;
+  assert.equal(f.alignment.bootReclaimPending(0), true);
+
+  // Anything that rules the reclaim out must not hold a content run back.
+  f.state.probeMatches = false;
+  assert.equal(f.alignment.bootReclaimPending(0), false, 'the path was measured on another capture');
+  f.state.probeMatches = true;
+  f.state.pathDifferenceMs = null;
+  assert.equal(f.alignment.bootReclaimPending(0), false, 'the probe failed');
+  f.state.pathDifferenceMs = 120;
+  f.state.song = false;
+  assert.equal(f.alignment.bootReclaimPending(0), false);
+  f.state.song = true;
+  f.state.robot = false;
+  assert.equal(f.alignment.bootReclaimPending(0), false);
+  f.state.robot = true;
+  f.state.deltaFresh = true;
+  assert.equal(f.alignment.bootReclaimPending(0), false, 'the offset settled: it is applied now');
+});
+
 test('session stop clears the applied marker and cannot reapply retained history', () => {
   const f = fixture();
   f.seed('boot-probe', 160);

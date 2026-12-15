@@ -11,7 +11,7 @@ import {
   waitForNewMessage,
   type RelayServer,
 } from './helpers/harness.js';
-import { playRoomSong, registerPlayback } from './support/client-commands.js';
+import { playingRoomSong } from './support/client-commands.js';
 import { probeAudio } from './support/probe-audio.js';
 
 /**
@@ -130,8 +130,7 @@ async function bootedRobotRoom(server: RelayServer) {
 
   // A Song plus a fresh player delta is what turns the path-only boot result
   // into applied authority, and what makes content evidence mappable at all.
-  await registerPlayback(publisher, 'boot-room-playback');
-  await playRoomSong(publisher, { positionSeconds: 42 });
+  const songReport = await playingRoomSong(publisher, { transportId: 'boot-room-playback' });
   robot.send({ type: 'robot-player-offset', offsetMs: 0 });
   const heartbeat = setInterval(() => {
     robot.send({ type: 'robot-player-offset', offsetMs: 0 });
@@ -151,6 +150,7 @@ async function bootedRobotRoom(server: RelayServer) {
     robot,
     monitor,
     bootApplied,
+    songReport,
     stopHeartbeat() {
       clearInterval(heartbeat);
     },
@@ -476,6 +476,65 @@ test('a gross player jump revokes content authority instead of parking it for la
       'a revoked content result must not be resurrected by a fresh bounded delta',
     );
   } finally {
+    room.close();
+    await server.stop();
+  }
+});
+
+test('after a new song the boot baseline returns as soon as the offset settles, not after a content run', async () => {
+  // The harness settles on the first report. The live room takes 3 s, and a
+  // content run started inside them used to hold the baseline back until it
+  // ended: 7 s or 19 s of every song with the voice on its estimate.
+  const server = await startRelay({
+    ...BOOT_ROOM,
+    RELAY_ROBOT_OFFSET_SETTLE_MS: '3000',
+    // A content run is due the moment the new song is mapped, as it is when the
+    // probe finished before the song started.
+    RELAY_AUTO_CALIBRATION_RETRY_MS: '1',
+  });
+  const room = await bootedRobotRoom(server);
+  // Audio in real time on both sides and a playing Song, as a singer's room
+  // has. The first 4 s go at once: the read head moved on while nothing came.
+  const music = laggedPair(30, RATE, 30);
+  const started = Date.now() - 4_000;
+  let cursor = 0;
+  let reportedAt = 0;
+  const audio = setInterval(() => {
+    if (Date.now() - reportedAt >= 250) {
+      reportedAt = Date.now();
+      room.publisher.send(room.songReport());
+    }
+    const end = Math.min(music.mic.length, Math.round((Date.now() - started) / 1_000 * RATE) * 2);
+    room.backing.sendPcm(music.backing.subarray(cursor, end));
+    room.publisher.sendPcm(music.mic.subarray(cursor, end));
+    cursor = end;
+  }, 40);
+  try {
+    await sleep(1_000);
+    const from = room.monitor.messages.length;
+    const seekedAt = Date.now();
+    room.robot.send({ type: 'source-seeked', reason: 'load' });
+
+    // First the measurement goes stale, then the baseline comes back.
+    await requestTimingStatus(room.monitor, (m) => m.calibrationStale === true && m.activeMicLagMs === null);
+    await requestTimingStatus(
+      room.monitor,
+      (m) => m.activeCalibrationKind === 'boot-probe' && m.activeMicLagMs !== null,
+      12_000,
+    );
+    const waitedMs = Date.now() - seekedAt;
+    assert.ok(waitedMs < 5_000, `the measured path came back ${waitedMs} ms after the song change`);
+
+    // The content upgrade still follows, on top of the baseline.
+    await waitForNewMessage(
+      room.monitor,
+      from,
+      (m) => m.type === 'timing-calibration-status' && m.calibrationKind === 'content' && m.state === 'collecting'
+        && m.activeCalibrationKind === 'boot-probe',
+      8_000,
+    );
+  } finally {
+    clearInterval(audio);
     room.close();
     await server.stop();
   }

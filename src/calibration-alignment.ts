@@ -247,6 +247,25 @@ export class CalibrationAlignment {
     return true;
   }
 
+  /**
+   * Whether `reapplyBoot()` has a measured path to put back and only waits for
+   * the Robot player's offset to settle.
+   *
+   * A new song makes the applied result stale while the measured path stays
+   * valid. The offset needs a few seconds to settle, and a content collection
+   * started meanwhile would hold the path back until it ended: 7 s, or 19 s for
+   * a full run, with the voice on its estimate all that time.
+   */
+  bootReclaimPending(nowMs: number) {
+    const { measurement, audio, probe, route, mapping } = this.host;
+    return audio.active && route.robotActive()
+      && (measurement.confirmedResult === null || this.stale)
+      && probe.pathDifferenceMs !== null
+      && probe.completedContextMatches(this.host.probeContext())
+      && mapping.roomHasSong(nowMs)
+      && !mapping.deltaFresh(nowMs);
+  }
+
   /** Reclaims valid pipeline evidence after content revocation, or follows fresh delta. */
   reapplyBoot(nowMs: number) {
     const { measurement, audio, probe, route, mapping } = this.host;

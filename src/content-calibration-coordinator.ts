@@ -36,6 +36,8 @@ export type ContentCalibrationHost = {
     bootSettled(nowMs: number): boolean;
     bootExhausted(nowMs: number): boolean;
     evidenceMappingReady(nowMs: number): boolean;
+    /** A measured path is about to be applied; a collection would hold it back. */
+    bootReclaimPending(nowMs: number): boolean;
   };
   media: {
     active(): boolean;
@@ -170,6 +172,7 @@ export class ContentCalibrationCoordinator {
       sessionActive: host.media.active(),
       calibrationCollecting: measurement.collecting,
     })) return;
+    if (robotRoute && host.route.bootReclaimPending(nowMs)) return;
     const freshConfirmedResult = measurement.confirmedResult !== null && !host.authority.stale();
     const appliedKind = freshConfirmedResult && robotRoute ? host.authority.kind() : null;
     if (!autoContentCalibrationAuthorityAllowsStart({

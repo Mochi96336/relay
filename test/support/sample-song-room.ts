@@ -8,9 +8,12 @@ const videoId = sampleSongVideoId;
  * A room with a phone that holds the Mic and plays the song, a Robot backing
  * capture and a Robot source: everything the sample/song fallback listens to.
  */
-export async function joinSampleSongRoom(server: Awaited<ReturnType<typeof startRelay>>, clients: RelayClient[]) {
+export async function joinSampleSongRoom(server: Awaited<ReturnType<typeof startRelay>>, clients: RelayClient[],
+  /** As current pages register; their PCM then goes with `sendAudioPacket`. */
+  { audioPackets = false } = {}) {
   const phone = await RelayClient.connectAs(server, 'sample-song-phone', 'Phone'); clients.push(phone);
-  phone.send({ type: 'register', role: 'publisher', sampleRate: 48000, captureGeneration: 1 });
+  phone.send({ type: 'register', role: 'publisher', sampleRate: 48000, captureGeneration: 1,
+    ...(audioPackets ? { audioPacketVersion: 2 } : {}) });
   await phone.waitForType('registered');
   await registerPlayback(phone, 'sample-song-player');
   const telemetry = (state: number, time: number, captureAnchor?: unknown) => phone.send({

@@ -30,6 +30,15 @@ export type BootProbeRuntimeOptions = {
   retryMs: number;
 };
 
+/** Whether two captures are the same path, so what was measured on one still holds on the other. */
+export function sameBootProbeContext(a: BootProbeContext, b: BootProbeContext) {
+  return a.sessionGeneration === b.sessionGeneration
+    && a.micGeneration === b.micGeneration
+    && a.backingGeneration === b.backingGeneration
+    && (a.micSourceRate ?? null) === (b.micSourceRate ?? null)
+    && (a.backingSourceRate ?? null) === (b.backingSourceRate ?? null);
+}
+
 type BootProbeMicLegContext = Pick<
   BootProbeContext,
   'sessionGeneration' | 'micGeneration' | 'micSourceRate'
@@ -155,12 +164,7 @@ export class BootProbeRuntime {
   }
 
   completedContextMatches(context: BootProbeContext) {
-    return this.completedContext !== null
-      && this.completedContext.sessionGeneration === context.sessionGeneration
-      && this.completedContext.micGeneration === context.micGeneration
-      && this.completedContext.backingGeneration === context.backingGeneration
-      && (this.completedContext.micSourceRate ?? null) === (context.micSourceRate ?? null)
-      && (this.completedContext.backingSourceRate ?? null) === (context.backingSourceRate ?? null);
+    return this.completedContext !== null && sameBootProbeContext(this.completedContext, context);
   }
 
   noteCorrelation(target: ProbeTarget, correlation: number) {

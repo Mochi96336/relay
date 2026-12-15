@@ -170,6 +170,21 @@ export function readCaptureSettings(stream, navigatorLike = globalThis.navigator
   }
 }
 
+/**
+ * The browser's name for the output the page plays through, such as a pair of
+ * headphones. Chrome lists the default output under its own id; a browser that
+ * does not say which one is the default gives null.
+ */
+export async function readDefaultOutputLabel(mediaDevices = globalThis.navigator?.mediaDevices) {
+  try {
+    const devices = await mediaDevices.enumerateDevices();
+    const output = devices.find((device) => device.kind === 'audiooutput' && device.deviceId === 'default');
+    return boundedText(output?.label, MAX_INPUT_LABEL_LENGTH);
+  } catch {
+    return null;
+  }
+}
+
 function nonNegativeSafeInteger(value) {
   return typeof value === 'number'
     && Number.isSafeInteger(value)

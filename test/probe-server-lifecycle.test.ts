@@ -76,12 +76,15 @@ test('accepted probe separates publisher preparation from network transit in its
     await sleep(150);
     clients.publisher.send({ type: 'calibration-probe-played', target: 'mic',
       requestId: probe.requestId, generation: clients.publisher.generationId,
-      timingDiagnostics: { processingMs: 120, schedulingDelayMs: 100 } });
+      outputLabel: 'Default - Headphones', timingDiagnostics: { processingMs: 120, schedulingDelayMs: 100, outputLatencyMs: 180 } });
     const status = await clients.monitor.waitFor(m => m.type === 'timing-calibration-status'
       && m.bootProbeTimingEvidence?.mic?.requestId === probe.requestId, 2000);
     const evidence = status.bootProbeTimingEvidence.mic;
     assert.equal(evidence.schedule.method, 'processing-separated');
     assert.equal(evidence.schedule.transportOneWayMs, (evidence.roundTripMs - 120) / 2);
+    // The journal says where the chime was played.
+    for (let i = 0; i < 50 && !server.stdout().includes('[probe-output]'); i += 1) await sleep(20);
+    assert.match(server.stdout(), /\[probe-output\] \{"requestId":\d+,"outputLabel":"Default - Headphones","baseLatencyMs":null,"outputLatencyMs":180\}/);
     const legacyTarget = evidence.serverReceivedAtMs - evidence.roundTripMs / 2 + probe.leadMs;
     assert.ok(Math.abs(evidence.schedule.targetAtMs - legacyTarget - 40) < .001);
   } finally {

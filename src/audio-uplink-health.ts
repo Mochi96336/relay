@@ -160,7 +160,7 @@ export type AudioUplinkHealth = {
 };
 
 const MAX_AUDIO_SESSION_TYPE_LENGTH = 64;
-const MAX_INPUT_LABEL_LENGTH = 64;
+export const MAX_INPUT_LABEL_LENGTH = 64;
 const MAX_DEVICE_LENGTH = 96;
 
 function uint32(value: unknown): number | null {
@@ -216,7 +216,7 @@ function nullableAudioSessionType(value: unknown): string | null | undefined {
  * Display-only text: anything unusable becomes null rather than rejecting the
  * whole health report, which also carries the uplink facts that matter.
  */
-function displayText(value: unknown, maxLength: number): string | null {
+export function displayText(value: unknown, maxLength: number): string | null {
   if (typeof value !== 'string') return null;
   const text = value.trim();
   return text ? text.slice(0, maxLength) : null;

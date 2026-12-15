@@ -177,6 +177,25 @@ test('a far candidate is placed only after a second of candidates agreeing with 
   assert.deepEqual(p.decide(210, 0, base.videoId, 2200), { kind: 'hold' });
   assert.deepEqual(p.decide(195, 0, base.videoId, 2700), { kind: 'place', ms: 195 });
 });
+test('a placement waiting to be heard is kept by a candidate that asks for nearly the same move', () => {
+  // 2026-12-12 16:38:51: -270, then -294, -291, -309 while the voice was still at 0.
+  const p = new FallbackPlacement(20);
+  assert.deepEqual(p.decide(-270, 0, base.videoId, 0, 0), { kind: 'place', ms: -270 });
+  for (const [at, ms] of [[1000, -294], [2000, -291], [2900, -309]] as const) {
+    assert.deepEqual(p.decide(ms, -270, base.videoId, at, 0), { kind: 'keep' }, `${ms} at ${at}`);
+  }
+  // Landed: the rest is an ordinary far correction, confirmed for a second.
+  assert.deepEqual(p.decide(-300, -270, base.videoId, 3100, -270), { kind: 'hold' });
+  assert.deepEqual(p.decide(-300, -270, base.videoId, 4100, -270), { kind: 'place', ms: -300 });
+});
+test('a candidate nearer to where the voice is heard still withdraws the placement', () => {
+  const p = new FallbackPlacement(20);
+  p.decide(-270, 0, base.videoId, 0, 0);
+  assert.deepEqual(p.decide(-150, -270, base.videoId, 500, 0), { kind: 'hold' }, 'between the two');
+  p.decide(-270, 0, '01234567890', 1000, 0);
+  assert.deepEqual(p.decide(200, -270, '01234567890', 1500, 0), { kind: 'hold' }, 'the other way');
+  assert.deepEqual(p.decide(null, -270, '01234567890', 1600, 0), { kind: 'hold' }, 'a lapse');
+});
 test('a lapse restarts the confirmation of a far candidate', () => {
   const p = new FallbackPlacement(20);
   p.decide(0, 0, base.videoId, 0);

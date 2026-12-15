@@ -74,25 +74,26 @@ test('another capture is another path', () => {
   assert.equal(offset.ms, 140, 'the same song can be learned again on the new path');
 });
 
-test('a withdrawn calibration leaves the voice where it had put it, not at the bare estimate', async () => {
-  const RATE = 48_000;
+const RATE = 48_000;
+// What the song clocks say the Mic lags the backing by.
+const CLOCK_MS = 200;
+
+/** A singing room whose Mic really lags by `lagMs()`, for as long as `run` takes. */
+async function withSingingRoom(takes: string, agreement: string, lagMs: () => number, run: (room: {
+  tick(robotOffsetMs: number): Promise<void>; status(): Promise<any>;
+}) => Promise<void>) {
   const PIECE = RATE / 20;
   const LEAD = RATE;
-  // What the Mic really lags the backing by, and what the song clocks say.
-  const LAG_MS = 400;
-  const CLOCK_MS = 200;
-  const takes = mkdtempSync(path.join(tmpdir(), 'relay-path-offset-'));
   const server = await startRelay({
     RELAY_TAKE_DIR: takes,
     RELAY_CALIBRATION_PROBE: '0', RELAY_CALIBRATION_VALIDATION: '0', RELAY_AUTO_CALIBRATE: '1',
-    RELAY_AUTO_CALIBRATION_RETRY_MS: '100', RELAY_CALIBRATION_AGREEMENT: '1',
+    RELAY_AUTO_CALIBRATION_RETRY_MS: '100', RELAY_CALIBRATION_AGREEMENT: agreement,
   });
   const clients: RelayClient[] = [];
   let pump: NodeJS.Timeout | undefined;
   try {
     const { phone, backing, robot, telemetry, status } = await joinSampleSongRoom(server, clients, { audioPackets: true });
-    const lag = RATE * LAG_MS / 1000;
-    const master = pulseTrain(RATE * 45, RATE, 11);
+    const master = pulseTrain(RATE * 60, RATE, 11);
     // PCM keeps a second ahead of the clock on its own timer, so a busy machine
     // catches up instead of reading as a Mic that stopped.
     const startedAt = Date.now();
@@ -100,6 +101,7 @@ test('a withdrawn calibration leaves the voice where it had put it, not at the b
     const feed = () => {
       const due = (Date.now() - startedAt) * RATE / 1000 + LEAD;
       for (; sent < due; sent += PIECE) {
+        const lag = RATE * lagMs() / 1000;
         phone.sendAudioPacket(toInt16(master.subarray(sent, sent + PIECE), 0.5));
         backing.sendPcm(toInt16(master.subarray(sent + lag, sent + lag + PIECE), 0.5));
       }
@@ -118,6 +120,23 @@ test('a withdrawn calibration leaves the voice where it had put it, not at the b
       backing.send({ type: 'backing-song-clock', generation: 1, sampleRate: RATE, sampleIndex, observedAtUnixMs: at });
       await sleep(220);
     };
+    await run({ tick, status });
+  } finally {
+    clearInterval(pump);
+    for (const client of clients) client.close();
+    await server.stop();
+  }
+}
+
+function storedOffsets(takes: string): number[] {
+  const key = VoiceLoudnessMemory.key(participantIdFor('sample-song-phone'), 'Desk Mic');
+  return JSON.parse(readFileSync(path.join(takes, 'balance', 'mic-paths.json'), 'utf8'))[key].offsetsMs;
+}
+
+test('a withdrawn calibration leaves the voice where it had put it, not at the bare estimate', async () => {
+  const LAG_MS = 400;
+  const takes = mkdtempSync(path.join(tmpdir(), 'relay-path-offset-'));
+  await withSingingRoom(takes, '1', () => LAG_MS, async ({ tick, status }) => {
     let live = await status();
     for (let i = 0; i < 120 && live.sampleSongFallback.pathOffsetMs === null; i++) { await tick(CLOCK_MS); live = await status(); }
     // Where each side's first PCM landed moves both answers alike, by over
@@ -135,15 +154,47 @@ test('a withdrawn calibration leaves the voice where it had put it, not at the b
       `asked for ${lost.requestedMicAdvanceMs}, calibrated ${held.activeMicLagMs}`);
     assert.ok(lost.requestedMicAdvanceMs - lost.sampleSongFallback.candidateMs > 120,
       `bare estimate ${lost.sampleSongFallback.candidateMs}`);
-  } finally {
-    clearInterval(pump);
-    for (const client of clients) client.close();
-    await server.stop();
-  }
+  });
   // The Mic is known from now on, for an evening it cannot be calibrated.
-  const key = VoiceLoudnessMemory.key(participantIdFor('sample-song-phone'), 'Desk Mic');
-  const { offsetsMs } = JSON.parse(readFileSync(path.join(takes, 'balance', 'mic-paths.json'), 'utf8'))[key];
+  const offsetsMs = storedOffsets(takes);
   assert.equal(offsetsMs.length, 1);
-  assert.ok(Math.abs(offsetsMs[0] - (LAG_MS - CLOCK_MS)) < 25, String(offsetsMs));
+  assert.ok(Math.abs(offsetsMs[0]! - (LAG_MS - CLOCK_MS)) < 25, String(offsetsMs));
+  rmSync(takes, { recursive: true, force: true });
+});
+
+test('only a confirmed calibration is learned: a provisional one that was wrong leaves nothing', async () => {
+  // As deployed, three windows confirm. The first places the voice 300 ms from
+  // where the three that agree then do.
+  const FIRST_MS = 400;
+  const CONFIRMED_MS = 100;
+  let lagMs = FIRST_MS;
+  const takes = mkdtempSync(path.join(tmpdir(), 'relay-path-offset-'));
+  await withSingingRoom(takes, '3', () => lagMs, async ({ tick, status }) => {
+    let live = await status();
+    for (let i = 0; i < 80 && !live.provisional; i++) { await tick(CLOCK_MS); live = await status(); }
+    assert.equal(live.provisional, true, JSON.stringify(live));
+    assert.notEqual(live.activeMicLagMs, null);
+    // Longer than the difference takes to settle, and before the next window ends.
+    for (let i = 0; i < 16; i++) await tick(CLOCK_MS);
+    live = await status();
+    assert.equal(live.provisional, true, JSON.stringify(live));
+    assert.notEqual(live.sampleSongFallback.candidateMs, null);
+    assert.equal(live.sampleSongFallback.pathOffsetMs, null, 'a provisional result teaches nothing');
+    lagMs = CONFIRMED_MS;
+    for (let i = 0; i < 160 && live.sampleSongFallback.pathOffsetMs === null; i++) { await tick(CLOCK_MS); live = await status(); }
+    assert.equal(live.confirmedCalibrationRevision, 1, JSON.stringify(live));
+    const confirmed = live.activeMicLagMs;
+    assert.ok(Math.abs(live.sampleSongFallback.pathOffsetMs - (CONFIRMED_MS - CLOCK_MS)) < 25, JSON.stringify(live.sampleSongFallback));
+    // Let the silent fallback settle on it, then lose the Robot's mapping.
+    for (let i = 0; i < 12; i++) await tick(CLOCK_MS);
+    await tick(10_000_000);
+    const lost = await status();
+    assert.equal(lost.activeMicLagMs, null, JSON.stringify(lost));
+    assert.ok(Math.abs(lost.requestedMicAdvanceMs - confirmed) < 50,
+      `asked for ${lost.requestedMicAdvanceMs}, confirmed ${confirmed}`);
+  });
+  const offsetsMs = storedOffsets(takes);
+  assert.equal(offsetsMs.length, 1);
+  assert.ok(Math.abs(offsetsMs[0]! - (CONFIRMED_MS - CLOCK_MS)) < 25, String(offsetsMs));
   rmSync(takes, { recursive: true, force: true });
 });

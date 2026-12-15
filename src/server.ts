@@ -2115,8 +2115,11 @@ function refreshLiveMicNetworkCompensation() {
     videoId,
     candidateMs,
     // As the mixer asks for it, without the singer's own fine tuning, which
-    // is taken off either kind of alignment alike.
-    calibratedAdvanceMs: calibratedMicLagMs === null ? null : session.requestedMicAdvanceMs + fineTuneMs,
+    // is taken off either kind of alignment alike. A provisional result places
+    // the voice but teaches nothing: it may yet be withdrawn or confirmed
+    // elsewhere, and what it taught would stay, for this song and on disk.
+    calibratedAdvanceMs: calibratedMicLagMs === null || calibration.status().provisional ? null
+      : session.requestedMicAdvanceMs + fineTuneMs,
   }, performance.now())) {
     const micKey = singingMicKey();
     const rounded = (ms: number | null) => ms === null ? null : Math.round(ms);

@@ -104,6 +104,9 @@ that the new alignment has been heard.
 
 Small alignment corrections walk at 0.2% of real time. Corrections beyond
 20 ms jump, waiting up to three seconds for both crossfade legs to be quiet.
+After one second the jump also takes a moment as quiet as any it has heard in
+that wait, if it is soft or well under the voice: a raised Mic's room noise and
+a song's bleed never fall under the fixed level.
 The frontier has its own faster safety correction and can override that wait
 when holding would consume audio that has not arrived.
 

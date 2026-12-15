@@ -32,13 +32,6 @@ import { SourceOutputEdge } from './source-output-edge.js';
 const MIC_CONCEALMENT_HISTORY_MS = 60;
 const MIC_CONCEALMENT_JOIN_GUARD_MS = 8;
 
-/**
- * A jump waits for both of its legs to be this quiet after gain: its
- * crossfade blends the voice with itself some milliseconds apart, which over a
- * held note is an audible dip, and over silence is nothing.
- */
-const MIC_JUMP_QUIET_PEAK = 32768 * 10 ** (-40 / 20);
-
 /** Where one frame reads the Mic, and how the read head got there from the frame before. */
 export type MicReadPlan = {
   readHeadFrame: MicReadHeadFrame;
@@ -619,7 +612,7 @@ export class MicTrack {
           return heldStart >= earliest
             && heldStart + this.frameSamples + this.limiter.lookaheadSamples <= this.timeline.totalSamples;
         },
-        quiet: (from, to, samples) => this.quietAt(from, samples) && this.quietAt(to, samples),
+        peakDb: (from, to, samples) => Math.max(this.peakDbAt(from, samples), this.peakDbAt(to, samples)),
       },
     );
     const {
@@ -670,11 +663,15 @@ export class MicTrack {
     };
   }
 
-  private quietAt(start: number, samples: number) {
+  /**
+   * A jump's crossfade blends the voice with itself some milliseconds apart,
+   * which over a held note is an audible dip, and over silence is nothing.
+   */
+  private peakDbAt(start: number, samples: number) {
     const pcm = readPcmRange(this.timeline, start, samples);
     let peak = 0;
     for (const sample of pcm) peak = Math.max(peak, Math.abs(sample));
-    return peak * 10 ** (this.gain.projectDb(0) / 20) < MIC_JUMP_QUIET_PEAK;
+    return 20 * Math.log10(peak / 32_768) + this.gain.projectDb(0);
   }
 
   /** How much arrived audio is left past this frame's reads; none left is starvation. */

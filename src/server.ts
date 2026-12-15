@@ -1253,7 +1253,8 @@ const calibrationAlignment = new CalibrationAlignment(BOOT_DELTA_REAPPLY_MS, {
   },
   bootReapplied: (reason, previousMs, nextMs) => {
     if (!PROBE_DEBUG) return;
-    const why = reason === 'reclaim' ? 'reclaimed by boot baseline' : 'delta moved';
+    const why = reason === 'reclaim' ? 'reclaimed by boot baseline'
+      : reason === 'new-result' ? 'new result applied' : 'delta moved';
     console.log(`[probe] ${why}; advanceMs ${previousMs?.toFixed(0) ?? 'none'} -> ${nextMs.toFixed(0)}`);
   },
 });

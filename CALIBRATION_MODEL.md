@@ -27,6 +27,10 @@ the actual arrival frontier can constrain it further.
 | Content | Matching music in raw Mic and backing capture; multiband features, distinct peaks and independent agreement windows | A unique lag for every song or a phone speaker path with no usable bleed |
 | Sample/song fallback | Capture sample paired with each player's media position | Speaker-to-Mic latency, phone output latency and all capture buffering |
 
+A Mic probe match under the correlation threshold is not a measurement on its
+own. Two attempts of one run that find the probe within 50 ms of each other, at
+a latency a Mic has been measured at, are one; the stronger of the two is used.
+
 Boot provides a bounded baseline. Success or exhaustion settles that preference
 and lets eligible content work proceed. A failed replacement retains fresh
 confirmed authority; a provisional candidate cannot overwrite an existing

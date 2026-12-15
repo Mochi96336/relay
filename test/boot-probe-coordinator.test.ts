@@ -363,6 +363,57 @@ test('a weak Mic match at a plausible latency and a strong one anywhere still me
   }
 });
 
+test('two weak Mic matches at the same latency are the chime', (t) => {
+  t.mock.method(console, 'log', () => {});
+  // A laptop Mic on 2026-12-12: 265 ms (0.272) and 310 ms (0.491); it measured 300 ms when it passed.
+  const f = fixture({ minCorrelation: 0.5, maxAttempts: 3 });
+  f.state.correlation.mic = 0.272;
+  f.state.latencyMs.mic = 265;
+  f.measure('mic', 0);
+  assert.equal(f.coordinator.hasMicLeg, false);
+  f.state.correlation.mic = 0.491;
+  f.state.latencyMs.mic = 310;
+  f.measure('mic', 200);
+  assert.equal(f.coordinator.hasMicLeg, true, 'no third chime is played');
+  f.measure('backing', 300);
+  assert.equal(Math.round(f.coordinator.calibrationResult!.micLatencyMs), 310, 'the stronger of the two');
+  assert.ok(Math.abs(f.calibration.result!.confidence! - 0.491) < 1e-9, 'kept as weak as it was');
+});
+
+test('weak Mic matches that disagree, are out of range or are only noise still fail', (t) => {
+  t.mock.method(console, 'log', () => {});
+  for (const attempts of [
+    [[0.47, 275], [0.415, 2_565], [0.45, 640]],
+    [[0.3, 600], [0.3, 605], [0.3, 610]],
+    [[0.2, 200], [0.24, 200], [0.2, 205]],
+    [[0.4, 200], [0.4, 260], [0.2, 265]],
+  ]) {
+    const f = fixture({ minCorrelation: 0.5, maxAttempts: 3 });
+    attempts.forEach(([correlation, latencyMs], index) => {
+      f.state.correlation.mic = correlation!;
+      f.state.latencyMs.mic = latencyMs!;
+      f.measure('mic', index * 200);
+    });
+    assert.equal(f.coordinator.hasMicLeg, false, JSON.stringify(attempts));
+    assert.equal(f.coordinator.status(500).phase, 'failed');
+  }
+});
+
+test('a weak match of an earlier run or another capture cannot vouch for this one', (t) => {
+  t.mock.method(console, 'log', () => {});
+  const f = fixture({ minCorrelation: 0.5, maxAttempts: 3 });
+  f.state.correlation.mic = 0.4;
+  f.state.latencyMs.mic = 200;
+  f.measure('mic', 0);
+  f.state.micGeneration = 9;
+  f.measure('mic', 200);
+  assert.equal(f.coordinator.hasMicLeg, false, 'another capture');
+  f.coordinator.restart(1_000);
+  f.reply('mic', 1_020);
+  f.coordinator.finishAnalysis(1_030);
+  assert.equal(f.coordinator.hasMicLeg, false, 'another run');
+});
+
 test('the Robot leg is never held to the Mic latency range', () => {
   const f = fixture({ minCorrelation: 0.5 });
   f.state.correlation.backing = 0.6;

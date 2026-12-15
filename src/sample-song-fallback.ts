@@ -125,6 +125,8 @@ export class FallbackTargetJournal {
 export type FallbackPlacementDecision =
   | { kind: 'place'; ms: number }
   | { kind: 'walk'; ms: number }
+  /** A placement not heard yet still stands: let it land. */
+  | { kind: 'keep' }
   | { kind: 'hold' };
 
 /**
@@ -133,6 +135,14 @@ export type FallbackPlacementDecision =
  * the walk limit are walked to. One further away is placed only once every
  * candidate for `confirmMs`, without a lapse, has agreed with it to within the
  * walk limit; until then the voice holds. No candidate holds where it is.
+ *
+ * A placement can wait three seconds for a quiet moment, and holding withdraws
+ * it. While it waits, a candidate at least twice as close to it as to where the
+ * voice is still heard asks for the same move, give or take, so the placement
+ * is kept; what is left is corrected once it has landed. In the month to
+ * 2026-12-12, 20 of 98 placements at the start of a song were withdrawn and
+ * asked for again, over differences as small as 24 ms in a 270 ms move, and
+ * took a median 6.6 s to be heard; the others took 1.2 s.
  */
 export class FallbackPlacement {
   private placedVideoId: string | null = null;
@@ -144,7 +154,9 @@ export class FallbackPlacement {
     return this.placedVideoId !== null;
   }
 
-  decide(candidateMs: number | null, currentMs: number, videoId: string, nowMs: number): FallbackPlacementDecision {
+  /** `currentMs` is what is asked of the mixer, `heardMs` what it last played. */
+  decide(candidateMs: number | null, currentMs: number, videoId: string, nowMs: number,
+    heardMs = currentMs): FallbackPlacementDecision {
     if (candidateMs === null) {
       this.far = null;
       return { kind: 'hold' };
@@ -157,6 +169,10 @@ export class FallbackPlacement {
     if (Math.abs(candidateMs - currentMs) <= this.walkLimitMs) {
       this.far = null;
       return { kind: 'walk', ms: candidateMs };
+    }
+    if (Math.abs(candidateMs - currentMs) * 2 <= Math.abs(candidateMs - heardMs)) {
+      this.far = null;
+      return { kind: 'keep' };
     }
     if (!this.far || Math.abs(candidateMs - this.far.ms) > this.walkLimitMs) {
       this.far = { ms: candidateMs, sinceMs: nowMs };

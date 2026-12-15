@@ -155,6 +155,9 @@ export class MicReadHead {
     }
   }
 
+  /** The fallback last rendered; a placement still waiting for quiet is not in it. */
+  get heardFallbackMs() { return this.fallbackBaseline; }
+
   /** Withdraw an unrendered fallback request; no effect on acoustic authority. */
   freezeFallbackAtHeard() {
     this.setAlignment({ networkCompensationMs: this.fallbackBaseline });

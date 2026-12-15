@@ -779,6 +779,7 @@ export class AudioSession {
 
   drainMicReadHeadEvents() { return this.micTrack.readHead.drainEvents(); }
   get micReadHeadJumpWaitMs() { return this.micTrack.readHead.jumpWaitMs; }
+  get heardNetworkCompensationMs() { return this.micTrack.readHead.heardFallbackMs; }
   get heardMicAdvanceMs() { return this.micTrack.readHead.heardMicAdvanceMs; }
   get micReadHeadStatus() { return this.micTrack.readHead.status; }
   get renderedCalibrationKind() { return this.micTrack.readHead.renderedCalibrationKind; }

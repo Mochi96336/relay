@@ -289,10 +289,10 @@ function galleryHtml(locale: 'zh-Hant' | 'en', key: string | null, variantNames:
   const L = zh
     ? { variant: '版本', live: '正式版', flip: '切換', state: '狀態', prev: '上一個', next: '下一個', width: '寬度', content: '內容', fit: '裝置', desktop: '桌面',
         default: '一般', long: '長名稱', crowd: '很多人', check: '檢查', gray: '灰階', blur: '模糊', all: '全部', open: '單獨開啟',
-        intro: '正式 Live 頁面的 DOM 與 CSS，各自注入一個固定狀態（與 CI 截圖同一份）。不連線到房間。原則見 DESIGN.md。' }
+        intro: '正式 Live 頁面的 DOM 與 CSS，各自注入一個固定狀態（與 CI 截圖同一份）。不連線到房間。原則見 docs/DESIGN.md。' }
     : { variant: 'Version', live: 'Live', flip: 'Flip', state: 'State', prev: 'Previous', next: 'Next', width: 'Width', content: 'Content', fit: 'Device', desktop: 'Desktop',
         default: 'Default', long: 'Long names', crowd: 'Crowd', check: 'Check', gray: 'Grayscale', blur: 'Blur', all: 'All', open: 'Open',
-        intro: 'The production Live page, its DOM and CSS, each frame driven into one fixed state (the same driver CI screenshots). Frames never reach the room. Principles: DESIGN.md.' };
+        intro: 'The production Live page, its DOM and CSS, each frame driven into one fixed state (the same driver CI screenshots). Frames never reach the room. Principles: docs/DESIGN.md.' };
   // `<` cannot close the script element from inside JSON.
   const labData = JSON.stringify({ locale, key, states, variants: variantNames, telemetry }).replace(/</g, '\\u003c');
   return `<!doctype html>

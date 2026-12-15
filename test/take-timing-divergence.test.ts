@@ -35,7 +35,7 @@ const FAST = {
   RELAY_LIVE_PREBUFFER_MS: '1000',
   // Turning the audible boot probe off leaves the Robot route itself intact, so
   // this room goes straight to content authority. That is also the behavioural
-  // half of ARCHITECTURE_BOUNDARIES.md section 7: a strategy flag may not
+  // half of docs/ARCHITECTURE_BOUNDARIES.md section 7: a strategy flag may not
   // decide whether the room is on a Robot route.
   RELAY_CALIBRATION_PROBE: '0',
   RELAY_AUTO_CALIBRATE: '1',

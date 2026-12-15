@@ -165,6 +165,32 @@ test('a Mic turned up far too hot no longer sings into the limiter, and turning 
   assert.ok(heavy / samples < 0.1, `held down 3 dB or more ${(100 * heavy / samples).toFixed(0)}% of the time`);
 });
 
+test('the gains reported for a voice are the gains its samples got', () => {
+  const session = new AudioSession({
+    sampleRate: RATE, frameMs: 20, prebufferMs: 0, backingGain: 0.65, retentionMs: 5_000, voiceCompressor: true,
+  });
+  session.setMicGainDb(30);
+  session.setMicExpected(true);
+  session.start(0);
+  for (let first = 0; first < RATE * 8; first += FRAME_SAMPLES) {
+    session.ingestMic(tone(first, 440, first < RATE ? -90 : -24), RATE, 0);
+  }
+  let peak = 0;
+  for (let ms = 0; ms < 7_000; ms += 20) {
+    session.drain((_frame, _evidence, _position, stems) => {
+      if (ms < 6_900) return;
+      for (let i = 0; i < stems.voice.length; i += 2) peak = Math.max(peak, Math.abs(stems.voice.readInt16LE(i)) / 32768);
+    }, ms, 1);
+  }
+  const gains = session.adjustmentGains();
+  assert.ok(gains.voiceTrim! < -5, `the trim is at work (${gains.voiceTrim})`);
+  assert.equal(gains.output, null, 'the output level is off here');
+  // A steady tone, alone: sung peak + Mic gain + every stage = what came out.
+  const expected = -24 + 30 + gains.voiceTrim! + gains.voiceDynamics! + gains.voiceLimiter;
+  assert.ok(Math.abs(20 * Math.log10(peak) - expected) < 0.3,
+    `heard ${(20 * Math.log10(peak)).toFixed(2)} dBFS, the gains say ${expected.toFixed(2)}`);
+});
+
 /**
  * A quiet singer, then a loud one: with the Mic down for a second between
  * them, or handed straight over. PCM arrives as it would live, a frame ahead.

@@ -44,6 +44,7 @@ import { RobotPlayerErrorReport } from './robot-player-error-report.js';
 import { normalizeDisplayText } from '../shared/display-text.js';
 import { ProbeSilenceHold } from './probe-silence-hold.js';
 import { PROBE_PAUSE_HISTORY_MS, ProbeVoiceHold } from './probe-voice-hold.js';
+import { ProbeTakeStandIn } from './probe-take-stand-in.js';
 import { MicRuntime } from './mic-runtime.js';
 import { MicTransportGraceRuntime } from './mic-transport-grace-runtime.js';
 import { watchEventLoopStalls } from './event-loop-stall.js';
@@ -841,8 +842,27 @@ function probeCalibrationExhausted(nowMs = performance.now()) {
 function bootProbeSettled(nowMs = performance.now()) {
   if (!robotProbeTimingActive()) return true;
   if (probeCalibrationExhausted(nowMs)) return true;
+  if (probeTakeStandIn.active(bootProbeContext())) return true;
   return bootProbe.pathDifferenceMs !== null
     && bootProbe.completedContextMatches(bootProbeContext());
+}
+
+/** A Take keeps the chime from being played; content goes ahead without it. */
+const probeTakeStandIn = new ProbeTakeStandIn();
+
+function observeProbeTakeStandIn(nowMs: number) {
+  const context = bootProbeContext();
+  probeTakeStandIn.observe({
+    context,
+    takeActive: takeIsActive(),
+    probeIdle: bootProbe.idle,
+    probeFinished: probeCalibrationExhausted(nowMs)
+      || (bootProbe.pathDifferenceMs !== null && bootProbe.completedContextMatches(context)),
+    contentCollecting: calibration.collecting,
+    contentConfirmed: calibration.confirmedResult !== null && appliedCalibrationKind() === 'content'
+      && !calibration.transactionActive && !calibrationIsStale(),
+    hasResult: calibration.result !== null,
+  });
 }
 
 function robotContentFallbackPrimingActive(nowMs = performance.now()) {
@@ -1171,7 +1191,8 @@ const bootProbe = new BootProbeCoordinator({
   context: bootProbeContext,
   sourceRate: (target) => target === 'mic' ? micRuntime.sampleRate : backingRuntime.sampleRate,
   enabled: robotProbeTimingActive,
-  audibleProbeBlocked: () => takeIsActive() || choir?.probeRunning === true,
+  audibleProbeBlocked: () => takeIsActive() || choir?.probeRunning === true
+    || probeTakeStandIn.active(bootProbeContext()),
   calibrationStale: calibrationIsStale,
   robotRouteActive,
   topology: () => ({ backingIsRobot: backingRuntime.isRobot, robotSourceConnected: sourceRuntime.connected() }),
@@ -3070,6 +3091,7 @@ const youtubeTimelineTimer = setInterval(() => {
     broadcastJson(roomSongCommandStatusPayload(nowMs));
   }
 
+  observeProbeTakeStandIn(nowMs);
   calibrationCoordinator.tick(nowMs);
 
   if (session.active && nowMs - lastMixHealthAt >= MIX_HEALTH_INTERVAL_MS) {

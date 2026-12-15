@@ -130,7 +130,9 @@ its media mapping is unavailable.
 Recording taps the same mixed PCM that Listen receives. It neither freezes
 alignment nor forces a pending jump to land early. Content collection, validation,
 fallback and the main/secondary read heads continue their normal live behavior.
-Only audible test probes must wait until recording ends. Recording quality observes
+Only audible test probes must wait until recording ends. A Take begun before
+the probe could run therefore lets content calibrate in its place, and a result
+confirmed that way stands after the Take, until the song or the capture changes. Recording quality observes
 any real timing error during a quiet wait; it cannot fix the WAV independently.
 
 ## Verification and physical limits

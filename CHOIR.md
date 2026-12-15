@@ -45,7 +45,7 @@ B's join socket (its ordinary page socket) carries the join, the claim and B's r
 
 ### B's song plays ahead when B is too late
 
-The room cannot wait for B. The mixer reads at most prebuffer − safety ahead in B's audio (`RELAY_LIVE_PREBUFFER_MS` 400 − 200 = 200 ms live), and the rest of a larger lag is heard late. On 2026-10-31, B's YouTube-time lag was 1505 ms, so B was heard about 1.3 s late.
+The room cannot wait for B. The mixer reads at most prebuffer − safety ahead in B's audio (`RELAY_LIVE_PREBUFFER_MS` 600 − 200 = 400 ms live), and the rest of a larger lag is heard late. On 2026-10-31, when that was 200 ms, B's YouTube-time lag was 1505 ms, so B was heard about 1.3 s late.
 
 Instead, the server moves B's local song ahead of the room (`choir-lead.ts`):
 - When B's YouTube-time lag is over 100 ms, or under −600 ms, the server sends `choir-secondary-lead { leadMs }` on B's join socket.

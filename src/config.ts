@@ -1,5 +1,6 @@
 import process from 'node:process';
 
+import { LIVE_PREBUFFER_MS } from '../shared/live-buffer.js';
 import { MIC_LOW_CUT_HZ } from './mic-low-cut.js';
 
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -112,7 +113,7 @@ export function loadRelayConfig(env: Env = process.env) {
       'RELAY_ROBOT_CONTENT_TRANSITION_MAX_WORKER_FAILURES',
       3,
     ),
-    livePrebufferMs: envNumber(env, 'RELAY_LIVE_PREBUFFER_MS', 400, { min: 1 }),
+    livePrebufferMs: envNumber(env, 'RELAY_LIVE_PREBUFFER_MS', LIVE_PREBUFFER_MS, { min: 1 }),
     micOpusTrial: envBoolean(env, 'RELAY_MIC_OPUS_TRIAL', false),
     // The second Mic (CHOIR.md).
     choir: envBoolean(env, 'RELAY_CHOIR', false),

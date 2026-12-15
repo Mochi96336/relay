@@ -46,11 +46,11 @@ test('how late chunks reach the page is reported, and an unmeasurable chunk chan
   noteCaptureDispatch({ measurable: false, lagMs: null, stale: false });
   assert.equal(uplinkEvidenceReport(null).captureDispatch, null);
 
-  noteCaptureDispatch({ measurable: true, lagMs: 512.4, stale: true });
+  noteCaptureDispatch({ measurable: true, lagMs: 712.4, stale: true });
   assert.equal(uplinkEvidenceReport(null).captureDispatch?.backlogActive, true);
   noteCaptureDispatch({ measurable: true, lagMs: 20.6, stale: false });
   assert.deepEqual(uplinkEvidenceReport(null).captureDispatch, {
-    lagMs: 21, maxLagMs: 512, backlogMs: 400, backlogActive: false,
+    lagMs: 21, maxLagMs: 712, backlogMs: 600, backlogActive: false,
   });
 });
 

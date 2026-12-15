@@ -84,6 +84,21 @@ describe('Mic loss matrix (virtual clock, real page and Relay transports)', () =
     });
   }
 
+  it('repairs loss at the 400 ms round trip a far or busy phone has', async () => {
+    // The 2026-12-12 session's repeats took 360 to 540 ms; a 400 ms buffer used none of them.
+    const { without, withRepair } = await compare({
+      name: '400 ms round trip',
+      seconds: 20,
+      uplink: randomLoss(0.03, 185, 30),
+      downlink: randomLoss(0.015, 185, 30),
+    });
+    assert.ok(without.missing > 30, `the loss should hurt: ${without.missing}`);
+    assert.ok(
+      withRepair.missing <= without.missing * 0.2,
+      `${withRepair.missing} of ${without.missing} losses still heard`,
+    );
+  });
+
   it('repairs bursts of consecutive loss', async () => {
     const { without, withRepair } = await compare({
       name: 'bursty',
@@ -196,8 +211,8 @@ describe('Mic loss matrix (virtual clock, real page and Relay transports)', () =
     {
       name: 'a round trip longer than the buffer',
       seconds: 8,
-      uplink: randomLoss(0.05, 250, 30),
-      downlink: randomLoss(0.05, 250, 30),
+      uplink: randomLoss(0.05, 350, 30),
+      downlink: randomLoss(0.05, 350, 30),
     },
     {
       name: '30% loss',

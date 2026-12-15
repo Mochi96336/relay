@@ -21,8 +21,8 @@ describe('audio transport configuration', () => {
       reorderWindowPackets: 8,
       reorderDeadlineMs: 40,
       maxForwardJumpPackets: 256,
-      retransmitHoldMs: 400,
-      retransmitWindowPackets: 48,
+      retransmitHoldMs: 600,
+      retransmitWindowPackets: 72,
       retransmitRequestsPerSecond: 25,
     });
   });
@@ -36,7 +36,7 @@ describe('audio transport configuration', () => {
       reorderWindowPackets: 0,
       reorderDeadlineMs: 0,
       maxForwardJumpPackets: 12,
-      retransmitHoldMs: 400,
+      retransmitHoldMs: 600,
       // The default retransmit window follows a smaller forward bound.
       retransmitWindowPackets: 12,
       retransmitRequestsPerSecond: 25,

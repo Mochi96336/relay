@@ -57,11 +57,12 @@
    that is silent says so, as a muted video does: a speaker over the artwork and
    a line under the time. Nothing is added around the card, so nothing moves;
    a press anywhere starts sound, the card is just where people look. */
-/* Over the artwork only, with the artwork's own corners. */
+/* Over the artwork only, with the artwork's own corners. It shares the
+   artwork's grid cell: words taller than the artwork move both together. */
+.song-observer > :is(img, .song-observer-sound-badge) {
+  grid-area: 1 / 1;
+}
 .song-observer-sound-badge {
-  position: absolute;
-  top: var(--space-item);
-  left: var(--space-item);
   width: 128px;
   height: 72px;
   border-radius: var(--radius-control);
@@ -233,19 +234,6 @@
    shows, the empty room and a listener's Change song included (youtube.js). */
 .song-stage[data-song-link-invalid="true"] #youtube-note:not(:empty) {
   display: block;
-}
-
-@media (max-width: 360px) {
-  .song-observer {
-    grid-template-columns: 84px minmax(0, 1fr);
-  }
-  .song-observer img {
-    width: 84px;
-    min-height: 92px;
-  }
-  .song-observer-meta {
-    padding: var(--space-item) var(--space-related);
-  }
 }
 
 /* A and B use the SAME Song surface. Only B's local iframe differs. */

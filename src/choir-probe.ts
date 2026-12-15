@@ -141,6 +141,8 @@ export type ChoirProbeOptions = ProbeLegConfig & {
   sendSecondary: (request: { requestId: number; leadMs: number }) => boolean;
   retireLeg?: (side: 'backing' | 'mic', requestId: number) => void;
   sendRobot: (request: { requestId: number; leadMs: number }) => boolean;
+  /** The clock every `nowMs` is read from, as it stands when a request leaves. */
+  sendClockMs?: () => number;
 };
 
 /** Ids above any the boot probe's own counter will reach, so replies cannot be confused. */
@@ -234,13 +236,21 @@ export class ChoirProbe {
       this.startSecondary(nowMs);
     } else if (this.options.robotAvailable()) {
       this.state = 'robot';
-      this.leg = new ProbeLeg(this.options, this.options.backing, this.nextRequestId++, nowMs, null);
+      this.leg = new ProbeLeg(this.options, this.options.backing, this.nextRequestId++, this.sentAtMs(nowMs), null);
       if (!this.options.sendRobot({ requestId: this.leg.requestId, leadMs: this.options.leadMs })) {
         this.finishFailed('Robot: request could not be sent');
       }
     } else {
       this.finishFailed('no Robot path to measure against');
     }
+  }
+
+  /**
+   * When a request leaves. B's leaves in the tick that has just located the
+   * Robot's notes; dated from before that work, the work reads as travel.
+   */
+  private sentAtMs(nowMs: number) {
+    return this.options.sendClockMs?.() ?? nowMs;
   }
 
   private startSecondary(nowMs: number) {
@@ -250,7 +260,7 @@ export class ChoirProbe {
       return;
     }
     this.state = 'requested';
-    this.leg = new ProbeLeg(this.options, this.options.secondary, this.nextRequestId++, nowMs, generation);
+    this.leg = new ProbeLeg(this.options, this.options.secondary, this.nextRequestId++, this.sentAtMs(nowMs), generation);
     if (!this.options.sendSecondary({ requestId: this.leg.requestId, leadMs: this.options.leadMs })) {
       this.finishFailed('B: request could not be sent');
     }

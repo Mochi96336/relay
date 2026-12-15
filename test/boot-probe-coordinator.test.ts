@@ -13,7 +13,7 @@ const CONFIG: BootProbeCoordinatorConfig = {
   replyTimeoutMs: 500, analysisTimeoutMs: 1_000, debug: false,
 };
 
-function fixture(overrides: Partial<BootProbeCoordinatorConfig> = {}) {
+function fixture({ realClock = false, ...overrides }: Partial<BootProbeCoordinatorConfig> & { realClock?: boolean } = {}) {
   const config = { ...CONFIG, ...overrides };
   const state = {
     enabled: true, audibleProbeBlocked: false, active: true, generation: 10,
@@ -24,6 +24,8 @@ function fixture(overrides: Partial<BootProbeCoordinatorConfig> = {}) {
     deltaMs: 40, playbackRate: 2,
     pageClockExpected: false, pageClockOffsetMs: null as number | null,
     latencyMs: { mic: 120, backing: 60 }, correlation: { mic: 0.95, backing: 0.9 },
+    /** The real clock, when a test needs work to take time; otherwise each call's own `nowMs`. */
+    clockMs: null as number | null, analysisTakesMs: 0,
     pcmReads: 0, evidenceReads: 0, analyses: 0, measured: 0,
     pathReads: [] as ProbeTarget[], backingMeasurements: [] as number[],
   };
@@ -92,8 +94,10 @@ function fixture(overrides: Partial<BootProbeCoordinatorConfig> = {}) {
     changed: () => events.push('changed'),
     onBackingMeasured: (latencyMs) => state.backingMeasurements.push(latencyMs),
   };
+  if (realClock) host.sendClockMs = () => state.clockMs!;
   coordinator = new BootProbeCoordinator(config, host, () => {
     state.analyses++;
+    if (state.clockMs !== null) state.clockMs += state.analysisTakesMs;
     return {
       offsetSamples: Math.round((config.searchMarginMs / 8 + state.latencyMs[readingTarget]) * RATE / 1_000),
       correlation: state.correlation[readingTarget],
@@ -470,6 +474,33 @@ test('the Robot leg never waits for a page clock', () => {
   f.state.pageClockExpected = true;
   f.coordinator.startIfReady(100);
   assert.equal(f.sent.at(-1)?.target, 'backing');
+});
+
+test('the time spent locating the Mic notes is not read as the Robot request travelling', () => {
+  const f = fixture({ realClock: true });
+  f.state.clockMs = 0;
+  f.coordinator.startIfReady(0);
+  f.reply('mic', 20);
+
+  // One tick: its clock is read once, the analysis takes 30 ms, and the Robot
+  // is asked after it. The Robot answers 4 ms after it was asked.
+  f.state.analysisTakesMs = 30;
+  f.state.clockMs = 1_000;
+  f.coordinator.finishAnalysis(1_000);
+  f.coordinator.startIfReady(1_000);
+  assert.equal(f.sent.at(-1)?.target, 'backing');
+  f.reply('backing', 1_034);
+
+  const { schedule, roundTripMs } = f.coordinator.timingEvidence.backing!;
+  assert.equal(roundTripMs, 4);
+  assert.equal(schedule.targetAtMs, 1_030 + 2 + CONFIG.leadMs, 'asked at 1030, half of 4 ms on the way');
+});
+
+test('the server dates a probe request when it sends it', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const file of ['server.ts', 'choir-runtime.ts']) {
+    assert.match(await readFile(new URL(`../src/${file}`, import.meta.url), 'utf8'), /sendClockMs: \(\) => performance\.now\(\),/, file);
+  }
 });
 
 test('the server waits for the page clock of the singer who plays or is taking over the song', async () => {

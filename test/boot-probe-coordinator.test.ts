@@ -5,6 +5,7 @@ import { BootProbeCoordinator, type BootProbeCoordinatorConfig, type BootProbeHo
 import { CalibrationSession, MAX_CAPTURE_GAP_MS } from '../src/calibration-session.js';
 import type { ProbeTarget } from '../src/probe-lifecycle.js';
 import { TimingRuntime } from '../src/timing-runtime.js';
+import { talkingOver } from './support/probe-capture.js';
 
 const RATE = 48_000;
 const CONFIG: BootProbeCoordinatorConfig = {
@@ -16,6 +17,7 @@ const CONFIG: BootProbeCoordinatorConfig = {
 function fixture({ realClock = false, ...overrides }: Partial<BootProbeCoordinatorConfig> & { realClock?: boolean } = {}) {
   const config = { ...CONFIG, ...overrides };
   const state = {
+    micPcm: null as ((start: number, count: number) => Int16Array<ArrayBuffer>) | null,
     enabled: true, audibleProbeBlocked: false, active: true, generation: 10,
     micGeneration: 2, backingGeneration: 3, micSourceRate: RATE, backingSourceRate: RATE,
     reachedSamples: 1_000_000, gapSamples: 0, frontierMissingSamples: 0,
@@ -73,7 +75,10 @@ function fixture({ realClock = false, ...overrides }: Partial<BootProbeCoordinat
       get micTotalSamples() { return state.reachedSamples; },
       get backingTotalSamples() { return state.reachedSamples; },
       sessionSampleAt: (nowMs) => nowMs * RATE / 1_000,
-      readMic: (_start, count) => read('mic', count),
+      readMic: (start, count) => {
+        const silence = read('mic', count);
+        return state.micPcm?.(start, count) ?? silence;
+      },
       readBacking: (_start, count) => read('backing', count),
       readMicEvidence: evidence, readBackingEvidence: evidence,
       noteMicCalibrationMeasured: () => { state.measured++; events.push('measured'); },
@@ -401,6 +406,33 @@ test('weak Mic matches that disagree, are out of range or are only noise still f
     assert.equal(f.coordinator.hasMicLeg, false, JSON.stringify(attempts));
     assert.equal(f.coordinator.status(500).phase, 'failed');
   }
+});
+
+test('a chime under the singer\'s voice is measured where it is, not where the weak match fell', (t) => {
+  const lines: string[] = [];
+  t.mock.method(console, 'log', (...values: unknown[]) => lines.push(values.join(' ')));
+  const CHIME_MS = 215;
+  for (const chime of [{ latencyMs: CHIME_MS, belowVoiceDb: 12 }, null]) {
+    for (const weak of [{ correlation: 0.34, latencyMs: 720 }, { correlation: 0.55, latencyMs: 1_900 }]) {
+      const f = fixture({ minCorrelation: 0.5, maxAttempts: 3, searchMarginMs: 3_000 });
+      f.state.correlation.mic = weak.correlation;
+      f.state.latencyMs.mic = weak.latencyMs;
+      let seed = 0;
+      f.state.micPcm = (_start, count) => talkingOver({
+        sampleRate: RATE, seed: ++seed, targetOffset: 3_000 / 8 * RATE / 1_000, chime }).subarray(0, count);
+      for (let attempt = 0; attempt < 3 && !f.coordinator.hasMicLeg; attempt++) f.measure('mic', attempt * 200);
+      assert.equal(f.coordinator.hasMicLeg, chime !== null, JSON.stringify({ chime, weak }));
+      if (chime === null) {
+        assert.equal(f.coordinator.status(700).phase, 'failed');
+        continue;
+      }
+      assert.ok(Math.abs(f.coordinator.timingEvidence.mic!.latencyMs! - CHIME_MS) <= 10);
+      f.measure('backing', 800);
+      assert.ok(Math.abs(f.coordinator.calibrationResult!.micLatencyMs - CHIME_MS) <= 10);
+      assert.equal(f.calibration.result!.confidence, weak.correlation, 'no surer than its shape was');
+    }
+  }
+  assert.equal(lines.filter((line) => line.startsWith('[probe-under-voice]')).length, 2);
 });
 
 test('a weak match of an earlier run or another capture cannot vouch for this one', (t) => {

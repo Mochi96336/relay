@@ -14,6 +14,13 @@
  *   as loud as before: loud phrases come down, soft ones come up, and the
  *   limiter after it has less to do.
  *
+ * - A voice sung in hotter than the limiter can take is brought down to where
+ *   it can. Past that point the Mic gain adds no loudness, only flattening: on
+ *   2026-12-09 one singer went from 15 to 30 dB of gain, the voice stayed
+ *   within 3 dB as the room heard it, and the limiter held 3 dB or more on up
+ *   to 87% of a Take. The trim is one slow gain, so it also takes down the
+ *   room and speaker noise such a gain raises between the lines.
+ *
  * Singing is judged against the voice's own floor, as in backing-follow.ts.
  *
  * It compresses a voice that carries the song too. That copy moves with the
@@ -35,6 +42,12 @@ const KNEE_DB = 6;
 const THRESHOLD_OVER_SINGING_DB = -6;
 /** Past this the singing itself is the problem; the limiter is still there. */
 export const VOICE_COMPRESSOR_MAX_REDUCTION_DB = 8;
+/**
+ * The hottest singing level that reaches the limiter, dBFS mean square. Well
+ * set Mics on 2026-12-12 sang at -12 to -5; at -9 the limiter held 3 dB or
+ * more on 0.2 s of a 152 s Take, at -6 on 16 s of 259.
+ */
+export const VOICE_SINGING_CEILING_DBFS = -8;
 const ATTACK_MS = 10;
 const RELEASE_MS = 150;
 /**
@@ -110,6 +123,24 @@ export class VoiceCompressor {
     return this.singingSamples === 0 ? null : 10 * Math.log10(Math.max(this.singingIn, SILENT_MEAN_SQUARE));
   }
 
+  /** How far this voice is brought down for the limiter, dB; 0 for one at or under the ceiling. */
+  get trimDb() {
+    const singingDb = this.singingDbfs;
+    return singingDb === null ? 0 : Math.max(0, singingDb - VOICE_SINGING_CEILING_DBFS);
+  }
+
+  /**
+   * The Mic gain moved by `db`: the voice is the same one at another level.
+   * Left to the tracking, a singer who turned down by 10 dB would keep the old
+   * level's trim, and be that much too quiet, for most of a minute.
+   */
+  micGainChanged(db: number) {
+    const ratio = 10 ** (db / 10);
+    this.singingIn *= ratio;
+    this.singingOut *= ratio;
+    if (this.floorDb !== null) this.floorDb += db;
+  }
+
   /** The gain for this sample of voice (after the Mic gain); 1 while off. */
   gainFor(value: number) {
     if (!this.enabled) return 1;
@@ -150,7 +181,7 @@ export class VoiceCompressor {
     // through a held phrase and would take the make-up off soft lines.
     const makeupShare = singingDb === null ? 0 : Math.min(1, Math.max(0,
       (levelDb - (singingDb - MAKEUP_FADE_END_DB)) / (MAKEUP_FADE_END_DB - SINGING_RELATIVE_GATE_DB)));
-    return 10 ** ((this.makeupDb * makeupShare - this.reductionDb) / 20);
+    return 10 ** ((this.makeupDb * makeupShare - this.reductionDb - this.trimDb) / 20);
   }
 
   status() {
@@ -159,6 +190,7 @@ export class VoiceCompressor {
       singingDbfs: this.singingDbfs === null ? null : Math.round(this.singingDbfs * 10) / 10,
       reductionDb: Math.round(this.reductionDb * 10) / 10,
       makeupDb: Math.round(this.makeupDb * 10) / 10,
+      trimDb: Math.round(this.trimDb * 10) / 10,
     };
   }
 }

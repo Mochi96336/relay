@@ -481,6 +481,11 @@ the probe within 1 s (a suspended iOS context) fails it rather than letting the
 tone sound in the next attempt's window, a context that stops after scheduling
 silences the notes, and `pagehide` retires the probe outright.
 
+Before the Song plays, a Mic probe waits for a pause in the singer's voice: 400 ms
+of raw Mic below -55 dBFS, or near the quietest of the last 4 s on a Mic whose own
+noise is above that, for up to 6 s
+(`RELAY_CALIBRATION_PROBE_VOICE_HOLD_MS`, 0 turns it off).
+
 When the singer's own page is the one whose playback reports drive the room
 clock, the Mic probe is timed on that page's clock instead (`method:
 page-clock` in the probe evidence): the room clock already knows how that

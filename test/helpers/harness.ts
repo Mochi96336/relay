@@ -88,6 +88,8 @@ export function startRelay(env: Record<string, string> = {}): Promise<RelayServe
         // Fake singer pages report a few times at most; a test that is about
         // the page clock wait sets its own.
         RELAY_CALIBRATION_PROBE_PAGE_CLOCK_WAIT_MS: '0',
+        // Fake singers send steady tones; the test about pauses sets its own.
+        RELAY_CALIBRATION_PROBE_VOICE_HOLD_MS: '0',
         ...env,
         RELAY_TAKE_DIR: takeDirectory,
       },

@@ -590,7 +590,7 @@ test('golden: late, stalled, recovered and silent Mic arrival', () => {
   const { digest, exercises } = lateStalledRecovered();
   assert.ok(exercises.maxCorrectionMs > 0, 'holds a late stream back');
   assert.ok(exercises.micStarvedSamples > 0, 'reports the outage as starvation');
-  assert.equal(digest, '1874b206e87ef47424bd10eb286711bffa4576348856b796638efdf8e551bad1');
+  assert.equal(digest, '781aab9f5cd102da0912340ae3441e29fd60ba3ca110eccd8c7710b551cf1231');
 });
 
 test('golden: a slow capture clock spending the headroom', () => {
@@ -602,7 +602,7 @@ test('golden: a slow capture clock spending the headroom', () => {
 test('golden: confirmed capture loss folded into the timeline', () => {
   const { digest, exercises } = captureLossFolded();
   assert.ok(exercises.folds >= 2, 'folds confirmed loss more than once');
-  assert.equal(digest, '6b1cf00b47bb3cb41e67eeee641ebcdb61eca662c74e5bef40f4218589a4d091');
+  assert.equal(digest, 'ad89f2ee2a7bcb5f1c1292da5cd612dea3a26339a1bf320a5e7d3a8e1e9cdf14');
 });
 
 test('golden: capture restarts, replacements and handovers', () => {

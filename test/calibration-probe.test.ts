@@ -6,7 +6,9 @@ import {
   locateProbe,
   PROBE_NOTES,
   PROBE_REFERENCE_MS,
+  weakestNoteStart,
 } from '../src/calibration-probe.js';
+import { MIN_NOTE_START } from '../src/probe-match-plausibility.js';
 
 const RATE = 48_000;
 
@@ -132,6 +134,23 @@ describe('calibration-probe', () => {
       `expected browser probe near ${trueOffsetSamples} samples, got ${result.offsetSamples}`,
     );
     assert.ok(result.correlation > 0.65, `song masked the probe: ${result.correlation}`);
+  });
+
+  test('every note of the chime starts where it was found; a single ping scores and has only one', () => {
+    const windowSamples = Math.round(RATE * 1.5);
+    const song = musicBed(windowSamples, 0.4);
+    browserProbe(RATE).forEach((value, i) => { song[Math.round(RATE * 0.4) + i] += value; });
+    const heard = locateProbe(toInt16(song), RATE);
+    assert.ok(weakestNoteStart(toInt16(song), RATE, heard.offsetSamples) >= MIN_NOTE_START);
+
+    const ping = noise(windowSamples, 0.002, 5);
+    for (let i = 0; i < RATE * 0.1; i += 1) {
+      ping[Math.round(RATE * 0.9) + i] += 0.3 * Math.exp(-70 * i / RATE) * Math.sin(2 * Math.PI * 1568 * i / RATE);
+    }
+    const mistaken = locateProbe(toInt16(ping), RATE);
+    assert.ok(mistaken.correlation >= 0.5, 'the score alone accepts it');
+    assert.ok(weakestNoteStart(toInt16(ping), RATE, mistaken.offsetSamples) < MIN_NOTE_START);
+    assert.ok(weakestNoteStart(new Int16Array(windowSamples), RATE, 0) < MIN_NOTE_START, 'nor does silence start any');
   });
 
   test('structured song without a probe does not become a false calibration match', () => {

@@ -1,8 +1,8 @@
 import { decideBootProbeAnalysisEvidence } from './boot-probe-analysis-evidence-policy.js';
-import { implausibleProbeMatch } from './probe-match-plausibility.js';
+import { implausibleProbeMatch, MIN_NOTE_START } from './probe-match-plausibility.js';
 import { mediaToWallMs } from './boot-calibration.js';
 import { MAX_CAPTURE_GAP_MS } from './calibration-session.js';
-import { locateProbe, PROBE_REFERENCE_MS } from './calibration-probe.js';
+import { locateProbe, PROBE_REFERENCE_MS, weakestNoteStart } from './calibration-probe.js';
 import { probeScheduleTime, sanitizeProbeTimingDiagnostics } from './probe-timing-diagnostics.js';
 
 /**
@@ -115,8 +115,12 @@ export class ProbeLeg {
     if (correlation < this.config.minCorrelation) return this.fail('not heard (headphones?)');
     const actualSample = analysis.windowStart + offsetSamples;
     const latencyMs = ((actualSample - analysis.targetSample) / this.config.sampleRate) * 1000;
-    const reason = implausibleProbeMatch(this.generation === null ? 'backing' : 'mic', correlation, latencyMs);
+    const target = this.generation === null ? 'backing' : 'mic';
+    const reason = implausibleProbeMatch(target, correlation, latencyMs);
     if (reason) return this.fail(reason);
+    if (target === 'mic' && weakestNoteStart(window, this.config.sampleRate, offsetSamples) < MIN_NOTE_START) {
+      return this.fail(`match (correlation ${correlation.toFixed(3)}) where not every note starts`);
+    }
     this.state = 'done';
     return { kind: 'measured', latencyMs };
   }

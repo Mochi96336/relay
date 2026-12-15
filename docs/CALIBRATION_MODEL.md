@@ -30,6 +30,8 @@ the actual arrival frontier can constrain it further.
 A Mic probe match under the correlation threshold is not a measurement on its
 own. Two attempts of one run that find the probe within 50 ms of each other, at
 a latency a Mic has been measured at, are one; the stronger of the two is used.
+A Mic match of any strength has to land where a chime can be heard, with each of
+its three notes louder than its pitch was just before.
 
 That correlation follows the shape of the whole chime, which a singer talking
 over it drowns. Failed attempts are therefore also searched, between 80 and

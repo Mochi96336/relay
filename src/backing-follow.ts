@@ -57,6 +57,24 @@ const FLOOR_RISE_DB_PER_SECOND = 0.5;
  */
 const PROVISIONAL_FLOOR_UNDER_FIRST_DB = 12;
 const PROVISIONAL_FLOOR_RISE_DB_PER_SECOND = 1;
+/**
+ * The floor alone loses a singer who leaves no quiet moment. On 2026-12-12 one
+ * sang over their own tablet's speaker, about 6 dB between the two: the floor
+ * crept to within 10 dB of the voice, 66-86% of loud singing read as not
+ * singing, and the song's gain and the room's level held still for up to
+ * 2 min 40 s. So a level this voice has proven as singing (over a confirmed
+ * floor) is remembered, and staying within this of it is still singing.
+ */
+const SUSTAINED_UNDER_PROVEN_DB = 6;
+/** Under this a steady sound is more likely the room than a voice, and only the floor decides. */
+const SUSTAINED_MIN_LUFS = -35;
+/**
+ * The proven level follows a louder voice up, and a quieter one down, this
+ * fast, and only while the voice sings: it must not sink through an
+ * instrumental until the speaker's own sound counts as the voice.
+ */
+const PROVEN_RISE_DB_PER_SECOND = 3;
+const PROVEN_FALL_DB_PER_SECOND = 0.1;
 /** Below this the song is a gap or a fade, not something to balance against. */
 const SONG_PRESENT_LUFS = -60;
 
@@ -90,7 +108,8 @@ const finite = (value: number | null): value is number => value !== null && Numb
 /**
  * Whether a voice is singing, from its momentary loudness against its own
  * floor. The floor follows quiet moments down at once and creeps up through
- * continuous sound.
+ * continuous sound. Once a level has proven to be singing, a voice that stays
+ * near it is singing however long it goes without a quiet moment.
  */
 export class SingingGate {
   private floorLufs: number | null = null;
@@ -98,6 +117,8 @@ export class SingingGate {
   /** No quiet moment has confirmed the floor yet. */
   private provisional = false;
   private singingNow = false;
+  /** About how loud this voice sings, from moments that stood over a confirmed floor. */
+  private provenLufs: number | null = null;
 
   get singing() {
     return this.singingNow;
@@ -128,11 +149,29 @@ export class SingingGate {
       const rise = this.provisional ? PROVISIONAL_FLOOR_RISE_DB_PER_SECOND : FLOOR_RISE_DB_PER_SECOND;
       this.floorLufs += (rise * elapsedMs) / 1000;
     }
-    this.singingNow = momentaryLufs > Math.max(this.floorLufs + SINGING_OVER_FLOOR_DB, SINGING_MIN_LUFS);
+    const overFloor = momentaryLufs > Math.max(this.floorLufs + SINGING_OVER_FLOOR_DB, SINGING_MIN_LUFS);
     // Something heard as not singing means the floor has caught up with what
     // this Mic sounds like quiet: the guess is over.
-    if (!this.singingNow) this.provisional = false;
+    if (!overFloor) this.provisional = false;
+    this.singingNow = overFloor || this.sustained(momentaryLufs);
+    this.learnProven(momentaryLufs, elapsedMs);
     return this.singingNow;
+  }
+
+  private sustained(momentaryLufs: number) {
+    return this.provenLufs !== null
+      && momentaryLufs > Math.max(this.provenLufs - SUSTAINED_UNDER_PROVEN_DB, SUSTAINED_MIN_LUFS);
+  }
+
+  private learnProven(momentaryLufs: number, elapsedMs: number) {
+    if (!this.singingNow || this.provisional) return;
+    this.provenLufs = this.provenLufs === null
+      ? momentaryLufs
+      : this.provenLufs + clamp(
+        momentaryLufs - this.provenLufs,
+        (-PROVEN_FALL_DB_PER_SECOND * elapsedMs) / 1000,
+        (PROVEN_RISE_DB_PER_SECOND * elapsedMs) / 1000,
+      );
   }
 
   /** A new voice. `floorHintLufs` is the floor this Mic was last heard with, if any. */
@@ -141,12 +180,14 @@ export class SingingGate {
     this.hintLufs = floorHintLufs;
     this.provisional = false;
     this.singingNow = false;
+    this.provenLufs = null;
   }
 
-  /** The Mic's gain moved by `db`: its floor moves with it. */
+  /** The Mic's gain moved by `db`: its floor and singing level move with it. */
   shift(db: number) {
     if (this.floorLufs !== null) this.floorLufs += db;
     if (this.hintLufs !== null) this.hintLufs += db;
+    if (this.provenLufs !== null) this.provenLufs += db;
   }
 }
 

@@ -29,6 +29,7 @@ function timeline(chimesAtMs: number[], generation: number | null, totalMs = 6_0
 function fixture({
   bChimesAtMs = [] as number[], robotChimesAtMs = [] as number[],
   backingLatencyMs = 40 as number | null, robotAvailable = true,
+  sendClockMs = undefined as (() => number) | undefined,
 } = {}) {
   const b = timeline(bChimesAtMs, 7);
   const robot = timeline(robotChimesAtMs, null);
@@ -45,6 +46,7 @@ function fixture({
     robotAvailable: () => robotAvailable,
     sendSecondary: ({ requestId }) => { sentB.push(requestId); return true; },
     sendRobot: ({ requestId }) => { sentRobot.push(requestId); return true; },
+    sendClockMs,
   });
   return { probe, sentB, sentRobot, b, kept };
 }
@@ -83,6 +85,21 @@ test('with no Robot leg yet, the Robot plays first and its path is kept for the 
   f.probe.tick(400);
   assert.equal(f.probe.state, 'measured', JSON.stringify(f.probe.status()));
   assert.ok(Math.abs(f.probe.advanceMs(0, 1)! - 90) < 4);
+});
+
+test("the time spent locating the Robot's notes is not read as B's request travelling", () => {
+  // As above, but the tick at 150 spends 30 ms on the Robot's notes, so B is
+  // asked at 180. Answered at 300, B's notes were due at 180 + 60 + 300 = 540;
+  // they land at 690: 150 ms. Dated from 150 the path would read 165 ms.
+  let clockMs = 0;
+  const f = fixture({ backingLatencyMs: null, robotChimesAtMs: [410], bChimesAtMs: [690], sendClockMs: () => clockMs });
+  f.probe.begin('b:7', 0);
+  f.probe.robotPlayed({ requestId: f.sentRobot[0] }, 100);
+  clockMs = 180;
+  f.probe.tick(150);
+  f.probe.played({ requestId: f.sentB[0], generation: 7 }, 300);
+  f.probe.tick(400);
+  assert.ok(Math.abs(f.probe.micLatencyMs! - 150) < 3, `${f.probe.micLatencyMs}`);
 });
 
 test('no Robot leg and no Robot: fails at once instead of waiting', () => {

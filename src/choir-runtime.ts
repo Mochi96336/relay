@@ -262,6 +262,7 @@ export class ChoirRuntime {
         return true;
       },
       sendRobot: deps.robot.playProbe,
+      sendClockMs: () => performance.now(),
       retireLeg: (side, requestId) => {
         if (side === 'backing') deps.robot.cancelProbe(requestId);
         else {

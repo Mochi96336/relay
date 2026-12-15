@@ -1184,6 +1184,7 @@ const bootProbe = new BootProbeCoordinator({
     return owner !== null && (youtubeTimeline.leaderIdentity()?.participantId === owner
       || youtubeTimeline.handoffTarget()?.participantId === owner);
   },
+  sendClockMs: () => performance.now(),
   send: (target, request) => {
     const socket = target === 'mic' ? micRuntime.publisher : sourceRuntime.socket;
     if (socket) sendJson(socket, request);

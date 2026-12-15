@@ -137,7 +137,7 @@ for (const [name, length, gap, advance, complete, crossfade] of [
       sampleRate: 1000, frameSamples: 20, startSample: 0,
       previousAdvanceSamplesExact: 0, appliedAdvanceMs: 0,
       runtimeCalibrationSlewFraction: .01, readHeadCrossfadeMs: 5,
-    }, 0, { mayWait: false, canKeepReading: () => true, quiet: () => false });
+    }, 0, { mayWait: false, canKeepReading: () => true, peakDb: () => 0 });
     state.micTrack.readHead.emittedFrame(history, 0, complete);
     assert.equal(state.micTrack.edge.replacementActive, false);
     assert.equal(state.planMicRead(2).canCrossfadeReadHeadJump, crossfade);

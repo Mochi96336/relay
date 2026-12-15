@@ -7,12 +7,13 @@ export type AlignmentState = {
 };
 export type MicCalibrationAuthority = Readonly<{ revision: number; kind: 'none' | 'content' | 'boot-probe' }>;
 export type MicReadHeadEvent =
-  | { kind: 'jump'; fromMs: number; toMs: number; waitedMs: number; quiet: boolean;
+  | { kind: 'jump'; fromMs: number; toMs: number; waitedMs: number; quiet: boolean; peakDb: number;
       moved: Partial<Record<keyof AlignmentState | 'frontierCorrectionMs', number | null>> }
   | { kind: 'walk-start' | 'walk-end' | 'walk-cancel'; what: 'calibration' | 'network'; fromMs: number; toMs: number };
 
 type EmittedAlignment = AlignmentState & { frontierCorrectionSamples: number };
-type JumpState = { kind: 'following' } | { kind: 'waiting'; frames: number; targetMs: number };
+type JumpState = { kind: 'following' }
+  | { kind: 'waiting'; frames: number; targetMs: number; quietestDb: number; loudestDb: number };
 type ReadMotion = ReturnType<typeof classifyMicReadMotion>;
 type ReadHeadInput = Omit<MicReadMotionInput, 'previouslyEmittedAdvanceSamples' | 'lastEmittedMicFrameComplete'>;
 export type MicReadHeadFrame = ReadMotion & {
@@ -23,6 +24,15 @@ export type MicReadHeadFrame = ReadMotion & {
   waiting: boolean;
   jump: Extract<MicReadHeadEvent, { kind: 'jump' }> | null;
 };
+
+/** Both legs of a jump this quiet after gain: nothing to hear, so it goes at once. */
+const QUIET_PEAK_DB = -40;
+/** How long a wait listens before it settles for the quietest moment this voice offers. */
+const QUIETEST_AFTER_MS = 1_000;
+const QUIETEST_MARGIN_DB = 1;
+/** How far under the loudest moment of the wait it has to be, unless it is soft anyway. */
+const QUIETEST_DIP_DB = 6;
+const SOFT_PEAK_DB = -30;
 
 /**
  * One singer's correction lifecycle. Requests, walk targets, quiet waits and
@@ -199,7 +209,8 @@ export class MicReadHead {
   plan(input: ReadHeadInput, frontierCorrectionSamples: number, safety: {
     mayWait: boolean;
     canKeepReading(): boolean;
-    quiet(from: number, to: number, samples: number): boolean;
+    /** The louder leg's peak, dBFS after gain. */
+    peakDb(from: number, to: number, samples: number): number;
   }): MicReadHeadFrame {
     const motionInput = { ...input,
       previouslyEmittedAdvanceSamples: this.advance,
@@ -211,21 +222,32 @@ export class MicReadHead {
     // a held note forever by restarting the quiet-wait budget on every report.
     const continuing = this.jump.kind === 'waiting'
       && Math.abs(input.appliedAdvanceMs - this.jump.targetMs) <= this.options.walkLimitMs;
-    const waitedFrames = continuing && this.jump.kind === 'waiting' ? this.jump.frames : 0;
+    const wait = continuing && this.jump.kind === 'waiting' ? this.jump : null;
+    const waitedFrames = wait?.frames ?? 0;
     const waitedMs = waitedFrames * this.options.frameMs;
-    const quiet = () => safety.quiet(Math.floor(input.startSample + (this.advance ?? 0)), motion.micReadStart, motion.crossfadeSamples);
     let jump: MicReadHeadFrame['jump'] = null;
     let waiting = false;
     if (motion.readHeadJumped && this.advance !== null) {
-      const isQuiet = quiet();
-      if (safety.mayWait && waitedMs < this.options.jumpQuietWaitMs && safety.canKeepReading() && !isQuiet) {
+      const peakDb = Math.max(-96, safety.peakDb(
+        Math.floor(input.startSample + (this.advance ?? 0)), motion.micReadStart, motion.crossfadeSamples));
+      const isQuiet = peakDb < QUIET_PEAK_DB;
+      // A raised Mic's room noise, or a song's bleed, never falls under a fixed
+      // level, and the jump then went at the deadline, wherever the voice was.
+      // A held note has no dip, so it still waits.
+      const isQuietest = wait !== null && waitedMs >= QUIETEST_AFTER_MS
+        && peakDb <= wait.quietestDb + QUIETEST_MARGIN_DB
+        && (peakDb < SOFT_PEAK_DB || peakDb <= wait.loudestDb - QUIETEST_DIP_DB);
+      if (safety.mayWait && waitedMs < this.options.jumpQuietWaitMs && safety.canKeepReading()
+        && !isQuiet && !isQuietest) {
         this.jump = { kind: 'waiting', frames: waitedFrames + 1,
-          targetMs: continuing && this.jump.kind === 'waiting' ? this.jump.targetMs : input.appliedAdvanceMs };
+          targetMs: wait?.targetMs ?? input.appliedAdvanceMs,
+          quietestDb: Math.min(wait?.quietestDb ?? peakDb, peakDb),
+          loudestDb: Math.max(wait?.loudestDb ?? peakDb, peakDb) };
         waiting = true;
         motion = classifyMicReadMotion({ ...motionInput, appliedAdvanceMs: this.ms(this.advance) });
       } else {
         jump = { kind: 'jump', fromMs: this.ms(this.advance), toMs: this.ms(motion.advanceSamples),
-          waitedMs, quiet: isQuiet, moved: this.moved(frontierCorrectionSamples) };
+          waitedMs, quiet: isQuiet, peakDb: Math.round(peakDb), moved: this.moved(frontierCorrectionSamples) };
         this.jump = { kind: 'following' };
       }
     } else this.jump = { kind: 'following' };

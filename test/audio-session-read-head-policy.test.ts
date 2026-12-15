@@ -10,13 +10,13 @@ const TONE_HZ = 500;
 const TONE_AMPLITUDE = 8_000;
 const PERIOD_SAMPLES = RATE / TONE_HZ;
 
-/** A 500 Hz tone, silent over `silence` (seconds on the Mic's own timeline). */
-function voice(seconds: number, silence: [number, number] | null = null) {
+/** A 500 Hz tone, down to `floor` over `silence` (seconds on the Mic's own timeline). */
+function voice(seconds: number, silence: [number, number] | null = null, floor = 0) {
   const pcm = Buffer.alloc(seconds * RATE * 2);
   for (let index = 0; index < seconds * RATE; index += 1) {
     const at = index / RATE;
     const quiet = silence !== null && at >= silence[0] && at < silence[1];
-    const value = quiet ? 0 : Math.round(TONE_AMPLITUDE * Math.sin((2 * Math.PI * TONE_HZ * index) / RATE));
+    const value = Math.round((quiet ? floor : TONE_AMPLITUDE) * Math.sin((2 * Math.PI * TONE_HZ * index) / RATE));
     pcm.writeInt16LE(value, index * 2);
   }
   return pcm;
@@ -99,6 +99,36 @@ test('a jump that finds no pause goes anyway once the wait runs out, and says so
     jumps[0]!.kind === 'jump' && [jumps[0]!.quiet, jumps[0]!.waitedMs],
     [false, 3_000],
   );
+});
+
+/** When a 30 ms move asked for at 2 s is heard, and how loud the voice was there. */
+function jumpOver(pcm: Buffer) {
+  const session = makeSession(pcm);
+  run(session, 300, (frame) => {
+    if (frame === 100) session.setAlignment({ calibratedMicLagMs: 130 });
+  });
+  const jumps = session.drainMicReadHeadEvents().filter((event) => event.kind === 'jump');
+  assert.equal(jumps.length, 1, JSON.stringify(jumps));
+  const { waitedMs, quiet, peakDb } = jumps[0] as Extract<typeof jumps[number], { kind: 'jump' }>;
+  return { waitedMs, quiet, peakDb };
+}
+
+test('a Mic whose own noise is never quiet moves after a second, not at the deadline', () => {
+  // -32 dBFS of room noise throughout: over the fixed level, and nothing softer to wait for.
+  const jump = jumpOver(voice(8, [0, 8], 800));
+  assert.deepEqual(jump, { waitedMs: 1_000, quiet: false, peakDb: -32 });
+});
+
+test('a pause over loud bleed is taken, though it is not quiet', () => {
+  const jump = jumpOver(voice(8, [3.8, 4.3], 1_600));
+  assert.equal(jump.quiet, false);
+  assert.equal(jump.peakDb, -26);
+  assert.ok(jump.waitedMs > 1_000 && jump.waitedMs < 2_000, JSON.stringify(jump));
+});
+
+test('a dip too small to be a pause is not taken', () => {
+  const jump = jumpOver(voice(8, [3.8, 4.3], 6_000));
+  assert.deepEqual(jump, { waitedMs: 3_000, quiet: false, peakDb: -12 });
 });
 
 test('a small live correction walks at 0.2% of a frame per frame', () => {

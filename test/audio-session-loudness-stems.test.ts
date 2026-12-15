@@ -133,6 +133,38 @@ test('with the voice compressor and the output level on, the room still never cl
   assert.ok(output!.gainDb !== 0, `the output level moved (${output!.gainDb})`);
 });
 
+test('a Mic turned up far too hot no longer sings into the limiter, and turning it down is heard at once', () => {
+  const session = new AudioSession({
+    sampleRate: RATE, frameMs: 20, prebufferMs: 0, backingGain: 0.65, retentionMs: 5_000, voiceCompressor: true,
+  });
+  session.setMicGainDb(30);
+  session.setMicExpected(true);
+  session.start(0);
+  const turnedDownMs = 8_000;
+  let heavy = 0, samples = 0;
+  for (let ms = 0; ms < 10_000; ms += 20) {
+    const first = (ms / 1000) * RATE;
+    const ahead = first + FRAME_SAMPLES;
+    // Singing that reaches 12 dB past full scale at this gain.
+    for (const at of ms === 0 ? [0, ahead] : [ahead]) {
+      session.ingestMic(tone(at, 440, at < RATE ? -90 : at % RATE < RATE / 2 ? -18 : -30), RATE, ms);
+    }
+    if (ms === turnedDownMs) {
+      const before = session.dynamicsStatus().compressor!.trimDb;
+      assert.ok(before > 10, `the trim holds the voice down (${before})`);
+      session.setMicGainDb(20);
+      assert.ok(Math.abs(session.dynamicsStatus().compressor!.trimDb - (before - 10)) < 0.11,
+        'a lower gain takes its part of the trim off with it');
+    }
+    session.drain((_frame, evidence) => {
+      if (ms < 4_000) return;
+      heavy += evidence.heavyLimitedSamples ?? 0;
+      samples += FRAME_SAMPLES;
+    }, ms, 1);
+  }
+  assert.ok(heavy / samples < 0.1, `held down 3 dB or more ${(100 * heavy / samples).toFixed(0)}% of the time`);
+});
+
 /**
  * A quiet singer, then a loud one: with the Mic down for a second between
  * them, or handed straight over. PCM arrives as it would live, a frame ahead.

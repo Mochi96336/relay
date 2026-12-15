@@ -95,3 +95,30 @@ test('off, it is exactly unity; a new capture learns its voice again', () => {
   compressor.reset();
   assert.equal(compressor.status().singingDbfs, null);
 });
+
+test('a voice too hot for its limiter is brought down to the ceiling, whatever the Mic gain', () => {
+  const levelAfter = (gainDb: number) => {
+    const compressor = new VoiceCompressor(RATE);
+    const input = phrases(45).map((x) => x * 10 ** (gainDb / 20));
+    return { ...phraseLevels(input.map((x) => x * compressor.gainFor(x)), 20), trimDb: compressor.trimDb };
+  };
+  const right = levelAfter(0);
+  assert.equal(right.trimDb, 0, 'a voice under the ceiling is left alone');
+  const hot = levelAfter(12), hotter = levelAfter(24);
+  assert.ok(hot.trimDb > 0);
+  assert.ok(Math.abs(hotter.trimDb - hot.trimDb - 12) < 0.1, 'every dB past the ceiling comes off');
+  assert.ok(Math.abs(hotter.loud - hot.loud) < 0.1, 'the voice reaches the limiter at one level');
+  assert.ok(Math.abs(hotter.gap - hot.gap) < 0.1, 'and the noise between its lines is no higher');
+  assert.ok(hot.loud > right.loud, 'still louder than the voice under the ceiling');
+});
+
+test('a Mic gain moved mid-song moves the trim with it at once', () => {
+  const compressor = new VoiceCompressor(RATE);
+  for (const x of phrases(45)) compressor.gainFor(x * 10 ** (20 / 20));
+  const before = compressor.trimDb;
+  assert.ok(before > 10);
+  compressor.micGainChanged(-5);
+  assert.ok(Math.abs(compressor.trimDb - (before - 5)) < 1e-9, String(compressor.trimDb));
+  compressor.micGainChanged(-30);
+  assert.equal(compressor.trimDb, 0, 'turned down under the ceiling, nothing is taken off');
+});

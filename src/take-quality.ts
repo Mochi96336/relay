@@ -49,6 +49,8 @@ export type TakeQualityFrameState = {
   appliedCalibrationKind?: 'none' | 'content' | 'boot-probe';
   /** Which estimate placed the voice when no measurement applied. */
   estimateSource?: 'sample-song' | 'transport';
+  /** Whether the room's song says it is playing. Left out, silence is no evidence. */
+  songPlaying?: boolean;
 };
 
 /** Immutable admission snapshot; per-frame provenance follows the live mix. */
@@ -98,6 +100,14 @@ export type TakeQualityEvidence = {
   micUnavailableMs: number;
   backingUnavailableSamples: number;
   backingUnavailableMs: number;
+  /**
+   * How long the song was playing in the room while its audio arrived as
+   * digital silence: the Robot's player had stopped and the capture had not.
+   * Only stretches of `BACKING_SILENCE_MIN_MS` or more count. Absent on Takes
+   * recorded before it was measured.
+   */
+  backingSilentSamples?: number;
+  backingSilentMs?: number;
   networkEstimateSamples: number;
   networkEstimateMs: number;
   /**
@@ -217,6 +227,14 @@ export type TakeQualityAssessment = {
 
 const DEGRADED_DURATION_MS = 250;
 const DEGRADED_CLIPPING_MS = 20;
+/**
+ * On 2026-12-24 the Robot's player died in three Takes, leaving 7 to 68 s of
+ * exact zeros, and nothing in their quality said so. The other four had no
+ * such stretch as long as half a second. A song may hold a real pause, so a
+ * short stretch is not counted, and only a long one degrades the Take.
+ */
+export const BACKING_SILENCE_MIN_MS = 3_000;
+const DEGRADED_BACKING_SILENCE_MS = 10_000;
 
 /**
  * Fallback for how far the applied alignment may sit from the mapping before a
@@ -297,6 +315,15 @@ export function assessTakeQuality(evidence: TakeQualityEvidence): TakeQualityAss
     'backing-unavailable',
     evidence.backingUnavailableMs,
     'Backing audio was unavailable in the mixed samples recorded by this Take.',
+  );
+  // The existing code, not a new one: a Relay that does not know an issue code
+  // discards the Take's whole metadata, title and singer included.
+  addDurationIssue(
+    issues,
+    'backing-unavailable',
+    evidence.backingSilentMs ?? 0,
+    'The song was playing in the room, but its audio arrived silent for part of this Take.',
+    DEGRADED_BACKING_SILENCE_MS,
   );
   addDurationIssue(
     issues,
@@ -509,6 +536,9 @@ export class TakeQualityTracker {
   private secondaryStarvedSamples = 0;
   private micUnavailableSamples = 0;
   private backingUnavailableSamples = 0;
+  private backingSilentSamples = 0;
+  /** The stretch of silence in progress, counted once it is long enough. */
+  private backingSilentRunSamples = 0;
   private networkEstimateSamples = 0;
   private sampleSongEstimateSamples = 0;
   private bootProbeAlignedSamples = 0;
@@ -555,6 +585,7 @@ export class TakeQualityTracker {
       this.backingStarvedSamples += audio.backingStarvedSamples;
       if (audio.backingStarvedSamples > 0) this.backingStarvedFrames += 1;
       this.backingUnavailableSamples += audio.backingUnavailableSamples;
+      this.observeBackingSilence(sampleCount, state.songPlaying === true && audio.backingDigitalSilence === true);
     }
 
     this.clippedSamples += audio.clippedSamples;
@@ -590,6 +621,18 @@ export class TakeQualityTracker {
         }
       }
     }
+  }
+
+  private observeBackingSilence(sampleCount: number, silent: boolean) {
+    if (!silent) {
+      this.backingSilentRunSamples = 0;
+      return;
+    }
+    const minimum = (this.options.sampleRate * BACKING_SILENCE_MIN_MS) / 1000;
+    const before = this.backingSilentRunSamples;
+    this.backingSilentRunSamples += sampleCount;
+    if (this.backingSilentRunSamples < minimum) return;
+    this.backingSilentSamples += before < minimum ? this.backingSilentRunSamples : sampleCount;
   }
 
   /** Records the timing the Take started with; only the first call counts. */
@@ -637,6 +680,8 @@ export class TakeQualityTracker {
       micUnavailableMs: toMs(this.micUnavailableSamples),
       backingUnavailableSamples: this.backingUnavailableSamples,
       backingUnavailableMs: toMs(this.backingUnavailableSamples),
+      backingSilentSamples: this.backingSilentSamples,
+      backingSilentMs: toMs(this.backingSilentSamples),
       networkEstimateSamples: this.networkEstimateSamples,
       networkEstimateMs: toMs(this.networkEstimateSamples),
       sampleSongEstimateSamples: this.sampleSongEstimateSamples,

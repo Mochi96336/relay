@@ -411,3 +411,17 @@ test('each frame says whether a Mic was up, so a Take can tell the song alone fr
   assert.equal(songAlone.micExpectedSamples, 0);
   assert.equal(micUp.micExpectedSamples, FRAME_SAMPLES);
 });
+
+test('song audio that arrives whole but entirely zero is digital silence; missing audio is not', () => {
+  const session = makeSession();
+  session.setBackingExpected(true);
+  session.start(0);
+  session.ingestBacking(frame(0, 0), RATE, 0);
+  session.ingestBacking(frame(FRAME_SAMPLES, 1), RATE, 0);
+
+  assert.equal(drainOne(session, 0).backingDigitalSilence, true);
+  assert.equal(drainOne(session, 20).backingDigitalSilence, undefined, 'the quietest sample is not silence');
+  const missing = drainOne(session, 40);
+  assert.ok(missing.backingStarvedSamples > 0);
+  assert.equal(missing.backingDigitalSilence, undefined, 'starvation is already counted as itself');
+});

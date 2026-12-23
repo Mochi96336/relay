@@ -53,6 +53,25 @@ type RobotContentTransitionRangeEvidence = {
   frontierMissingSamples: number;
 };
 
+/**
+ * How a transition began or ended, for the journal only. A degraded one is
+ * reported through `onDegraded` instead, so every transition that starts has
+ * exactly one end: committed, replaced, cleared or degraded.
+ */
+export type RobotContentTransitionEvent = {
+  event: 'started' | 'committed' | 'replaced' | 'cleared';
+  /** A confirmed content calibration was at stake, not only unfinished evidence. */
+  confirmedAuthority: boolean;
+  seekJumpMs: number;
+  /** Since the first of the transitions this one carries evidence from. */
+  ageMs: number;
+  windows: number;
+  workerFailures: number;
+  lastVerdict: RobotContentTransitionBounds['lastVerdict'];
+  /** The PCM boundary was proven, but the evidence collected around it was not kept. */
+  discardedEvidence: boolean;
+};
+
 export type RobotContentTransitionRuntimeHost = {
   context: () => RobotContentTransitionContext;
   currentDeltaMs: () => number | null;
@@ -65,6 +84,7 @@ export type RobotContentTransitionRuntimeHost = {
   transitionEvidence: (maxSamples: number) => RobotContentTransitionEvidence | null;
   commit: (plan: RobotContentTransitionCommitPlan, nowMs: number) => boolean;
   onDegraded?: (status: ReturnType<typeof robotContentTransitionBoundsStatus>) => void;
+  onEvent?: (event: RobotContentTransitionEvent) => void;
 };
 
 export type RobotContentTransitionRuntimeOptions = {
@@ -205,12 +225,36 @@ export class RobotContentTransitionRuntime {
     };
   }
 
-  clear() {
+  clear(nowMs = this.now()) {
+    this.retire('cleared', nowMs);
+  }
+
+  /** A degraded transition has already been reported, so retiring it is silent. */
+  private retire(event: 'replaced' | 'cleared', nowMs: number) {
+    const state = this.state;
     this.revision += 1;
     this.abortController?.abort();
     this.abortController = null;
     this.pendingBoundary = null;
     this.state = null;
+    if (state !== null && state.bounds.phase === 'verifying') this.report(event, state, nowMs);
+  }
+
+  private report(
+    event: RobotContentTransitionEvent['event'],
+    state: RobotContentTransitionState,
+    nowMs: number,
+  ) {
+    this.host.onEvent?.({
+      event,
+      confirmedAuthority: state.confirmedReferenceLagMs !== null,
+      seekJumpMs: Math.round(state.seekJumpMs),
+      ageMs: Math.max(0, Math.round(nowMs - state.bounds.startedAtMs)),
+      windows: state.bounds.windowsStarted,
+      workerFailures: state.bounds.workerFailures,
+      lastVerdict: state.bounds.lastVerdict,
+      discardedEvidence: state.discardWorkingEvidenceOnCommit,
+    });
   }
 
   clearPendingBoundary() {
@@ -249,7 +293,7 @@ export class RobotContentTransitionRuntime {
       samples: new Int16Array(chunk.samples),
     })) ?? [];
 
-    this.clear();
+    this.retire('replaced', nowMs);
     const state: RobotContentTransitionState = {
       revision: this.revision,
       context: { ...input.context },
@@ -276,6 +320,7 @@ export class RobotContentTransitionRuntime {
       chunks: carriedChunks,
     };
     this.state = state;
+    this.report('started', state, nowMs);
 
     if (input.confirmedReferenceLagMs !== null) {
       state.preRawLagMs = input.confirmedReferenceLagMs
@@ -457,7 +502,7 @@ export class RobotContentTransitionRuntime {
       // publisher-frame call stack that established the new generation, so an
       // already-started worker is aborted before its Promise callback can
       // publish a stale verdict or keep post-seek PCM quarantined.
-      this.clear();
+      this.clear(nowMs);
       return;
     }
     this.maybeAnalyze(nowMs);
@@ -542,6 +587,7 @@ export class RobotContentTransitionRuntime {
     this.abortController = null;
     this.pendingBoundary = null;
     this.state = null;
+    this.report('committed', state, nowMs);
     return true;
   }
 

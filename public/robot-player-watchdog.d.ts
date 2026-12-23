@@ -23,3 +23,4 @@ export function trimReloadHistory(history: number[], nowMs: number): number[];
 export function reloadBudgetAvailable(history: number[], nowMs: number): boolean;
 export function playerLoadedFromMirrorState(text: unknown): boolean;
 export function playerErrorCodeFromState(text: unknown): number | null;
+export function firstPageReloadDue(input: { done: boolean; playerAgeMs: number }): boolean;

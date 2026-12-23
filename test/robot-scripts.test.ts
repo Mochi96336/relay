@@ -197,32 +197,35 @@ describe('robot-source launcher', { skip: FLOCK_SKIP }, () => {
   });
 
   /**
-   * Nobody watches this screen; only its audio leaves the machine. Rendering a
+   * Nobody watches this window; only its audio leaves the machine. Rendering a
    * desktop-sized player in software costs decode headroom the player position
    * is measured against, and that measurement is what the mixer aligns the
-   * microphone to.
+   * microphone to. The screen stays desktop-sized all the same: YouTube stops
+   * the media of a window that fills its screen after 60 seconds.
    */
-  test('renders the unseen player on a small screen by default', () => {
+  test('renders the unseen player in a small window on a normal screen', () => {
     const { env, state } = mockedEnvironment();
     const result = run('robot-source.sh', { ...env, RELAY_INFRA_KEY: 'ab'.repeat(32) });
 
     assert.ifError(result.error);
     const browserArguments = readFileSync(path.join(state, 'browser-arguments'), 'utf8');
-    assert.match(browserArguments, /-screen 0 480x360x24/);
-    assert.match(browserArguments, /--window-size=480,360/);
+    assert.match(browserArguments, /-screen 0 1920x1080x24/);
+    assert.match(browserArguments, /^--window-size=500,420$/m);
+    assert.match(browserArguments, /^--window-position=120,80$/m);
   });
 
-  test('an operator can choose the screen, and the window follows it', () => {
+  test('an operator can choose the screen and the window', () => {
     const { env, state } = mockedEnvironment();
     const result = run('robot-source.sh', {
       ...env,
       RELAY_INFRA_KEY: 'ab'.repeat(32),
-      RELAY_ROBOT_SCREEN: '640x480x24',
+      RELAY_ROBOT_SCREEN: '1280x720x24',
+      RELAY_ROBOT_WINDOW: '640x480',
     });
 
     assert.ifError(result.error);
     const browserArguments = readFileSync(path.join(state, 'browser-arguments'), 'utf8');
-    assert.match(browserArguments, /-screen 0 640x480x24/);
+    assert.match(browserArguments, /-screen 0 1280x720x24/);
     assert.match(browserArguments, /--window-size=640,480/);
   });
 
@@ -236,6 +239,14 @@ describe('robot-source launcher', { skip: FLOCK_SKIP }, () => {
 
     assert.equal(result.status, 1);
     assert.match(result.stderr, /RELAY_ROBOT_SCREEN must look like WIDTHxHEIGHTxDEPTH/);
+  });
+
+  test('rejects a window size Chromium would not understand', () => {
+    const { env } = mockedEnvironment();
+    const result = run('robot-source.sh', { ...env, RELAY_INFRA_KEY: 'ab'.repeat(32), RELAY_ROBOT_WINDOW: '500' });
+
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /RELAY_ROBOT_WINDOW must look like WIDTHxHEIGHT/);
   });
 });
 

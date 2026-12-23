@@ -14,12 +14,15 @@ CAPTURE_RATE="${RELAY_BACKING_SAMPLE_RATE:-48000}"
 # boot calibration measured as 2110 ms of backing latency and the mixer then
 # had to correct for. It is buffering, not load: the Pi sat at 0.9 with four cores.
 CAPTURE_LATENCY_MS="${RELAY_BACKING_CAPTURE_LATENCY_MS:-40}"
-# Nothing ever looks at this screen; only its audio leaves the machine. Left at
-# the xvfb-run default the robot renders a desktop-sized YouTube player entirely
-# in software - this host blocklists WebGL and has no working Vulkan - and the
-# decode load shows up as jitter in the player position the mixer aligns to.
-# Small enough to be cheap, large enough that YouTube still serves a real player.
-SCREEN_GEOMETRY="${RELAY_ROBOT_SCREEN:-480x360x24}"
+# Nothing ever looks at this window; only its audio leaves the machine. A
+# desktop-sized one renders the YouTube player entirely in software - this host
+# blocklists WebGL and has no working Vulkan - and the decode load shows up as
+# jitter in the player position the mixer aligns to. So the window is small.
+# The screen around it is not: a window that fills its screen is what a headless
+# browser looks like, and YouTube then stops the media after 60 seconds (player
+# error 5). An empty screen costs memory only, about 8 MB at this size.
+SCREEN_GEOMETRY="${RELAY_ROBOT_SCREEN:-1920x1080x24}"
+WINDOW_GEOMETRY="${RELAY_ROBOT_WINDOW:-500x420}"
 created_module=""
 parec_pid=""
 backing_pid=""
@@ -97,11 +100,11 @@ fi
 [[ "$CAPTURE_LATENCY_MS" =~ ^[0-9]+$ ]] && ((10#$CAPTURE_LATENCY_MS >= 5 && 10#$CAPTURE_LATENCY_MS <= 2000)) \
   || die "RELAY_BACKING_CAPTURE_LATENCY_MS must be an integer from 5 to 2000"
 [[ "$SCREEN_GEOMETRY" =~ ^[0-9]+x[0-9]+x[0-9]+$ ]] \
-  || die "RELAY_ROBOT_SCREEN must look like WIDTHxHEIGHTxDEPTH, for example 480x360x24"
-# Chromium wants WIDTH,HEIGHT; without it the window keeps its own default size
-# and renders a viewport larger than the screen it was given.
-WINDOW_SIZE="${SCREEN_GEOMETRY%x*}"
-WINDOW_SIZE="${WINDOW_SIZE/x/,}"
+  || die "RELAY_ROBOT_SCREEN must look like WIDTHxHEIGHTxDEPTH, for example 1920x1080x24"
+[[ "$WINDOW_GEOMETRY" =~ ^[0-9]+x[0-9]+$ ]] \
+  || die "RELAY_ROBOT_WINDOW must look like WIDTHxHEIGHT, for example 500x420"
+# Chromium wants WIDTH,HEIGHT.
+WINDOW_SIZE="${WINDOW_GEOMETRY/x/,}"
 [[ "${RELAY_INFRA_KEY:-}" =~ ^[0-9a-f]{64}$ ]] \
   || die "RELAY_INFRA_KEY must be a 64-character lowercase hexadecimal secret"
 
@@ -150,6 +153,7 @@ encoded_infra_key="$(node -e 'process.stdout.write(encodeURIComponent(process.ar
 source_url+="#infra=$encoded_infra_key"
 log "opening http://localhost:${PORT}/source.html?robot=1 with audio routed to $SINK_NAME at $CAPTURE_RATE Hz / ${CAPTURE_LATENCY_MS} ms on a ${SCREEN_GEOMETRY} screen${RELAY_KEY:+ (authenticated)}"
 PULSE_SINK="$SINK_NAME" xvfb-run -a -s "-screen 0 $SCREEN_GEOMETRY" "$CHROMIUM_BIN" \
+  --window-position=120,80 \
   --user-data-dir="$profile_dir" \
   --autoplay-policy=no-user-gesture-required \
   --window-size="$WINDOW_SIZE" \

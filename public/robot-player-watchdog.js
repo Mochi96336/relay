@@ -6,6 +6,9 @@ const NOT_READY_GRACE_MS = 15_000;
 const STALL_GRACE_MS = 12_000;
 const RELOAD_WINDOW_MS = 5 * 60_000;
 const MAX_RELOADS_PER_WINDOW = 3;
+/** Long enough for the first player to finish introducing itself to YouTube. */
+const FIRST_PAGE_MS = 5_000;
+const FIRST_PAGE_KEY = 'relay.robot-player-watchdog.first-page-done';
 const HISTORY_KEY = 'relay.robot-player-watchdog.reloads';
 
 export function decideRobotPlayerRecovery({
@@ -27,6 +30,26 @@ export function decideRobotPlayerRecovery({
   if (!playerLoaded && notReadyAgeMs >= NOT_READY_GRACE_MS) return 'youtube-player-not-ready';
   if (phonePlaying && playerLoaded && stalledForMs >= STALL_GRACE_MS) return 'youtube-player-stalled';
   return null;
+}
+
+/**
+ * YouTube often refuses the first page of a new browser profile: its media stops
+ * after 60 seconds with error 5. Measured on the Robot, 3 of 6 first pages were
+ * accepted and every one after a reload was. The Robot starts with a new profile
+ * each time, so it spends that first page before anyone sings.
+ */
+export function firstPageReloadDue({ done, playerAgeMs }) {
+  return !done && playerAgeMs >= FIRST_PAGE_MS;
+}
+
+/** False when this browser cannot remember it, which must not become a reload loop. */
+function markFirstPageDone(storage) {
+  try {
+    storage.setItem(FIRST_PAGE_KEY, '1');
+    return storage.getItem(FIRST_PAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
 }
 
 export function trimReloadHistory(history, nowMs) {
@@ -78,9 +101,21 @@ function installRobotPlayerWatchdog() {
   let lastProgressAt = performance.now();
   let lastPlayerTime = Number.NaN;
   let exhaustedReported = false;
+  let playerSince = null;
+  let firstPageDone = sessionStorage.getItem(FIRST_PAGE_KEY) === '1';
 
   const check = () => {
     const now = performance.now();
+    // The API swaps the placeholder for its iframe when the player is made.
+    if (!firstPageDone && document.querySelector('iframe#source-player')) playerSince ??= now;
+    if (firstPageReloadDue({ done: firstPageDone, playerAgeMs: playerSince === null ? 0 : now - playerSince })) {
+      firstPageDone = true;
+      if (markFirstPageDone(sessionStorage)) {
+        console.info('[robot-watchdog] first page of this browser; reloading once');
+        location.reload();
+        return;
+      }
+    }
     const stateText = stateNode.textContent ?? '';
     const detailText = detailNode.textContent ?? '';
     const mirrorText = mirrorState.textContent ?? '';

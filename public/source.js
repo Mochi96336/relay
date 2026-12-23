@@ -810,6 +810,9 @@ window.onYouTubeIframeAPIReady = () => {
         renderTimeline();
       },
       onError: (event) => {
+        // Read by the player recorder, which may look only after a retry has
+        // already cleared the error itself.
+        document.documentElement.dataset.playerError = `${Number(event.data)}@${Date.now()}`;
         playerError = Number(event.data);
         reportPlayerStatus();
         renderTimeline();

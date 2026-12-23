@@ -97,6 +97,8 @@ It:
 
 `RELAY_ROBOT_SCREEN` sizes the Xvfb screen and the Chromium window, and defaults to `480x360x24`. Nobody ever looks at this screen — only its audio leaves the machine — and a desktop-sized YouTube player rendered in software costs decode headroom on a Raspberry Pi that hosts neither WebGL nor Vulkan. That cost is not only power: it shows up as jitter in the player position the mixer aligns the microphone against. Raise it only if a site refuses to serve a real player at this size.
 
+`RELAY_ROBOT_PLAYER_RECORDER=1` records what the Robot's browser was doing when the YouTube player fails (error 5 says nothing by itself). It is off by default. The launcher then opens Chromium's DevTools on a loopback port and starts `src/robot-player-recorder-entry.ts`, which keeps the last two minutes in memory and writes one JSON file per failure to `~/.local/state/relay/robot-player-errors/` (`RELAY_ROBOT_PLAYER_RECORDER_DIR` changes it; the newest 50 are kept). A file holds buffer and playback samples, media requests with their outcome, decoder messages and the installed extension versions. URLs lose their signatures, addresses and tokens. While it is on, any process on the machine can control that browser, so turn it off when the question is answered.
+
 Run the Relay server separately before starting the launcher. Robot mode automatically arms source audio, and Chromium is launched with the autoplay policy needed for that unattended local page; no source-page gesture or extension invocation is required.
 
 ## Optional direct WebTransport microphone path

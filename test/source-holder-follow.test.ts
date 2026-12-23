@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
+import { RobotPlayerRetry } from '../public/robot-player-retry.js';
 import { functionCode, readSourceContract } from './support/source-contract.js';
 const source = readSourceContract('public/source.js');
 
@@ -14,6 +15,7 @@ function follower(current: number) {
     robotSuperseded: false, playerReady: true, armed: true, ROBOT_MODE: true,
     loadedVideoId: 'test', robotDeltaSuppressedUntil: 0,
     offsetReportedSinceSeek: true, ROBOT_DELTA_SETTLE_MS: 1000,
+    playerRetry: new RobotPlayerRetry(),
     performance: { now: () => now }, Date,
     console: { warn: (_message: string, error: unknown) => { throw error; } },
     safePlaybackRate: () => 1, safePlayerTime: () => current,
@@ -74,6 +76,7 @@ test('Robot seeks to the holder even when it is close to a drifting server clock
     robotSuperseded: false, playerReady: true, armed: true, ROBOT_MODE: true,
     loadedVideoId: 'dQw4w9WgXcQ', robotDeltaSuppressedUntil: 0,
     offsetReportedSinceSeek: true, ROBOT_DELTA_SETTLE_MS: 1000,
+    playerRetry: new RobotPlayerRetry(),
     performance: { now: () => 10000 }, Date, console,
     safePlaybackRate: () => 1, safePlayerTime: () => 220.71,
     safePlayerState: () => 1, renderTimeline: () => {},
@@ -87,4 +90,31 @@ test('Robot seeks to the holder even when it is close to a drifting server clock
   assert.equal(messages[0].toMediaTime, 214.59);
   vm.runInContext('applyTimeline();', context);
   assert.equal(seeks.length, 1, 'settling window must prevent repeated seeks');
+});
+
+test('A dead player is not sought; the song is loaded again where the room is', () => {
+  const robot = follower(20);
+  const loads: any[] = [];
+  robot.context.console = { warn: () => {} };
+  robot.context.player.loadVideoById = (video: any) => loads.push({ ...video });
+  const retry = robot.context.playerRetry as RobotPlayerRetry;
+
+  retry.noteError(5, 10000);
+  robot.context.latestTimeline.youtubeTime = 30;
+  for (const time of [10000, 10500, 10999]) robot.tick(time);
+  assert.equal(robot.messages.length, 0, 'no seek or offset is reported from a dead player');
+
+  robot.context.latestTimeline.state = 2;
+  robot.tick(11000);
+  assert.equal(loads.length, 0, 'a paused room does not start the song');
+
+  robot.context.latestTimeline.state = 1;
+  robot.tick(11250);
+  assert.deepEqual(loads, [{ videoId: 'test', startSeconds: 30 }]);
+  assert.deepEqual(robot.messages.map((m) => ({ ...m })), [{ type: 'source-seeked', reason: 'load' }]);
+  assert.equal(robot.seeks.length, 0);
+
+  retry.noteState(3, 11500);
+  robot.tick(12250);
+  assert.equal(robot.seeks.length, 1, 'once it answers, it follows the room as before');
 });

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
+import { RobotPlayerRetry } from '../public/robot-player-retry.js';
+
 test('robot backing probe loses authority before a late AudioContext resume can enter the mix', async () => {
   const source = await readFile(new URL('../public/source.js', import.meta.url), 'utf8');
 
@@ -49,6 +51,7 @@ test('the Robot keeps Choir’s pending tone through a primary status and retire
     document: { querySelector: () => node, querySelectorAll: () => [] },
     location: { search: '?robot=1', hash: '' }, URLSearchParams, performance,
     setInterval() {}, clearTimeout, console, formatTime: String, probeTimingDiagnostics: () => null,
+    RobotPlayerRetry,
   });
   const message = (payload: object) => handlers.get('message')!({ data: JSON.stringify(payload) });
   const request = (id: number) => message({ type: 'play-calibration-probe', target: 'backing', owner: 'choir', requestId: id });

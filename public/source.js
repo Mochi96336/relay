@@ -1,4 +1,5 @@
 import { probeTimingDiagnostics } from './probe-timing-diagnostics.js';
+import { RobotPlayerRetry } from './robot-player-retry.js';
 import { wsUrl } from './ws-url.js';
 import { formatTime } from './time-format.js';
 
@@ -58,6 +59,7 @@ let latestMixHealth = null;
 let loadedVideoId = null;
 let lastSeekAt = 0;
 let playerError = null;
+const playerRetry = new RobotPlayerRetry();
 // What the server last heard about this player; reset on every connection so
 // a new socket starts informed.
 let reportedPlayerStatusKey = null;
@@ -467,6 +469,7 @@ function applyTimeline() {
   try {
     if (loadedVideoId !== timeline.videoId) {
       playerError = null;
+      playerRetry.reset();
       player.cueVideoById({ videoId: timeline.videoId, startSeconds: Math.max(0, target) });
       loadedVideoId = timeline.videoId;
       reportPlayerStatus();
@@ -476,6 +479,21 @@ function applyTimeline() {
       // playback discontinuity. Only the player actually feeding Relay may
       // invalidate timing calibration.
       if (armed) send({ type: 'source-seeked', reason: 'load' });
+      renderTimeline();
+      return;
+    }
+
+    // A player that failed answers no seek: each one only told the server of a
+    // jump that never happened. Leave it alone until the song is loaded again.
+    if (armed && playerRetry.failed) {
+      const now = performance.now();
+      if (desiredState === 1 && playerRetry.take(now)) {
+        console.warn('[robot-player] HTML5 error; loading the song again', loadedVideoId);
+        player.loadVideoById({ videoId: loadedVideoId, startSeconds: Math.max(0, target) });
+        lastSeekAt = now;
+        robotDeltaSuppressedUntil = now + ROBOT_DELTA_SETTLE_MS;
+        send({ type: 'source-seeked', reason: 'load' });
+      }
       renderTimeline();
       return;
     }
@@ -806,11 +824,13 @@ window.onYouTubeIframeAPIReady = () => {
       },
       onStateChange: (event) => {
         if (Number(event.data) !== -1) playerError = null;
+        playerRetry.noteState(Number(event.data), performance.now());
         reportPlayerStatus();
         renderTimeline();
       },
       onError: (event) => {
         playerError = Number(event.data);
+        playerRetry.noteError(event.data, performance.now());
         reportPlayerStatus();
         renderTimeline();
       },

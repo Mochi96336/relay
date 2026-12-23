@@ -558,6 +558,7 @@ const robotContentTransitionRuntime = new RobotContentTransitionRuntime({
     readMicEvidence: (start, length) => session.readMicEvidence(start, length),
     transitionEvidence: (maxSamples) => calibration.transitionEvidence(maxSamples),
     commit: (plan, nowMs) => commitRobotContentTransition(plan, nowMs),
+    onEvent: (event) => console.log('[robot-content-transition]', JSON.stringify(event)),
     onDegraded: (status) => {
       console.warn(
         '[robot-content-transition] degraded fail-closed:'

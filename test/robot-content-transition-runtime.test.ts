@@ -5,6 +5,7 @@ import {
   RobotContentTransitionRuntime,
   type RobotContentTransitionCommitPlan,
   type RobotContentTransitionContext,
+  type RobotContentTransitionEvent,
 } from '../src/robot-content-transition-runtime.js';
 
 const context: RobotContentTransitionContext = {
@@ -32,6 +33,7 @@ function runtimeHarness(overrides: {
   compareHypotheses?: ConstructorParameters<typeof RobotContentTransitionRuntime>[0]['compareHypotheses'];
 } = {}) {
   let degraded: ReturnType<RobotContentTransitionRuntime['status']> | null = null;
+  const events: RobotContentTransitionEvent[] = [];
   const runtime = new RobotContentTransitionRuntime({
     sampleRate: 1_000,
     historySamples: 3_000,
@@ -58,6 +60,7 @@ function runtimeHarness(overrides: {
         ?? (() => ({ gapSamples: 0, frontierMissingSamples: 0 })),
       transitionEvidence: overrides.transitionEvidence ?? (() => null),
       commit: overrides.commit ?? (() => true),
+      onEvent: (event) => events.push(event),
       onDegraded: (status) => {
         degraded = { ...status, quarantined: true } as ReturnType<RobotContentTransitionRuntime['status']>;
       },
@@ -69,6 +72,7 @@ function runtimeHarness(overrides: {
   return {
     runtime,
     degraded: () => degraded,
+    events,
   };
 }
 
@@ -598,4 +602,68 @@ test('losing content authority entirely also refuses to inherit its classificati
   begin(null);
   const restarted = runtime.status();
   assert.equal('ageMs' in restarted ? restarted.ageMs : null, 0);
+});
+
+test('each transition reports its start and exactly one end', async () => {
+  const { runtime, events } = runtimeHarness({
+    now: () => 700,
+    compareHypotheses: async () => ({ verdict: 'post' }) as never,
+  });
+  const names = () => events.map(({ event }) => event);
+
+  beginConfirmed(runtime);
+  assert.deepEqual(events[0], {
+    event: 'started',
+    confirmedAuthority: true,
+    seekJumpMs: -500,
+    ageMs: 0,
+    windows: 0,
+    workerFailures: 0,
+    lastVerdict: null,
+    discardedEvidence: false,
+  });
+
+  beginConfirmed(runtime);
+  assert.deepEqual(names(), ['started', 'replaced', 'started']);
+
+  runtime.clear(400);
+  runtime.clear(500);
+  assert.deepEqual(names(), ['started', 'replaced', 'started', 'cleared'], 'nothing left to clear is silent');
+  assert.equal(events.at(-1)!.ageMs, 300);
+
+  events.length = 0;
+  beginConfirmed(runtime);
+  const request = runtime.requestBackingBoundary(3)!;
+  runtime.acceptBackingBoundary({
+    requestId: request.requestId,
+    generation: 3,
+    firstSampleIndex: 1_000,
+    currentBackingGeneration: 3,
+    context,
+  });
+  runtime.noteBackingFrame({
+    frameGeneration: 3,
+    firstSampleIndex: 1_000,
+    sourceSampleCount: 100,
+    sourceSampleRate: 1_000,
+    samples: new Int16Array(100).fill(10),
+    start: 1_000,
+    backingTotalSamples: 2_000,
+  }, 200);
+  await nextTurn();
+  assert.deepEqual(names(), ['started', 'committed']);
+  assert.equal(events.at(-1)!.ageMs, 600);
+  assert.equal(events.at(-1)!.windows, 1);
+  assert.equal(events.at(-1)!.lastVerdict, 'post');
+  runtime.clear();
+  assert.equal(events.length, 2, 'a committed transition is not also cleared');
+});
+
+test('a degraded transition is reported once, through onDegraded', () => {
+  const { runtime, degraded, events } = runtimeHarness();
+  beginConfirmed(runtime);
+  assert.equal(runtime.sweep(5_200), true);
+  runtime.clear(5_300);
+  assert.notEqual(degraded(), null);
+  assert.deepEqual(events.map(({ event }) => event), ['started']);
 });

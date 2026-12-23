@@ -24,6 +24,7 @@ created_module=""
 parec_pid=""
 backing_pid=""
 browser_pid=""
+recorder_pid=""
 runtime_dir=""
 lock_fd=""
 
@@ -44,12 +45,12 @@ cleanup() {
   local status=$?
   trap - EXIT INT TERM
 
-  for pid in "$browser_pid" "$backing_pid" "$parec_pid"; do
+  for pid in "$recorder_pid" "$browser_pid" "$backing_pid" "$parec_pid"; do
     if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
       kill -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
     fi
   done
-  for pid in "$browser_pid" "$backing_pid" "$parec_pid"; do
+  for pid in "$recorder_pid" "$browser_pid" "$backing_pid" "$parec_pid"; do
     if [[ -n "$pid" ]]; then
       wait "$pid" 2>/dev/null || true
     fi
@@ -149,12 +150,32 @@ fi
 encoded_infra_key="$(node -e 'process.stdout.write(encodeURIComponent(process.argv[1]))' "$RELAY_INFRA_KEY")"
 source_url+="#infra=$encoded_infra_key"
 log "opening http://localhost:${PORT}/source.html?robot=1 with audio routed to $SINK_NAME at $CAPTURE_RATE Hz / ${CAPTURE_LATENCY_MS} ms on a ${SCREEN_GEOMETRY} screen${RELAY_KEY:+ (authenticated)}"
+
+# Optional diagnosis of player failures. DevTools gives full control of this
+# browser to any local process, so the port exists only while recording is on.
+# It must be a real number: with port 0 Chromium tells every page it is
+# automated (navigator.webdriver), which could change what YouTube serves.
+recorder_flags=()
+if [[ "${RELAY_ROBOT_PLAYER_RECORDER:-0}" == 1 ]]; then
+  devtools_port="$(node -e 'const s = require("node:net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); })')"
+  recorder_flags=(--remote-debugging-address=127.0.0.1 "--remote-debugging-port=$devtools_port")
+fi
+
 PULSE_SINK="$SINK_NAME" xvfb-run -a -s "-screen 0 $SCREEN_GEOMETRY" "$CHROMIUM_BIN" \
   --user-data-dir="$profile_dir" \
   --autoplay-policy=no-user-gesture-required \
   --window-size="$WINDOW_SIZE" \
+  ${recorder_flags[@]+"${recorder_flags[@]}"} \
   "$source_url" &
 browser_pid=$!
+
+# Not one of the components waited for below: the song must not stop because
+# the recorder did.
+if ((${#recorder_flags[@]} > 0)); then
+  RELAY_ROBOT_DEVTOOLS_PORT="$devtools_port" RELAY_ROBOT_PROFILE_DIR="$profile_dir" \
+    node --import tsx src/robot-player-recorder-entry.ts &
+  recorder_pid=$!
+fi
 
 # Any component exiting breaks the route, so stop the other two and return its
 # status. This also makes the script suitable for a future service supervisor.

@@ -1,0 +1,91 @@
+/* 附錄：長文，窄欄 */
+.intro { padding-top: var(--s-7); padding-bottom: var(--s-5); }
+.intro h1 { font-size: var(--fs-display); margin-top: var(--s-3); }
+.intro .lede { margin-top: var(--s-4); }
+.toc { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); margin-top: var(--s-5); }
+.toc a { color: var(--ink-3); text-decoration: none; font-size: var(--fs-compact); min-height: var(--touch); display: inline-flex; align-items: center; }
+.toc a:hover { color: var(--ink); }
+
+main section { padding: var(--s-6) 0; border-top: 1px solid var(--line-subtle); scroll-margin-top: 60px; }
+main h2 { font-size: var(--fs-section); margin-bottom: var(--s-4); }
+main h3 { font-size: var(--fs-compact); color: var(--ink-3); font-weight: var(--weight-regular); letter-spacing: 0.06em; margin: var(--s-5) 0 var(--s-2); }
+main p { color: var(--ink-2); line-height: var(--leading-text); }
+main p + p { margin-top: var(--s-3); }
+main b { color: var(--ink); font-weight: var(--weight-medium); }
+.note { margin-top: var(--s-4); font-size: var(--fs-compact); }
+
+.levels { display: grid; grid-template-columns: 150px 1fr; gap: var(--s-3) var(--s-4); margin: var(--s-4) 0 0; }
+.levels dt { padding-top: 2px; }
+.levels dd { margin: 0; color: var(--ink-2); line-height: 1.7; }
+.levels dd small { display: block; color: var(--ink-3); font-size: var(--fs-meta); }
+
+.pipeline { counter-reset: step; list-style: none; margin: var(--s-4) 0 0; padding: 0; }
+.pipeline li { position: relative; padding: 0 0 var(--s-5) var(--s-7); border-left: 1px solid var(--line); margin-left: 12px; }
+.pipeline li:last-child { border-left-color: transparent; }
+.pipeline li::before {
+  counter-increment: step; content: counter(step); position: absolute; left: -13px; top: -2px;
+  width: 26px; height: 26px; border-radius: 50%; background: var(--bg); border: 1px solid var(--line-strong);
+  display: grid; place-items: center; font-family: var(--font-mono); font-size: var(--fs-annot); color: var(--ink-2);
+}
+.pipeline b { display: block; color: var(--ink); font-weight: var(--weight-medium); }
+.pipeline code { color: var(--ink-3); font-size: var(--fs-meta); }
+.pipeline p { font-size: var(--fs-compact); margin-top: 4px; }
+.pipeline .out { font-family: var(--font-mono); font-size: var(--fs-annot); color: var(--ink-3); }
+
+.fns { margin: var(--s-2) 0 0; padding-left: 1.2em; color: var(--ink-2); }
+.fns li { padding: 3px 0; }
+.fns code { color: var(--ink); }
+.fns span { color: var(--ink-3); font-size: var(--fs-meta); margin-left: var(--s-2); }
+
+.gloss { display: grid; grid-template-columns: 9em 1fr; gap: var(--s-3) var(--s-4); margin: 0; }
+.gloss dt { color: var(--ink); font-weight: var(--weight-medium); }
+.gloss dt small { display: block; color: var(--ink-3); font-family: var(--font-mono); font-size: var(--fs-annot); font-weight: var(--weight-regular); }
+.gloss dd { margin: 0; color: var(--ink-2); line-height: 1.7; }
+
+/* 20 個部分：一行一個，點開才有細節 */
+.parts details { border-bottom: 1px solid var(--line-subtle); scroll-margin-top: 64px; }
+.parts summary { cursor: pointer; list-style: none; display: grid; grid-template-columns: 144px 1fr; gap: var(--s-1) var(--s-4); padding: var(--s-3) 0; min-height: var(--touch); line-height: 1.7; }
+.parts summary::-webkit-details-marker { display: none; }
+.parts summary b { text-decoration: underline 1px; text-decoration-color: var(--line-strong); text-underline-offset: 5px; }
+.parts summary:hover b, .parts [open] > summary b { text-decoration-color: currentColor; }
+.parts summary span { color: var(--ink-2); }
+.parts h4 { font-size: var(--fs-meta); font-weight: var(--weight-regular); color: var(--ink-3); margin: var(--s-3) 0 var(--s-1); }
+.parts ul { list-style: none; margin: 0; padding: 0; }
+.parts li { padding: 3px 0; color: var(--ink-2); }
+.parts li span { color: var(--ink-3); font-size: var(--fs-compact); margin-left: var(--s-2); }
+.parts details > h4, .parts details > ul, .parts .files { margin-left: 160px; }
+.parts .files { border: 0; margin-block: var(--s-2) var(--s-4); }
+.parts .files > ul { margin-left: 0; }
+.parts .files summary { display: block; color: var(--ink-3); font-size: var(--fs-compact); }
+.parts .files li { font-family: var(--font-mono); font-size: var(--fs-annot); overflow-wrap: anywhere; }
+.bounds { padding-left: 1.6em; margin: var(--s-4) 0 0; }
+.bounds li { padding: var(--s-2) 0; scroll-margin-top: 64px; color: var(--ink-3); }
+.bounds .at { font-size: var(--fs-compact); color: var(--ink-3); margin-top: 0; }
+
+.limits { padding-left: 1.2em; color: var(--ink-2); }
+.limits li { padding: var(--s-2) 0; line-height: 1.7; }
+
+.table-wrap { overflow-x: auto; margin-top: var(--s-4); }
+.consts { width: 100%; border-collapse: collapse; font-size: var(--fs-compact); }
+.consts th { text-align: left; color: var(--ink-3); font-weight: var(--weight-regular); font-size: var(--fs-meta); padding: var(--s-2) var(--s-3) var(--s-2) 0; border-bottom: 1px solid var(--line); }
+.consts td { padding: var(--s-2) var(--s-3) var(--s-2) 0; border-bottom: 1px solid var(--line-subtle); color: var(--ink-2); vertical-align: top; }
+.consts td.v { font-family: var(--font-mono); color: var(--ink); white-space: nowrap; }
+.consts td.s { font-family: var(--font-mono); font-size: var(--fs-annot); }
+.consts td.s a { color: var(--ink-2); }
+.consts .pr { color: var(--ink-3); margin-left: 6px; }
+
+.prs { list-style: none; padding: 0; margin: var(--s-4) 0 0; columns: 2; column-gap: var(--s-6); font-size: var(--fs-meta); }
+.prs li { break-inside: avoid; padding: 3px 0; color: var(--ink-2); }
+.prs a { color: var(--ink-2); text-decoration: none; }
+.prs a:hover { color: var(--ink); text-decoration: underline; }
+.prs .n { font-family: var(--font-mono); color: var(--ink-3); margin-right: 6px; }
+.prs .tag { color: var(--ink-3); margin-left: 6px; }
+.foot { font-size: var(--fs-meta); color: var(--ink-3); padding: var(--s-5) var(--s-5) var(--s-8); }
+
+@media (max-width: 720px) {
+  .levels, .gloss { grid-template-columns: 1fr; gap: var(--s-1) 0; }
+  .levels dd, .gloss dd { margin-bottom: var(--s-3); }
+  .prs { columns: 1; }
+  .parts summary { grid-template-columns: 1fr; }
+  .parts details > h4, .parts details > ul, .parts .files { margin-left: 0; }
+}

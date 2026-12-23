@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay 圖解｜一次錄音</title>
+<meta name="description" content="跟著一段人聲，從歌手的手機走到錄音檔：收音、傳輸、測量、採用、對齊、混音、錄音。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="js/theme.js"></script>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/story.css">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Relay 圖解">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:title" content="Relay 圖解｜一次錄音">
+<meta property="og:description" content="跟著一拍人聲，從手機到錄音檔。">
+<meta property="og:url" content="https://mochi96336.github.io/relay/story.html">
+<meta property="og:image" content="https://mochi96336.github.io/relay/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="modulepreload" href="js/story.js">
+</head>
+<body class="story-page">
+<nav class="site-nav">
+  <a class="brand" href="index.html">Relay 圖解<span>一個房間的聲音怎麼對齊</span></a>
+  <a class="page" href="index.html#map">總圖</a>
+  <a class="page" href="story.html" aria-current="page">一次錄音</a>
+  <a class="page" href="atlas.html">機制圖譜</a>
+  <a class="page" href="about.html">附錄</a>
+</nav>
+<noscript><p class="load-fail">這一頁的圖需要開啟 JavaScript 才能顯示。</p></noscript>
+
+<main>
+<header class="story-intro narrative">
+  <p class="eyebrow">Relay 圖解　一次錄音</p>
+  <h1>一拍人聲，<span style="display: inline-block">從手機到錄音檔</span></h1>
+  <p class="lede">一位歌手、一首歌、一次錄音。往下捲，畫面跟著前進；往回捲就倒退。標著「分岔」的幕說明出錯時怎麼處理，看完會回到主線。</p>
+  <p class="muted how">有播放圖示的地方可以試聽。有些幕附了「延伸問題」，答案在<a href="atlas.html">機制圖譜</a>。圓點標示畫面上的數字從哪來：<span class="evidence" data-level="run">原始碼執行</span>　<span class="evidence" data-level="static">原始碼查證</span>　<span class="evidence" data-level="teaching">示意</span></p>
+</header>
+
+<div class="story" id="story">
+  <nav class="rail" id="rail" aria-label="站"></nav>
+  <figure class="stage" id="stage" aria-hidden="true">
+    <div class="stage-head" id="stage-head"><p class="m-big" id="m-big"></p><p class="m-sub" id="m-sub"></p></div>
+    <svg id="stage-svg"></svg>
+    <figcaption class="stage-cap" id="stage-cap"></figcaption>
+  </figure>
+  <div class="steps" id="steps"></div>
+</div>
+
+<section class="story-end narrative">
+  <h2>一次錄音到這裡結束</h2>
+  <p class="lede">這裡只跟了一位歌手、一首歌。其他情況 Relay 怎麼判斷，可以查<a href="atlas.html">機制圖譜</a>；想看整體怎麼運作，回到<a href="index.html#map">總圖</a>。</p>
+</section>
+</main>
+
+<script src="js/guard.js" data-page="story.js"></script>
+</body>
+</html>

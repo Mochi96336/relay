@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay 圖解｜總圖</title>
+<meta name="description" content="Relay 是一個線上唱歌房間：把手機上的人聲對準另一台機器播的伴奏，混好送給聽眾，也能錄下來。這張總圖說明兩條聲音怎麼會合，並回答四個問題。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="js/theme.js"></script>
+<script>/* 20 個部分和 8 條邊界搬到附錄；舊網址直接轉過去 */ if (/^#(all|(ph|h|r|l)-[a-z-]+|b-page|boundary-\d)$/.test(location.hash)) location.replace('about.html' + location.hash.replace('#all', '#parts'));</script>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/home.css">
+<link rel="stylesheet" href="css/ask.css">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Relay 圖解">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:title" content="Relay 圖解">
+<meta property="og:description" content="一個線上唱歌房間，怎麼把手機上的人聲對準伴奏。">
+<meta property="og:url" content="https://mochi96336.github.io/relay/">
+<meta property="og:image" content="https://mochi96336.github.io/relay/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="modulepreload" href="js/home.js">
+</head>
+<body class="home">
+<nav class="site-nav">
+  <a class="brand" href="index.html">Relay 圖解<span>一個房間的聲音怎麼對齊</span></a>
+  <a class="page" href="index.html#map" aria-current="page">總圖</a>
+  <a class="page" href="story.html">一次錄音</a>
+  <a class="page" href="atlas.html">機制圖譜</a>
+  <a class="page" href="about.html">附錄</a>
+</nav>
+<noscript><p class="load-fail">這一頁的圖需要開啟 JavaScript 才能顯示。</p></noscript>
+
+<main>
+<section class="hx" id="hx" aria-label="開場：人聲晚了，Relay 把它拉回來">
+  <div class="hx-stick" id="stick">
+    <svg id="stage" aria-labelledby="stageDesc">
+      <g aria-hidden="true">
+        <g id="grid"></g>
+        <path id="wBack" class="w-back"/>
+        <path id="wVoice" class="w-voice"/>
+        <path id="wLeak" class="w-leak"/>
+        <g id="conn"></g>
+        <g id="annot"></g>
+        <line id="head" class="playhead"/>
+      </g>
+      <g id="hxMap"></g>
+      <rect id="grab" class="grab" tabindex="0" role="slider" aria-label="人聲比伴奏晚多少"
+            aria-describedby="stageDesc" aria-valuemin="-210" aria-valuemax="190" aria-valuenow="190" aria-valuetext="晚 190 ms"/>
+    </svg>
+    <p id="stageDesc" class="sr-only">上面一條是麥克風收到的聲音：人聲，加上漏進麥克風的歌（中間的細峰）；下面一條是 Robot 的伴奏；垂直虛線是拍子。一開始人聲比伴奏晚 190 ms。用左右鍵每次推 5 ms，按住 Shift 每次 20 ms。</p>
+
+    <div class="hx-top hero-ui" id="heroTop">
+      <h1 class="hx-title"><span class="ghost" aria-hidden="true">你跟著拍子唱，<br>聲音卻晚到了。</span><span class="real">你跟著拍子唱，<br>聲音卻晚到了。</span></h1>
+      <p class="hx-lede">Relay 是線上唱歌的房間。歌手跟著手機裡的歌唱，另一台機器 Robot 播同一首歌當伴奏。兩路聲音分頭傳到主機，人聲可能比較晚到。<button class="hx-link" id="skip" type="button">跳過，看總圖 ↓</button></p>
+    </div>
+
+    <div class="hx-bottom hero-ui" id="heroBottom">
+      <div class="hx-read">
+        <div class="hx-readrow">
+          <output id="lag" class="hx-metric">晚 190 ms</output>
+          <span class="hx-nudge" role="group" aria-label="微調人聲">
+            <button type="button" data-nudge="-5" aria-label="人聲往前 5 ms">‹ 5 ms</button>
+            <button type="button" data-nudge="5" aria-label="人聲往後 5 ms">5 ms ›</button>
+          </span>
+        </div>
+        <p id="status" class="hx-status" role="status">把人聲拖回拍子上，邊聽邊拖更準。</p>
+      </div>
+      <div class="hx-actions">
+        <button id="play" type="button" aria-pressed="false"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M3 1.5v13L14.5 8z"/><path class="i-stop" d="M3 3h10v10H3z"/></svg><span id="playText">聽聽看</span></button>
+        <button id="measure" type="button" class="is-primary">讓 Relay 量</button>
+        <button id="reset" type="button" class="hx-link">重來</button>
+      </div>
+      <p class="hx-cue" id="cue" aria-hidden="true"><span></span>往下捲，看 Relay 怎麼處理</p>
+      <p class="hx-note">示範音是合成的。190 ms 只是舉例，每次都不同。</p>
+    </div>
+
+    <div class="hx-top hx-mid" id="midCap">
+      <p class="hx-maptitle" id="midTitle">人聲和伴奏走不同的路</p>
+      <p class="hx-lede" id="midText"></p>
+    </div>
+
+    <section class="hx-info" id="info" aria-live="polite" hidden>
+      <svg id="infoFig" viewBox="0 0 280 80" aria-hidden="true"></svg>
+      <p id="infoText"></p>
+      <p class="hx-info-act"><a id="infoStory" href="story.html">看動畫 →</a><a id="infoLink" href="atlas.html">看怎麼判斷 →</a><button type="button" id="infoClose">收起</button></p>
+    </section>
+
+    <div class="hx-top map-ui" id="mapTop">
+      <h2 class="hx-maptitle" id="mapTitle" tabindex="-1">人聲和伴奏分頭走，在主機會合</h2>
+      <p class="hx-lede" id="mapLede" aria-live="polite">點一站看它做什麼，或選一個問題。</p>
+      <div class="ask-tabs" id="tabs" role="group" aria-label="這張圖要回答什麼">
+        <button type="button" data-mode="main" aria-pressed="true">聲音<span>怎麼走</span></button>
+        <button type="button" data-mode="room" aria-pressed="false">誰能唱<span>、誰能換歌</span></button>
+        <button type="button" data-mode="time" aria-pressed="false">晚多少<span>是怎麼量的</span></button>
+        <button type="button" data-mode="state" aria-pressed="false">出問題<span>時誰會知道</span></button>
+        <button type="button" data-mode="duo" aria-pressed="false"><span>兩個人</span>一起唱</button>
+        <button type="button" id="replay" aria-label="回到開場"><span>重看</span>開場 ↑</button>
+      </div>
+      <div class="ask-rows" id="rows" hidden></div>
+    </div>
+
+    <div class="hx-walk map-ui" id="walk">
+      <button type="button" class="hx-link" id="walkBtn">看 190 ms 怎麼補回來</button>
+      <p id="walkText" role="status"></p>
+    </div>
+
+    <div class="ask is-ask" id="ask" hidden>
+      <svg id="askSvg" aria-hidden="true"></svg>
+      <div class="ask-say" id="say" role="status" hidden><strong id="sayHead"></strong><p id="sayText"></p><p class="say-go" id="sayGo"></p></div>
+    </div>
+  </div>
+</section>
+
+<section class="next narrative">
+  <div>
+    <p class="eyebrow">接下來</p>
+    <h2><a href="story.html">一次錄音：一段人聲從手機到錄音檔</a></h2>
+    <p class="muted"><span id="story-len">序幕加七站</span>，約 12 分鐘。每一幕講一件事，往回捲就倒退，有幾幕可以試聽比較。</p>
+  </div>
+  <div>
+    <p class="eyebrow">查詢</p>
+    <h2><a href="atlas.html">機制圖譜：Relay 在每一步怎麼判斷</a></h2>
+    <p class="muted">聽到聲音晚了、變了或少一段，可以來這裡查原因，也可以從頭跟著聲音看。</p>
+    <p class="muted next-more">想找某個部分的程式或規則：<a href="about.html#parts">20 個部分</a>、<a href="about.html#boundaries">8 條邊界</a></p>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot narrative muted" id="foot"></footer>
+
+<script src="js/guard.js" data-page="home.js"></script>
+</body>
+</html>

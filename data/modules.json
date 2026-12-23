@@ -1,0 +1,1647 @@
+{
+ "commit": "ca790fd83978f6fbad87bf116d9ab94b48db214a",
+ "base": "ca790fd83978f6fbad87bf116d9ab94b48db214a",
+ "prs": [],
+ "counts": {
+  "ph-song": {
+   "files": 36,
+   "lines": 5669
+  },
+  "ph-capture": {
+   "files": 43,
+   "lines": 6302
+  },
+  "ph-probe": {
+   "files": 8,
+   "lines": 966
+  },
+  "ph-ui": {
+   "files": 78,
+   "lines": 16218
+  },
+  "h-room": {
+   "files": 26,
+   "lines": 7492
+  },
+  "h-ingress": {
+   "files": 16,
+   "lines": 4425
+  },
+  "h-backing": {
+   "files": 5,
+   "lines": 551
+  },
+  "h-song": {
+   "files": 9,
+   "lines": 2861
+  },
+  "h-timing": {
+   "files": 42,
+   "lines": 6317
+  },
+  "h-authority": {
+   "files": 7,
+   "lines": 1632
+  },
+  "h-mixer": {
+   "files": 14,
+   "lines": 4899
+  },
+  "h-dsp": {
+   "files": 11,
+   "lines": 1864
+  },
+  "h-listen-out": {
+   "files": 2,
+   "lines": 151
+  },
+  "h-take": {
+   "files": 16,
+   "lines": 4559
+  },
+  "h-status": {
+   "files": 20,
+   "lines": 3795
+  },
+  "h-choir": {
+   "files": 10,
+   "lines": 2434
+  },
+  "r-player": {
+   "files": 7,
+   "lines": 1195
+  },
+  "r-bridge": {
+   "files": 9,
+   "lines": 863
+  },
+  "l-listen": {
+   "files": 11,
+   "lines": 2927
+  },
+  "b-page": {
+   "files": 9,
+   "lines": 1907
+  }
+ },
+ "components": {
+  "ph-song": [
+   {
+    "file": "public/local-file-mix.d.ts",
+    "lines": 62
+   },
+   {
+    "file": "public/local-file-mix.js",
+    "lines": 437
+   },
+   {
+    "file": "public/local-file-ui.js",
+    "lines": 288
+   },
+   {
+    "file": "public/local-file.css",
+    "lines": 83
+   },
+   {
+    "file": "public/playback-continuation.d.ts",
+    "lines": 24
+   },
+   {
+    "file": "public/playback-continuation.js",
+    "lines": 79
+   },
+   {
+    "file": "public/playback-handoff-reconnect-recovery.d.ts",
+    "lines": 36
+   },
+   {
+    "file": "public/playback-handoff-reconnect-recovery.js",
+    "lines": 106
+   },
+   {
+    "file": "public/playback-handoff.d.ts",
+    "lines": 175
+   },
+   {
+    "file": "public/playback-handoff.js",
+    "lines": 453
+   },
+   {
+    "file": "public/playback-prewarm-trigger.js",
+    "lines": 39
+   },
+   {
+    "file": "public/playback-recovery.d.ts",
+    "lines": 8
+   },
+   {
+    "file": "public/playback-recovery.js",
+    "lines": 7
+   },
+   {
+    "file": "public/playback-transport-identity.d.ts",
+    "lines": 13
+   },
+   {
+    "file": "public/playback-transport-identity.js",
+    "lines": 62
+   },
+   {
+    "file": "public/room-song-command-convergence.js",
+    "lines": 5
+   },
+   {
+    "file": "public/room-song-command-terminal.js",
+    "lines": 16
+   },
+   {
+    "file": "public/room-song-seek-policy.js",
+    "lines": 30
+   },
+   {
+    "file": "public/song-lyrics.js",
+    "lines": 216
+   },
+   {
+    "file": "public/song-playback-intent.js",
+    "lines": 45
+   },
+   {
+    "file": "public/song-playback-target.js",
+    "lines": 2
+   },
+   {
+    "file": "public/song-role.d.ts",
+    "lines": 12
+   },
+   {
+    "file": "public/song-role.js",
+    "lines": 66
+   },
+   {
+    "file": "public/song-surface.css",
+    "lines": 308
+   },
+   {
+    "file": "public/song-surface.js",
+    "lines": 282
+   },
+   {
+    "file": "public/youtube-local-audibility.js",
+    "lines": 142
+   },
+   {
+    "file": "public/youtube-playback-target.js",
+    "lines": 171
+   },
+   {
+    "file": "public/youtube-song-metadata.js",
+    "lines": 72
+   },
+   {
+    "file": "public/youtube-sync.js",
+    "lines": 576
+   },
+   {
+    "file": "public/youtube.js",
+    "lines": 1505
+   },
+   {
+    "file": "shared/playback-policy.d.ts",
+    "lines": 15
+   },
+   {
+    "file": "shared/playback-policy.js",
+    "lines": 100
+   },
+   {
+    "file": "shared/room-song-command-convergence.d.ts",
+    "lines": 44
+   },
+   {
+    "file": "shared/room-song-command-convergence.js",
+    "lines": 149
+   },
+   {
+    "file": "shared/song-playback-target.d.ts",
+    "lines": 11
+   },
+   {
+    "file": "shared/song-playback-target.js",
+    "lines": 30
+   }
+  ],
+  "ph-capture": [
+   {
+    "file": "public/audio-context-recovery.js",
+    "lines": 64
+   },
+   {
+    "file": "public/audio-packetizer.js",
+    "lines": 35
+   },
+   {
+    "file": "public/audio-shape.d.ts",
+    "lines": 9
+   },
+   {
+    "file": "public/audio-shape.js",
+    "lines": 122
+   },
+   {
+    "file": "public/audio-transport.js",
+    "lines": 1688
+   },
+   {
+    "file": "public/capture-clock-recovery.js",
+    "lines": 28
+   },
+   {
+    "file": "public/capture-dispatch.js",
+    "lines": 54
+   },
+   {
+    "file": "public/capture-observability.js",
+    "lines": 262
+   },
+   {
+    "file": "public/capture-worklet.js",
+    "lines": 387
+   },
+   {
+    "file": "public/ios-audio-destination-recovery.js",
+    "lines": 287
+   },
+   {
+    "file": "public/mic-bitrate-policy.d.ts",
+    "lines": 9
+   },
+   {
+    "file": "public/mic-bitrate-policy.js",
+    "lines": 43
+   },
+   {
+    "file": "public/mic-capture-graph.js",
+    "lines": 234
+   },
+   {
+    "file": "public/mic-capture-recovery.js",
+    "lines": 252
+   },
+   {
+    "file": "public/mic-media-path-recovery.d.ts",
+    "lines": 78
+   },
+   {
+    "file": "public/mic-media-path-recovery.js",
+    "lines": 817
+   },
+   {
+    "file": "public/mic-opus-trial.d.ts",
+    "lines": 14
+   },
+   {
+    "file": "public/mic-opus-trial.js",
+    "lines": 75
+   },
+   {
+    "file": "public/mic-opus-worker.d.ts",
+    "lines": 7
+   },
+   {
+    "file": "public/mic-opus-worker.js",
+    "lines": 54
+   },
+   {
+    "file": "public/mic-startup.d.ts",
+    "lines": 41
+   },
+   {
+    "file": "public/mic-startup.js",
+    "lines": 162
+   },
+   {
+    "file": "public/mic-visual-analysis-worker.js",
+    "lines": 361
+   },
+   {
+    "file": "public/open-audio-socket.d.ts",
+    "lines": 11
+   },
+   {
+    "file": "public/open-audio-socket.js",
+    "lines": 43
+   },
+   {
+    "file": "public/publisher-command-liveness.d.ts",
+    "lines": 29
+   },
+   {
+    "file": "public/publisher-command-liveness.js",
+    "lines": 133
+   },
+   {
+    "file": "public/publisher-session.d.ts",
+    "lines": 97
+   },
+   {
+    "file": "public/publisher-session.js",
+    "lines": 270
+   },
+   {
+    "file": "public/reconnect-backoff.d.ts",
+    "lines": 15
+   },
+   {
+    "file": "public/reconnect-backoff.js",
+    "lines": 55
+   },
+   {
+    "file": "public/socket-open.d.ts",
+    "lines": 3
+   },
+   {
+    "file": "public/socket-open.js",
+    "lines": 21
+   },
+   {
+    "file": "public/streaming-resampler.d.ts",
+    "lines": 16
+   },
+   {
+    "file": "public/streaming-resampler.js",
+    "lines": 145
+   },
+   {
+    "file": "public/uplink-evidence.d.ts",
+    "lines": 40
+   },
+   {
+    "file": "public/uplink-evidence.js",
+    "lines": 144
+   },
+   {
+    "file": "shared/audio-uplink-health-wire.d.ts",
+    "lines": 3
+   },
+   {
+    "file": "shared/audio-uplink-health-wire.js",
+    "lines": 78
+   },
+   {
+    "file": "shared/mic-presence-precision.d.ts",
+    "lines": 9
+   },
+   {
+    "file": "shared/mic-presence-precision.js",
+    "lines": 21
+   },
+   {
+    "file": "shared/retransmit-request.d.ts",
+    "lines": 15
+   },
+   {
+    "file": "shared/retransmit-request.js",
+    "lines": 71
+   }
+  ],
+  "ph-probe": [
+   {
+    "file": "public/authority-freshness.d.ts",
+    "lines": 22
+   },
+   {
+    "file": "public/authority-freshness.js",
+    "lines": 30
+   },
+   {
+    "file": "public/calibration-command.js",
+    "lines": 103
+   },
+   {
+    "file": "public/calibration-probe-playback.d.ts",
+    "lines": 25
+   },
+   {
+    "file": "public/calibration-probe-playback.js",
+    "lines": 187
+   },
+   {
+    "file": "public/calibration-system-details.js",
+    "lines": 232
+   },
+   {
+    "file": "public/calibration-ui.js",
+    "lines": 347
+   },
+   {
+    "file": "public/probe-timing-diagnostics.js",
+    "lines": 20
+   }
+  ],
+  "ph-ui": [
+   {
+    "file": "public/action-language.css",
+    "lines": 385
+   },
+   {
+    "file": "public/adjust.css",
+    "lines": 107
+   },
+   {
+    "file": "public/adjustment-diagnostics-model.d.ts",
+    "lines": 9
+   },
+   {
+    "file": "public/adjustment-diagnostics-model.js",
+    "lines": 78
+   },
+   {
+    "file": "public/app.js",
+    "lines": 1468
+   },
+   {
+    "file": "public/audio-activation.d.ts",
+    "lines": 7
+   },
+   {
+    "file": "public/audio-activation.js",
+    "lines": 30
+   },
+   {
+    "file": "public/audio-session-policy.d.ts",
+    "lines": 20
+   },
+   {
+    "file": "public/audio-session-policy.js",
+    "lines": 64
+   },
+   {
+    "file": "public/design-lab/lab-check.d.ts",
+    "lines": 12
+   },
+   {
+    "file": "public/design-lab/lab-check.js",
+    "lines": 266
+   },
+   {
+    "file": "public/design-lab/lab.css",
+    "lines": 235
+   },
+   {
+    "file": "public/design-lab/lab.js",
+    "lines": 541
+   },
+   {
+    "file": "public/device-preferences.d.ts",
+    "lines": 5
+   },
+   {
+    "file": "public/device-preferences.js",
+    "lines": 32
+   },
+   {
+    "file": "public/diagnostics-copy.d.ts",
+    "lines": 10
+   },
+   {
+    "file": "public/diagnostics-copy.js",
+    "lines": 1077
+   },
+   {
+    "file": "public/diagnostics-model.d.ts",
+    "lines": 28
+   },
+   {
+    "file": "public/diagnostics-model.js",
+    "lines": 484
+   },
+   {
+    "file": "public/diagnostics-rows.js",
+    "lines": 38
+   },
+   {
+    "file": "public/duet-diagnostics-model.d.ts",
+    "lines": 12
+   },
+   {
+    "file": "public/duet-diagnostics-model.js",
+    "lines": 268
+   },
+   {
+    "file": "public/i18n.js",
+    "lines": 666
+   },
+   {
+    "file": "public/index.html",
+    "lines": 597
+   },
+   {
+    "file": "public/live-composition.css",
+    "lines": 62
+   },
+   {
+    "file": "public/live-i18n.js",
+    "lines": 261
+   },
+   {
+    "file": "public/live-ia.css",
+    "lines": 885
+   },
+   {
+    "file": "public/live-ia.js",
+    "lines": 224
+   },
+   {
+    "file": "public/live-p0-layout.css",
+    "lines": 476
+   },
+   {
+    "file": "public/live-state.css",
+    "lines": 85
+   },
+   {
+    "file": "public/live-status.js",
+    "lines": 627
+   },
+   {
+    "file": "public/media-transport.css",
+    "lines": 93
+   },
+   {
+    "file": "public/media-transport.js",
+    "lines": 103
+   },
+   {
+    "file": "public/mic-actions.js",
+    "lines": 101
+   },
+   {
+    "file": "public/mic-diagnostics-model.d.ts",
+    "lines": 17
+   },
+   {
+    "file": "public/mic-diagnostics-model.js",
+    "lines": 454
+   },
+   {
+    "file": "public/mic-menu.js",
+    "lines": 78
+   },
+   {
+    "file": "public/mic-presence-model.d.ts",
+    "lines": 49
+   },
+   {
+    "file": "public/mic-presence-model.js",
+    "lines": 136
+   },
+   {
+    "file": "public/mic-presence.js",
+    "lines": 577
+   },
+   {
+    "file": "public/mix-controls.js",
+    "lines": 173
+   },
+   {
+    "file": "public/participant-auth.js",
+    "lines": 83
+   },
+   {
+    "file": "public/people-ui.css",
+    "lines": 174
+   },
+   {
+    "file": "public/people-ui.js",
+    "lines": 178
+   },
+   {
+    "file": "public/presence.js",
+    "lines": 584
+   },
+   {
+    "file": "public/product-issue-copy.d.ts",
+    "lines": 12
+   },
+   {
+    "file": "public/product-issue-copy.js",
+    "lines": 58
+   },
+   {
+    "file": "public/recorder.js",
+    "lines": 376
+   },
+   {
+    "file": "public/recording-ui.css",
+    "lines": 119
+   },
+   {
+    "file": "public/recording-ui.js",
+    "lines": 286
+   },
+   {
+    "file": "public/relay-socket.d.ts",
+    "lines": 3
+   },
+   {
+    "file": "public/relay-socket.js",
+    "lines": 52
+   },
+   {
+    "file": "public/room-sound-presentation.d.ts",
+    "lines": 53
+   },
+   {
+    "file": "public/room-sound-presentation.js",
+    "lines": 114
+   },
+   {
+    "file": "public/room-sound-ui.css",
+    "lines": 46
+   },
+   {
+    "file": "public/room-sound-ui.js",
+    "lines": 118
+   },
+   {
+    "file": "public/session-status-projection.d.ts",
+    "lines": 12
+   },
+   {
+    "file": "public/session-status-projection.js",
+    "lines": 46
+   },
+   {
+    "file": "public/storage-fallback.js",
+    "lines": 29
+   },
+   {
+    "file": "public/style.css",
+    "lines": 426
+   },
+   {
+    "file": "public/system-details.css",
+    "lines": 260
+   },
+   {
+    "file": "public/system-details.js",
+    "lines": 620
+   },
+   {
+    "file": "public/take-history-labels.d.ts",
+    "lines": 5
+   },
+   {
+    "file": "public/take-history-labels.js",
+    "lines": 22
+   },
+   {
+    "file": "public/take-history-model.js",
+    "lines": 124
+   },
+   {
+    "file": "public/take-history.css",
+    "lines": 340
+   },
+   {
+    "file": "public/take-history.js",
+    "lines": 628
+   },
+   {
+    "file": "public/time-format.d.ts",
+    "lines": 3
+   },
+   {
+    "file": "public/time-format.js",
+    "lines": 16
+   },
+   {
+    "file": "public/timing-authority.js",
+    "lines": 228
+   },
+   {
+    "file": "public/timing-value.d.ts",
+    "lines": 2
+   },
+   {
+    "file": "public/timing-value.js",
+    "lines": 13
+   },
+   {
+    "file": "public/update-notice.js",
+    "lines": 34
+   },
+   {
+    "file": "public/ws-url.js",
+    "lines": 37
+   },
+   {
+    "file": "shared/display-text.d.ts",
+    "lines": 8
+   },
+   {
+    "file": "shared/display-text.js",
+    "lines": 65
+   },
+   {
+    "file": "shared/loudness-meter.d.ts",
+    "lines": 24
+   },
+   {
+    "file": "shared/loudness-meter.js",
+    "lines": 180
+   }
+  ],
+  "h-room": [
+   {
+    "file": "src/command-authority.ts",
+    "lines": 45
+   },
+   {
+    "file": "src/config.ts",
+    "lines": 233
+   },
+   {
+    "file": "src/design-lab.ts",
+    "lines": 356
+   },
+   {
+    "file": "src/direct-socket.ts",
+    "lines": 61
+   },
+   {
+    "file": "src/infrastructure-capability-runtime.ts",
+    "lines": 43
+   },
+   {
+    "file": "src/mic-owner-transition-application.ts",
+    "lines": 73
+   },
+   {
+    "file": "src/mic-owner-transition.ts",
+    "lines": 88
+   },
+   {
+    "file": "src/mic-transport-grace-runtime.ts",
+    "lines": 54
+   },
+   {
+    "file": "src/participant-capability.ts",
+    "lines": 32
+   },
+   {
+    "file": "src/participant-identity.ts",
+    "lines": 50
+   },
+   {
+    "file": "src/participant-session.ts",
+    "lines": 321
+   },
+   {
+    "file": "src/relay-authentication-protocol.ts",
+    "lines": 36
+   },
+   {
+    "file": "src/relay-build.ts",
+    "lines": 92
+   },
+   {
+    "file": "src/relay-command-protocol.ts",
+    "lines": 109
+   },
+   {
+    "file": "src/relay-http-server.ts",
+    "lines": 205
+   },
+   {
+    "file": "src/relay-infrastructure-event-protocol.ts",
+    "lines": 53
+   },
+   {
+    "file": "src/relay-query-protocol.ts",
+    "lines": 58
+   },
+   {
+    "file": "src/relay-registration-protocol.ts",
+    "lines": 42
+   },
+   {
+    "file": "src/relay-robot-lifecycle-protocol.ts",
+    "lines": 28
+   },
+   {
+    "file": "src/relay-runtime.ts",
+    "lines": 29
+   },
+   {
+    "file": "src/relay-socket-server.ts",
+    "lines": 606
+   },
+   {
+    "file": "src/room-domain.ts",
+    "lines": 65
+   },
+   {
+    "file": "src/server-entry.ts",
+    "lines": 5
+   },
+   {
+    "file": "src/server-incarnation.ts",
+    "lines": 11
+   },
+   {
+    "file": "src/server.ts",
+    "lines": 4760
+   },
+   {
+    "file": "src/socket-message-budget.ts",
+    "lines": 37
+   }
+  ],
+  "h-ingress": [
+   {
+    "file": "src/audio-packet-receiver.ts",
+    "lines": 907
+   },
+   {
+    "file": "src/audio-packet.ts",
+    "lines": 140
+   },
+   {
+    "file": "src/audio-transport-config.ts",
+    "lines": 133
+   },
+   {
+    "file": "src/audio-transport.ts",
+    "lines": 120
+   },
+   {
+    "file": "src/audio-uplink-health.ts",
+    "lines": 583
+   },
+   {
+    "file": "src/capture-restart-boundaries.ts",
+    "lines": 76
+   },
+   {
+    "file": "src/mic-capture-delivery.ts",
+    "lines": 146
+   },
+   {
+    "file": "src/mic-drop-log.ts",
+    "lines": 43
+   },
+   {
+    "file": "src/mic-runtime.ts",
+    "lines": 715
+   },
+   {
+    "file": "src/mic-uplink-backlog.ts",
+    "lines": 243
+   },
+   {
+    "file": "src/mic-webtransport-report.ts",
+    "lines": 50
+   },
+   {
+    "file": "src/opus-mic-decoder.ts",
+    "lines": 138
+   },
+   {
+    "file": "src/packet-loss-concealment.ts",
+    "lines": 408
+   },
+   {
+    "file": "src/pcm-ingest.ts",
+    "lines": 243
+   },
+   {
+    "file": "src/realtime-uplink-backpressure.ts",
+    "lines": 42
+   },
+   {
+    "file": "src/webtransport-media-server.ts",
+    "lines": 438
+   }
+  ],
+  "h-backing": [
+   {
+    "file": "src/backing-pcm-framer.ts",
+    "lines": 85
+   },
+   {
+    "file": "src/backing-runtime.ts",
+    "lines": 126
+   },
+   {
+    "file": "src/pcm-source-edge-taper.ts",
+    "lines": 37
+   },
+   {
+    "file": "src/source-output-edge.ts",
+    "lines": 205
+   },
+   {
+    "file": "src/source-runtime.ts",
+    "lines": 98
+   }
+  ],
+  "h-song": [
+   {
+    "file": "src/playback-transport-runtime.ts",
+    "lines": 115
+   },
+   {
+    "file": "src/room-song-command-mutations.ts",
+    "lines": 120
+   },
+   {
+    "file": "src/room-song-command-runtime.ts",
+    "lines": 83
+   },
+   {
+    "file": "src/room-song-command-session.ts",
+    "lines": 776
+   },
+   {
+    "file": "src/room-song-command.ts",
+    "lines": 123
+   },
+   {
+    "file": "src/song-lyrics.ts",
+    "lines": 135
+   },
+   {
+    "file": "src/song-session.ts",
+    "lines": 795
+   },
+   {
+    "file": "src/youtube-loudness.ts",
+    "lines": 128
+   },
+   {
+    "file": "src/youtube-timeline.ts",
+    "lines": 586
+   }
+  ],
+  "h-timing": [
+   {
+    "file": "src/auto-content-calibration-policy.ts",
+    "lines": 72
+   },
+   {
+    "file": "src/boot-calibration.ts",
+    "lines": 114
+   },
+   {
+    "file": "src/boot-probe-analysis-evidence-policy.ts",
+    "lines": 58
+   },
+   {
+    "file": "src/boot-probe-analysis-readiness-policy.ts",
+    "lines": 39
+   },
+   {
+    "file": "src/boot-probe-coordinator.ts",
+    "lines": 610
+   },
+   {
+    "file": "src/boot-probe-mixer-application.ts",
+    "lines": 83
+   },
+   {
+    "file": "src/boot-probe-reapplication.ts",
+    "lines": 65
+   },
+   {
+    "file": "src/boot-probe-run-identity-policy.ts",
+    "lines": 29
+   },
+   {
+    "file": "src/boot-probe-runtime.ts",
+    "lines": 214
+   },
+   {
+    "file": "src/boot-probe-start-policy.ts",
+    "lines": 50
+   },
+   {
+    "file": "src/boot-probe-topology-admission-policy.ts",
+    "lines": 20
+   },
+   {
+    "file": "src/calibration-probe.ts",
+    "lines": 242
+   },
+   {
+    "file": "src/content-calibration-coordinator.ts",
+    "lines": 230
+   },
+   {
+    "file": "src/content-calibration-validator.ts",
+    "lines": 435
+   },
+   {
+    "file": "src/content-validation-baseline-policy.ts",
+    "lines": 30
+   },
+   {
+    "file": "src/content-validation-path-policy.ts",
+    "lines": 59
+   },
+   {
+    "file": "src/fallback-path-offset.ts",
+    "lines": 95
+   },
+   {
+    "file": "src/mic-path-memory.ts",
+    "lines": 73
+   },
+   {
+    "file": "src/music-timing-features.ts",
+    "lines": 301
+   },
+   {
+    "file": "src/probe-lifecycle.ts",
+    "lines": 223
+   },
+   {
+    "file": "src/probe-match-plausibility.ts",
+    "lines": 97
+   },
+   {
+    "file": "src/probe-silence-hold.ts",
+    "lines": 33
+   },
+   {
+    "file": "src/probe-take-stand-in.ts",
+    "lines": 58
+   },
+   {
+    "file": "src/probe-timing-diagnostics.ts",
+    "lines": 62
+   },
+   {
+    "file": "src/probe-under-voice.ts",
+    "lines": 128
+   },
+   {
+    "file": "src/probe-voice-hold.ts",
+    "lines": 68
+   },
+   {
+    "file": "src/robot-content-timeline.ts",
+    "lines": 253
+   },
+   {
+    "file": "src/robot-content-transition-bounds.ts",
+    "lines": 170
+   },
+   {
+    "file": "src/robot-content-transition-runtime.ts",
+    "lines": 667
+   },
+   {
+    "file": "src/robot-content-transition-worker-client.ts",
+    "lines": 97
+   },
+   {
+    "file": "src/robot-content-transition-worker-entry.mjs",
+    "lines": 6
+   },
+   {
+    "file": "src/robot-content-transition-worker.ts",
+    "lines": 49
+   },
+   {
+    "file": "src/robot-content-transition.ts",
+    "lines": 219
+   },
+   {
+    "file": "src/robot-offset-delay.ts",
+    "lines": 58
+   },
+   {
+    "file": "src/robot-player-offset.ts",
+    "lines": 160
+   },
+   {
+    "file": "src/sample-song-fallback.ts",
+    "lines": 191
+   },
+   {
+    "file": "src/timing-calibration-worker-client.ts",
+    "lines": 98
+   },
+   {
+    "file": "src/timing-calibration-worker-entry.mjs",
+    "lines": 6
+   },
+   {
+    "file": "src/timing-calibration-worker.ts",
+    "lines": 27
+   },
+   {
+    "file": "src/timing-calibration.ts",
+    "lines": 426
+   },
+   {
+    "file": "src/timing-runtime.ts",
+    "lines": 178
+   },
+   {
+    "file": "src/timing-window-collector.ts",
+    "lines": 224
+   }
+  ],
+  "h-authority": [
+   {
+    "file": "src/calibration-alignment.ts",
+    "lines": 295
+   },
+   {
+    "file": "src/calibration-applicability.ts",
+    "lines": 63
+   },
+   {
+    "file": "src/calibration-authority-journal.ts",
+    "lines": 44
+   },
+   {
+    "file": "src/calibration-coordinator.ts",
+    "lines": 190
+   },
+   {
+    "file": "src/calibration-mixer-application.ts",
+    "lines": 95
+   },
+   {
+    "file": "src/calibration-session.ts",
+    "lines": 840
+   },
+   {
+    "file": "src/calibration-start-policy.ts",
+    "lines": 105
+   }
+  ],
+  "h-mixer": [
+   {
+    "file": "shared/live-buffer.d.ts",
+    "lines": 2
+   },
+   {
+    "file": "shared/live-buffer.js",
+    "lines": 16
+   },
+   {
+    "file": "src/audio-session.ts",
+    "lines": 1684
+   },
+   {
+    "file": "src/mic-clock-drift-estimator.ts",
+    "lines": 182
+   },
+   {
+    "file": "src/mic-clock-trim.ts",
+    "lines": 86
+   },
+   {
+    "file": "src/mic-frame-reader.ts",
+    "lines": 276
+   },
+   {
+    "file": "src/mic-frontier-correction.ts",
+    "lines": 583
+   },
+   {
+    "file": "src/mic-lead-guard.ts",
+    "lines": 61
+   },
+   {
+    "file": "src/mic-read-head.ts",
+    "lines": 318
+   },
+   {
+    "file": "src/mic-read-plan.ts",
+    "lines": 50
+   },
+   {
+    "file": "src/mic-track.ts",
+    "lines": 962
+   },
+   {
+    "file": "src/pcm-frame.ts",
+    "lines": 70
+   },
+   {
+    "file": "src/pcm-timeline.ts",
+    "lines": 568
+   },
+   {
+    "file": "src/steady-flag.ts",
+    "lines": 41
+   }
+  ],
+  "h-dsp": [
+   {
+    "file": "src/backing-follow.ts",
+    "lines": 320
+   },
+   {
+    "file": "src/mic-gain-ramp.ts",
+    "lines": 58
+   },
+   {
+    "file": "src/mic-input-clipping.ts",
+    "lines": 168
+   },
+   {
+    "file": "src/mic-limiter.ts",
+    "lines": 107
+   },
+   {
+    "file": "src/mic-low-cut.ts",
+    "lines": 108
+   },
+   {
+    "file": "src/mix-bus.ts",
+    "lines": 367
+   },
+   {
+    "file": "src/mix-output-loudness.ts",
+    "lines": 168
+   },
+   {
+    "file": "src/sound-adjustments.ts",
+    "lines": 154
+   },
+   {
+    "file": "src/voice-compressor.ts",
+    "lines": 205
+   },
+   {
+    "file": "src/voice-loudness-memory.ts",
+    "lines": 78
+   },
+   {
+    "file": "src/voice-reverb.ts",
+    "lines": 131
+   }
+  ],
+  "h-listen-out": [
+   {
+    "file": "src/monitor-backpressure.ts",
+    "lines": 69
+   },
+   {
+    "file": "src/monitor-opus.ts",
+    "lines": 82
+   }
+  ],
+  "h-take": [
+   {
+    "file": "src/coalescing-file-writer.ts",
+    "lines": 65
+   },
+   {
+    "file": "src/file-durability.ts",
+    "lines": 70
+   },
+   {
+    "file": "src/take-boundary.ts",
+    "lines": 57
+   },
+   {
+    "file": "src/take-command-handlers.ts",
+    "lines": 101
+   },
+   {
+    "file": "src/take-controller.ts",
+    "lines": 778
+   },
+   {
+    "file": "src/take-library.ts",
+    "lines": 766
+   },
+   {
+    "file": "src/take-metadata-validation.ts",
+    "lines": 340
+   },
+   {
+    "file": "src/take-quality.ts",
+    "lines": 678
+   },
+   {
+    "file": "src/take-readiness-journal.ts",
+    "lines": 32
+   },
+   {
+    "file": "src/take-session.ts",
+    "lines": 329
+   },
+   {
+    "file": "src/take-shape.ts",
+    "lines": 136
+   },
+   {
+    "file": "src/take-song-snapshot.ts",
+    "lines": 65
+   },
+   {
+    "file": "src/take-start-policy.ts",
+    "lines": 76
+   },
+   {
+    "file": "src/take-stems.ts",
+    "lines": 508
+   },
+   {
+    "file": "src/take-storage.ts",
+    "lines": 290
+   },
+   {
+    "file": "src/wav-take-writer.ts",
+    "lines": 268
+   }
+  ],
+  "h-status": [
+   {
+    "file": "src/event-loop-stall.ts",
+    "lines": 52
+   },
+   {
+    "file": "src/mic-audibility-monitor.ts",
+    "lines": 295
+   },
+   {
+    "file": "src/mic-level-monitor.ts",
+    "lines": 278
+   },
+   {
+    "file": "src/mic-presence-telemetry.ts",
+    "lines": 60
+   },
+   {
+    "file": "src/mic-raw-meter.ts",
+    "lines": 50
+   },
+   {
+    "file": "src/observation-status.ts",
+    "lines": 114
+   },
+   {
+    "file": "src/product-issues.ts",
+    "lines": 451
+   },
+   {
+    "file": "src/product-mic-steadiness.ts",
+    "lines": 64
+   },
+   {
+    "file": "src/product-view-model.ts",
+    "lines": 459
+   },
+   {
+    "file": "src/readiness.ts",
+    "lines": 166
+   },
+   {
+    "file": "src/relay-status-projection.ts",
+    "lines": 334
+   },
+   {
+    "file": "src/remote-status.ts",
+    "lines": 97
+   },
+   {
+    "file": "src/robot-player-error-report.ts",
+    "lines": 78
+   },
+   {
+    "file": "src/robot-semantic-recovery-adapter.ts",
+    "lines": 326
+   },
+   {
+    "file": "src/robot-semantic-recovery-dry-run-entry.ts",
+    "lines": 74
+   },
+   {
+    "file": "src/robot-semantic-recovery-dry-run.ts",
+    "lines": 105
+   },
+   {
+    "file": "src/robot-semantic-recovery-journal.ts",
+    "lines": 77
+   },
+   {
+    "file": "src/robot-semantic-recovery-live-entry.ts",
+    "lines": 114
+   },
+   {
+    "file": "src/robot-semantic-recovery-live.ts",
+    "lines": 394
+   },
+   {
+    "file": "src/robot-semantic-recovery-policy.ts",
+    "lines": 207
+   }
+  ],
+  "h-choir": [
+   {
+    "file": "src/choir-content-analysis-worker.mjs",
+    "lines": 41
+   },
+   {
+    "file": "src/choir-content.ts",
+    "lines": 224
+   },
+   {
+    "file": "src/choir-ingress.ts",
+    "lines": 278
+   },
+   {
+    "file": "src/choir-lead.ts",
+    "lines": 84
+   },
+   {
+    "file": "src/choir-media-claims.ts",
+    "lines": 114
+   },
+   {
+    "file": "src/choir-probe.ts",
+    "lines": 349
+   },
+   {
+    "file": "src/choir-runtime.ts",
+    "lines": 937
+   },
+   {
+    "file": "src/choir-seat.ts",
+    "lines": 126
+   },
+   {
+    "file": "src/choir-secondary-health.ts",
+    "lines": 57
+   },
+   {
+    "file": "src/duet-balance.ts",
+    "lines": 224
+   }
+  ],
+  "r-player": [
+   {
+    "file": "public/robot-auto-arm.js",
+    "lines": 35
+   },
+   {
+    "file": "public/robot-player-watchdog.d.ts",
+    "lines": 26
+   },
+   {
+    "file": "public/robot-player-watchdog.js",
+    "lines": 146
+   },
+   {
+    "file": "public/source.html",
+    "lines": 102
+   },
+   {
+    "file": "public/source.js",
+    "lines": 871
+   },
+   {
+    "file": "shared/robot-player-errors.d.ts",
+    "lines": 2
+   },
+   {
+    "file": "shared/robot-player-errors.js",
+    "lines": 13
+   }
+  ],
+  "r-bridge": [
+   {
+    "file": "deploy/relay-robot-semantic-recovery.service",
+    "lines": 42
+   },
+   {
+    "file": "deploy/relay-robot-semantic-recovery.timer",
+    "lines": 17
+   },
+   {
+    "file": "deploy/relay-robot-source.service",
+    "lines": 47
+   },
+   {
+    "file": "deploy/relay-server.service",
+    "lines": 38
+   },
+   {
+    "file": "scripts/robot-doctor.sh",
+    "lines": 127
+   },
+   {
+    "file": "scripts/robot-semantic-recovery-live.sh",
+    "lines": 69
+   },
+   {
+    "file": "scripts/robot-source.sh",
+    "lines": 173
+   },
+   {
+    "file": "src/backing-entry.ts",
+    "lines": 20
+   },
+   {
+    "file": "src/backing-stdin.ts",
+    "lines": 330
+   }
+  ],
+  "l-listen": [
+   {
+    "file": "public/listen-opus-decoder.d.ts",
+    "lines": 30
+   },
+   {
+    "file": "public/listen-opus-decoder.js",
+    "lines": 157
+   },
+   {
+    "file": "public/listen.js",
+    "lines": 1147
+   },
+   {
+    "file": "public/listener-debug.js",
+    "lines": 352
+   },
+   {
+    "file": "public/listener-diagnostics-model.d.ts",
+    "lines": 4
+   },
+   {
+    "file": "public/listener-diagnostics-model.js",
+    "lines": 33
+   },
+   {
+    "file": "public/listener-diagnostics.d.ts",
+    "lines": 93
+   },
+   {
+    "file": "public/listener-diagnostics.js",
+    "lines": 189
+   },
+   {
+    "file": "public/monitor-pcm-continuity.d.ts",
+    "lines": 54
+   },
+   {
+    "file": "public/monitor-pcm-continuity.js",
+    "lines": 162
+   },
+   {
+    "file": "public/playback-worklet.js",
+    "lines": 706
+   }
+  ],
+  "b-page": [
+   {
+    "file": "public/choir-commands.d.ts",
+    "lines": 6
+   },
+   {
+    "file": "public/choir-commands.js",
+    "lines": 66
+   },
+   {
+    "file": "public/choir-follower-clock.d.ts",
+    "lines": 43
+   },
+   {
+    "file": "public/choir-follower-clock.js",
+    "lines": 81
+   },
+   {
+    "file": "public/choir-follower.js",
+    "lines": 489
+   },
+   {
+    "file": "public/choir-media-client.js",
+    "lines": 371
+   },
+   {
+    "file": "public/choir-secondary-capture.d.ts",
+    "lines": 61
+   },
+   {
+    "file": "public/choir-secondary-capture.js",
+    "lines": 515
+   },
+   {
+    "file": "public/choir-ui.js",
+    "lines": 275
+   }
+  ]
+ },
+ "unassigned": [],
+ "claimedTwice": []
+}

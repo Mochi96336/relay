@@ -1,0 +1,362 @@
+/* 機制圖譜試做：整頁一張大地圖。數值一律來自 tokens.css；不用卡片框，判斷寫在線上。 */
+.nx-body { height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
+.nx-body .site-nav { position: relative; flex: none; }
+.nx-app { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.nx-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.nx-noscript { padding: var(--s-6); }
+
+.nx-frame { position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none; outline: none; }
+.nx-frame.is-dragging, .nx-frame.is-dragging * { cursor: grabbing !important; }
+.nx-frame:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
+.nx-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; -webkit-user-select: none; user-select: none; }
+.nx-world.is-anim { transition: transform 520ms var(--ease); }
+.nx-wires { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.nx-wires path { stroke-linecap: round; stroke-linejoin: round; transition: opacity var(--dur-ui) var(--ease), stroke-width var(--dur-ui) var(--ease); }
+.w-voice { stroke-width: 4; }
+.w-low { stroke-width: 3; }
+.w-measure { stroke-width: 1.6; stroke-dasharray: 2 6; }
+.w-ev { stroke-width: 1; }
+.w-stem, .w-tick { stroke-width: 1.2; }
+.w-side { stroke-width: 1.4; stroke-dasharray: 2 5; }
+.w-tick-l { stroke-width: 1.2; stroke-dasharray: 1 5; opacity: .7; }
+
+/* ── 遠看：線名、段落大字 ───────────────────── */
+.nx-lane { position: absolute; margin: 0; font-size: var(--fs-annot); color: var(--ink-3); white-space: nowrap; }
+.nx-lane b { color: var(--ink-2); font-weight: var(--weight-medium); margin-right: 6px; }
+.nx-seglab { position: absolute; appearance: none; border: 0; background: none; padding: 0; font: inherit; font-size: 46px; font-weight: var(--weight-strong); letter-spacing: .02em; color: var(--ink-3); text-align: center; white-space: nowrap; cursor: zoom-in; opacity: 0; pointer-events: none; transition: opacity var(--dur-ui) var(--ease); }
+.nx-seglab.is-on { color: var(--ink); }
+.is-far .nx-seglab { opacity: 1; pointer-events: auto; }
+.is-far .nx-seglab:hover { color: var(--ink-2); }
+.is-far .nx-seglab.is-on:hover { color: var(--voice); }
+.is-far .nx-txt, .is-far .nx-col, .is-far .nx-sk, .is-far .nx-evl, .is-far .nx-phase, .is-far .nx-tagrow, .is-far .nx-tag, .is-far .nx-tickn, .is-far .nx-flow { opacity: 0; pointer-events: none; }
+.is-far .nx-lane { font-size: 26px; }
+.nx-col, .nx-sk, .nx-evl, .nx-phase, .nx-tagrow, .nx-tag, .nx-tickn, .nx-flow { transition: opacity var(--dur-ui) var(--ease); }
+.nx-endl { position: absolute; margin: 0; font-size: var(--fs-meta); color: var(--ink-3); white-space: nowrap; }
+.nx-flow { position: absolute; margin: 0; font-size: var(--fs-annot); color: var(--ink-3); white-space: nowrap; }
+
+/* ── ◇ ─────────────────────────────────── */
+.nx-dia { position: absolute; appearance: none; border: 0; padding: 0; background: none; width: 32px; height: 32px; transform: translate(-50%, -50%); display: grid; place-items: center; cursor: pointer; z-index: 2; }
+.nx-dia::after { content: ""; position: absolute; inset: -6px; }
+.nx-dia-s { width: 16px; height: 16px; transform: rotate(45deg); border: 2px solid var(--ink); background: var(--bg); transition: background var(--dur-ui) var(--ease), border-color var(--dur-ui) var(--ease), box-shadow var(--dur-ui) var(--ease); }
+.nx-dia.t-guard .nx-dia-s, .nx-dia.t-once .nx-dia-s { width: 11px; height: 11px; border-width: 1.5px; border-color: var(--ink-2); }
+.nx-dia:not(.is-detailed):not(.t-ev) .nx-dia-s { width: 12px; height: 12px; border-color: var(--ink-3); border-width: 1.5px; }
+.nx-dia.t-ev .nx-dia-s { width: 9px; height: 9px; transform: none; border-radius: 50%; border: 1.5px solid var(--ink-3); }
+.nx-dia:hover .nx-dia-s { background: var(--layer-3); }
+.nx-dia.is-sel .nx-dia-s { background: var(--ink); border-color: var(--ink); }
+.nx-dia.is-visit .nx-dia-s { border-color: var(--voice); box-shadow: 0 0 0 4px var(--voice-dim); }
+.nx-dia:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 50%; }
+
+.nx-sk { position: absolute; margin: 0; width: 160px; text-align: center; font-size: var(--fs-meta); color: var(--ink-2); line-height: 1.35; display: grid; }
+.nx-sk .nx-id { font-size: 11px; color: var(--ink-3); }
+.nx-evl { position: absolute; margin: 0; font-size: var(--fs-annot); color: var(--ink-3); white-space: nowrap; }
+
+/* ── 細做的 ◇：問句在上、條件短詞在線上、出口在下 ─────── */
+.nx-col { position: absolute; width: 190px; padding-top: 26px; }
+.nx-q { position: absolute; left: 0; bottom: calc(100% + 30px); width: 178px; appearance: none; border: 0; background: none; padding: 0; font: inherit; text-align: left; color: inherit; cursor: pointer; display: grid; gap: 2px; }
+.nx-q:hover .nx-qt { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; }
+.nx-id { font-size: 11px; color: var(--ink-3); letter-spacing: .04em; }
+.nx-qt { font-size: 15px; line-height: 1.38; font-weight: var(--weight-strong); color: var(--ink); }
+.t-guard .nx-qt, .t-once .nx-qt { font-size: 13.5px; font-weight: var(--weight-medium); color: var(--ink-2); }
+.nx-once { font-size: 11.5px; color: var(--ink-3); line-height: 1.4; }
+.nx-main { position: absolute; left: 26px; top: -24px; margin: 0; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+.nx-col[data-col="A6"] { width: 150px; }
+.nx-col[data-col="A6"] .nx-q { width: 170px; }
+.nx-low { margin: 0 0 4px 26px; }
+.nx-low .nx-q { position: static; width: 170px; }
+
+.nx-exits { list-style: none; margin: 0 0 0 26px; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+.nx-exit { display: grid; grid-template-columns: 16px 1fr; column-gap: 3px; font-size: 13px; line-height: 1.4; transition: opacity var(--dur-ui) var(--ease); }
+.nx-g { grid-row: 1 / span 2; color: var(--ink-3); font-size: 13px; line-height: 1.4; }
+.nx-et { color: var(--ink-2); text-wrap: balance; }
+.nx-ed { display: none; grid-column: 2; color: var(--ink-3); font-size: 12px; line-height: 1.5; margin-top: 2px; }
+.nx-col.is-sel .nx-ed { display: block; }
+.k-drop .nx-g::before { content: "⊣"; }
+.k-hole .nx-g::before { content: "┄"; }
+.k-hold .nx-g::before { content: "↻"; }
+.k-on .nx-g::before { content: "↘"; }
+.k-side .nx-g::before { content: "↺"; }
+
+.nx-phase { position: absolute; margin: 0; font-size: var(--fs-annot); color: var(--ink-3); border-top: 1px solid var(--line-strong); padding-top: 5px; white-space: nowrap; }
+.nx-phase b { color: var(--ink-2); font-weight: var(--weight-medium); margin-right: 4px; }
+.nx-tagrow { position: absolute; margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--ink-3); display: flex; flex-wrap: wrap; gap: 0 12px; }
+.nx-tagrow span { color: var(--ink-3); }
+.nx-tickn { position: absolute; font-size: 11px; color: var(--ink-3); line-height: 1; }
+.nx-tag { position: absolute; margin: 0; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; }
+
+/* ── 選取：其他 ◇ 退成 ◇＋標題＋線 ───────────── */
+.has-sel .nx-col:not(.is-sel) .nx-exits, .has-sel .nx-col:not(.is-sel) .nx-main, .has-sel .nx-col:not(.is-sel) .nx-once { opacity: .14; }
+.has-sel .nx-col:not(.is-sel):not(.is-near) .nx-qt { color: var(--ink-3); }
+.has-sel .w-stem, .has-sel .w-tick, .has-sel .w-side { opacity: .25; }
+.nx-panel { position: absolute; z-index: 5; overflow: auto; overscroll-behavior: contain; box-sizing: border-box; padding: var(--s-4) var(--s-5) var(--s-4); background: var(--bg); border-top: 2px solid var(--ink); box-shadow: 0 18px 40px -12px rgb(0 0 0 / .55); }
+.nx-panel.is-anim { transition: left 520ms var(--ease), top 520ms var(--ease); }
+.nx-panel::before { content: ""; position: absolute; left: var(--notch, 24px); top: -12px; width: 2px; height: 10px; background: var(--ink); }
+.nx-dk { margin: 0; font-size: var(--fs-meta); color: var(--ink-3); letter-spacing: .03em; outline: none; }
+/* 總圖第幾站、對應的動畫 */
+.nx-at { margin: 0; display: flex; gap: var(--s-4); align-items: center; font-size: var(--fs-compact); color: var(--ink-2); }
+.nx-at a { min-height: 32px; display: inline-flex; align-items: center; color: var(--ink); text-decoration: underline 1px; text-decoration-color: var(--line-strong); text-underline-offset: 5px; }
+.nx-at a:hover { text-decoration-color: currentColor; }
+@media (max-width: 699px) { .nx-at a { min-height: var(--touch); } }
+/* 說明的標題列：「收起」跟著留在右上角，不用捲到底 */
+.nx-phead { position: sticky; top: calc(-1 * var(--s-4)); z-index: 1; margin: calc(-1 * var(--s-4)) 0 0; padding-top: var(--s-2); display: flex; justify-content: space-between; align-items: center; background: var(--bg); }
+.nx-phead .text-action { padding-right: 0; white-space: nowrap; }
+.nx-pq { margin: var(--s-2) 0 0; font-size: var(--fs-sub); font-weight: var(--weight-strong); color: var(--ink); }
+.nx-lead { margin: var(--s-2) 0 0; font-size: 17px; line-height: 1.7; color: var(--ink); }
+.nx-lead-sk { font-size: 15px; color: var(--ink-2); }
+.nx-todo { margin: var(--s-3) 0 0; font-size: var(--fs-meta); color: var(--ink-3); }
+.nx-fig { margin: var(--s-4) 0 0; }
+.fg { display: block; width: 100%; max-width: 600px; height: auto; overflow: visible; }
+.fg-t { font-size: 12.5px; }
+.fg-k { font-size: 11.5px; }
+.fg-pk { font-size: 12px; font-weight: var(--weight-strong); fill: var(--bg); }
+.f-voice-dim { fill: var(--voice-dim); }
+.nx-rules, .nx-src { margin-top: var(--s-3); }
+.nx-rules summary, .nx-src summary { cursor: pointer; font-size: var(--fs-compact); color: var(--ink-2); min-height: var(--touch); display: flex; align-items: center; }
+.nx-rules ol { margin: 0; padding-left: 1.4em; display: grid; gap: var(--s-2); color: var(--ink-2); font-size: 14.5px; line-height: 1.65; }
+.nx-src ul { margin: 0; padding-left: 1.2em; font-family: var(--font-mono); font-size: var(--fs-meta); }
+.nx-src a { color: var(--ink-2); }
+.nx-dnav { margin: var(--s-3) 0 0; display: flex; justify-content: space-between; gap: var(--s-3); border-top: 1px solid var(--line-subtle); padding-top: var(--s-2); }
+
+/* ── 浮在上方的工具列：不加框，只有底色 ─────────── */
+.nx-tools { position: absolute; left: 12px; top: 10px; right: 12px; z-index: 4; pointer-events: none; }
+.nx-tools > * { pointer-events: auto; }
+.nx-intro { max-width: 560px; padding: var(--s-2) var(--s-3) var(--s-2) 0; background: linear-gradient(90deg, var(--bg) 70%, transparent); }
+.nx-eyebrow { margin: 0; font-size: var(--fs-annot); color: var(--ink-3); letter-spacing: .06em; display: flex; justify-content: space-between; align-items: center; }
+.nx-introx { min-height: 28px; padding: 0 6px; }
+.nx-title { margin: 2px 0 0; font-size: var(--fs-sub); font-weight: var(--weight-strong); color: var(--ink); }
+.nx-sub { margin: 4px 0 0; font-size: var(--fs-compact); color: var(--ink-2); line-height: 1.6; }
+.nx-introact { margin: 2px 0 0; display: flex; flex-wrap: wrap; gap: 0 var(--s-4); }
+.has-sel .nx-intro, .has-case .nx-intro { display: none; }
+.nx-toolrow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 var(--s-5); margin-top: 2px; width: fit-content; max-width: 100%; background: var(--bg); padding-right: var(--s-2); }
+.nx-casepick { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-3); }
+.nx-ck { font-size: var(--fs-meta); color: var(--ink-3); }
+.nx-zoom { margin: 0; display: flex; gap: 0 var(--s-2); }
+.nx-legend { position: absolute; left: 12px; bottom: 8px; margin: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 2px var(--s-4); font-size: var(--fs-annot); color: var(--ink-3); background: var(--bg); padding: 4px var(--s-2) 4px 0; }
+.lg::before { display: inline-block; width: 15px; color: var(--ink-3); }
+.lg.k-drop::before { content: "⊣"; } .lg.k-hold::before { content: "↻"; } .lg.k-on::before { content: "↘"; } .lg.k-hole::before { content: "┄"; }
+.has-sel .nx-legend { display: none; }
+
+/* ── 案例 ─────────────────────────────────── */
+.nx-casebar { position: absolute; left: 12px; right: 12px; z-index: 4; top: var(--cb-top, 64px); max-width: 880px; padding: var(--s-2) var(--s-3) var(--s-2) 0; background: var(--bg); }
+.nx-cname { margin: 0; font-size: var(--fs-meta); color: var(--ink-3); }
+.nx-ticks { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 2px; }
+.nx-tick { appearance: none; background: none; border: 0; font: inherit; color: var(--ink-3); cursor: pointer; padding: 4px 9px 6px; min-height: 40px; display: grid; text-align: left; box-shadow: inset 0 -1px 0 var(--line); }
+.nx-tick:hover { color: var(--ink-2); }
+.nx-tick.is-past { color: var(--ink-2); box-shadow: inset 0 -2px 0 var(--voice-dim); }
+.nx-tick.is-on { color: var(--ink); box-shadow: inset 0 -2px 0 var(--voice); }
+.nx-ms { font-family: var(--font-mono); font-size: 11.5px; }
+.nx-seq { font-size: 12.5px; }
+.nx-say { margin: var(--s-2) 0 0; font-size: 15.5px; line-height: 1.6; color: var(--ink); max-width: var(--narrative); }
+.nx-result { margin: var(--s-1) 0 0; font-size: var(--fs-compact); color: var(--ink-2); max-width: var(--narrative); }
+.nx-cnav { margin: var(--s-1) 0 0; display: flex; flex-wrap: wrap; gap: 0 var(--s-4); }
+.nx-cnav button[disabled] { opacity: .35; cursor: default; }
+.has-case .nx-legend { display: none; }
+
+.has-case .nx-exit, .has-case .nx-main { opacity: .4; }
+.has-case .nx-wires path[data-wire] { opacity: .32; }
+.has-case .nx-exit.is-taken, .has-case .nx-main.is-taken { opacity: 1; }
+.has-case .nx-exit.is-taken .nx-et, .has-case .nx-main.is-taken { color: var(--ink); }
+.has-case .nx-exit.is-taken .nx-g { color: var(--voice); }
+.has-case .nx-wires path.is-taken { opacity: 1; }
+.has-case .w-voice.is-taken { stroke-width: 5.5; }
+.has-case .w-low.is-taken { stroke-width: 4.5; }
+.has-case .w-tick.is-taken { stroke: var(--voice); stroke-width: 2; }
+.has-case .w-side.is-taken { stroke: var(--voice); }
+
+.nx-chips { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.nx-chip, .nx-slot { position: absolute; left: 0; top: 0; font-family: var(--font-mono); font-size: 11.5px; line-height: 1; padding: 4px 6px; border-radius: var(--radius-round); font-weight: var(--weight-strong); offset-anchor: center; }
+.nx-chip { background: var(--voice); color: var(--bg); }
+.nx-chip.is-bad { background: var(--layer-3); color: var(--ink-2); text-decoration: line-through; }
+.nx-chip.is-loss { box-shadow: 0 0 0 1.5px var(--loss); }
+.nx-slot { color: var(--ink-3); background: repeating-linear-gradient(45deg, var(--layer-2) 0 3px, var(--bg) 3px 6px); border: 1px dashed var(--line-strong); font-weight: var(--weight-regular); }
+.nx-slot.is-filled { color: var(--voice); background: repeating-linear-gradient(45deg, var(--voice-dim) 0 3px, var(--bg) 3px 6px); border-color: var(--voice); }
+
+/* ── 窄螢幕 ─────────────────────────────────── */
+@media (max-width: 700px) {
+  .nx-title { font-size: 17px; }
+  .nx-sub { font-size: 13.5px; }
+  .nx-panel { padding: var(--s-3) var(--s-4); }
+  .nx-lead { font-size: 16px; }
+  .nx-legend { display: none; }
+  .nx-say { font-size: 14.5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nx-world.is-anim, .nx-panel.is-anim { transition: none; }
+}
+.nx-lanefar { position: absolute; margin: 0; font-size: 40px; font-weight: var(--weight-medium); color: var(--ink-3); white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity var(--dur-ui) var(--ease); }
+.nx-lanefar-voice { color: color-mix(in oklab, var(--voice) 70%, var(--ink-3)); }
+.nx-lanefar-backing { color: color-mix(in oklab, var(--backing-text) 70%, var(--ink-3)); }
+.is-far .nx-lanefar { opacity: 1; }
+.is-far .nx-lane { opacity: 0; }
+.nx-casesel { display: none; font: inherit; font-size: var(--fs-compact); color: var(--ink); background: var(--bg); border: 0; border-bottom: 1px solid var(--line-strong); border-radius: 0; padding: 6px 2px; min-height: 36px; }
+@media (max-width: 700px) {
+  .nx-casepick > .text-action, .nx-casepick > .nx-ck { display: none; }
+  .nx-casesel { display: block; }
+  .nx-toolrow { flex-wrap: nowrap; align-items: center; gap: var(--s-3); }
+  .has-sel .nx-toolrow { display: none; }
+  .nx-ticks { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .nx-casebar { right: 0; padding-right: 12px; }
+  .nx-cname { display: none; }
+}
+
+/* 第二輪小修：細做段字放大一級、骨架說明改成條列 */
+.nx-col { width: 200px; }
+.nx-q { width: 192px; }
+.nx-qt { font-size: 16.5px; }
+.t-guard .nx-qt, .t-once .nx-qt { font-size: 14.5px; }
+.nx-id { font-size: 11.5px; }
+.nx-main { font-size: 13px; }
+.nx-exit, .nx-g { font-size: 14px; }
+.nx-ed { font-size: 12.5px; }
+.nx-once { font-size: 12px; }
+.nx-sklist { margin: var(--s-2) 0 0; padding-left: 1.2em; display: grid; gap: 4px; font-size: 15px; line-height: 1.6; color: var(--ink-2); }
+.nx-low .nx-q { width: 192px; }
+.nx-panel.is-away { visibility: hidden; }
+@media (max-width: 700px) {
+  .nx-fig { overflow-x: auto; margin-right: calc(-1 * var(--s-4)); }
+  .nx-fig .fg { min-width: 540px; }
+}
+/* 出口展開：地圖上加編號，展開區用同一編號寫因為／這包／後面／時間軸 */
+.nx-n { display: none; color: var(--ink); margin-right: 3px; }
+.nx-col.is-sel .nx-n { display: inline; }
+.nx-outs { list-style: none; margin: var(--s-4) 0 0; padding: 0; display: grid; gap: var(--s-3); }
+.nx-outs > li { display: grid; grid-template-columns: 22px 1fr; column-gap: 4px; }
+.nx-outs .nx-n { display: inline; font-size: 15px; line-height: 1.6; }
+.nx-outs dl { margin: 0; display: grid; grid-template-columns: 3.2em 1fr; gap: 2px 8px; }
+.nx-outs dt { color: var(--ink-3); font-size: var(--fs-meta); line-height: 1.75; }
+.nx-outs dt:has(+ dd > .nx-to) { align-self: center; }
+.nx-outs .nx-to { padding-left: 0; }
+.nx-outs dd { margin: 0; color: var(--ink-2); font-size: 14.5px; line-height: 1.6; }
+.nx-outs .nx-oline { margin: 0 0 var(--s-1); font-size: 14px; color: var(--ink-2); }
+.nx-outs > li.is-line > :not(.nx-n) { grid-column: 2; }
+.has-case .nx-col:is([data-col^="D"], [data-col^="E"]), .has-case .nx-phase, .has-case .nx-flow { opacity: .3; }
+/* 開場三步 */
+.nx-story { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 0; }
+.nx-story .text-action { min-height: 32px; padding-left: 0; text-align: left; }
+.nx-hint { font-size: var(--fs-annot); color: var(--ink-3); align-self: center; }
+/* 題目索引：線上的文字清單，不是卡片 */
+.nx-qidx { position: relative; }
+.nx-qidx > summary { cursor: pointer; list-style: none; min-height: 36px; display: flex; align-items: center; color: var(--ink-2); font-size: var(--fs-compact); }
+.nx-qidx > summary::-webkit-details-marker { display: none; }
+.nx-qidx > summary::after { content: " ▾"; color: var(--ink-3); }
+.nx-qidx[open] > summary::after { content: " ▴"; }
+.nx-qidx-b { position: absolute; z-index: 8; top: 100%; left: 0; width: min(440px, calc(100vw - 32px)); max-height: min(70vh, 620px); overflow: auto; overscroll-behavior: contain; background: var(--bg); border-top: 2px solid var(--ink); box-shadow: 0 18px 40px -12px rgb(0 0 0 / .55); padding: var(--s-2) var(--s-4) var(--s-3); }
+.nx-qidx-k { margin: var(--s-3) 0 2px; font-size: var(--fs-annot); color: var(--ink-3); letter-spacing: .04em; border-bottom: 1px solid var(--line-subtle); padding-bottom: 2px; }
+.nx-qidx-k:first-child { margin-top: 0; }
+.nx-qidx ul { list-style: none; margin: 0; padding: 0; }
+.nx-qidx li .text-action { min-height: 34px; padding: 4px 0; text-align: left; font-size: var(--fs-compact); line-height: 1.5; }
+/* 展開區：你問的那題、這顆也回答的題目 */
+.nx-ask { margin: var(--s-2) 0 var(--s-3); padding-left: var(--s-3); border-left: 2px solid var(--voice); }
+.nx-askk { margin: 0; font-size: var(--fs-annot); color: var(--ink-3); }
+.nx-askq { margin: 2px 0 0; font-size: var(--fs-sub); font-weight: var(--weight-strong); color: var(--ink); }
+.nx-aska { margin: 4px 0 0; font-size: 15px; line-height: 1.7; color: var(--ink-2); }
+.nx-qs { margin: var(--s-4) 0 0; border-top: 1px solid var(--line-subtle); padding-top: var(--s-2); }
+.nx-qsk { margin: 0 0 var(--s-1); font-size: var(--fs-annot); color: var(--ink-3); }
+.nx-qs dl { margin: 0; }
+.nx-qs dt { margin-top: var(--s-2); font-size: 15px; font-weight: var(--weight-strong); color: var(--ink); }
+.nx-qs dd { margin: 2px 0 0; font-size: 14.5px; line-height: 1.7; color: var(--ink-2); }
+@media (max-width: 699px) { .nx-qidx > summary { font-size: 13.5px; } }
+.nx-qidx > summary, .nx-zoom .text-action { white-space: nowrap; }
+@media (max-width: 699px) {
+  .nx-qw { display: none; }
+  .nx-qidx { position: static; }
+  .nx-qidx-b { left: 0; right: 0; width: auto; }
+}
+/* 段落收尾句：這一段走完得到什麼 */
+.nx-close { margin: var(--s-4) 0 0; padding-top: var(--s-2); border-top: 2px solid var(--line-strong); font-size: 15px; line-height: 1.7; color: var(--ink); font-weight: var(--weight-strong); }
+
+/* 故事列：三步故事每段落點下方一行，接到下一段（不是框，只有底線） */
+.nx-storybar { position: absolute; left: 12px; z-index: 4; margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-4); padding: 4px var(--s-3) 6px 0; background: var(--bg); box-shadow: inset 0 -1px 0 var(--line); font-size: var(--fs-compact); }
+.nx-sb-now { color: var(--ink); font-weight: var(--weight-strong); }
+.nx-sb-next { color: var(--voice); }
+.nx-sb-end { color: var(--ink-3); }
+.nx-sb-x { min-height: 28px; padding: 0 6px; color: var(--ink-3); }
+.has-case .nx-storybar { display: none; }
+@media (max-width: 699px) { .nx-storybar { right: 0; padding-right: 12px; font-size: var(--fs-meta); } }
+
+/* 常見問題預設只列題目，點開才看答案；從題目進來時導讀收起 */
+.nx-qd { margin-top: var(--s-1); }
+.nx-qd > summary { cursor: pointer; font-size: 15px; font-weight: var(--weight-strong); color: var(--ink); padding: 4px 0; list-style-position: inside; }
+.nx-qd > summary:hover { color: var(--voice); }
+.nx-qd > p { margin: 2px 0 var(--s-2); font-size: 14.5px; line-height: 1.7; color: var(--ink-2); }
+.nx-leadd { margin: var(--s-2) 0 0; }
+.nx-leadd > summary { cursor: pointer; font-size: var(--fs-compact); color: var(--ink-3); padding: 4px 0; }
+.nx-leadd > summary:hover { color: var(--ink-2); }
+
+/* ── 第一屏（第四輪）：開場壓矮、故事橫排、地圖遠看時主線加粗 ───── */
+.nx-tools { left: 24px; right: 24px; top: 16px; }
+.nx-intro { max-width: 920px; padding: 0 0 var(--s-2); background: none; }
+.nx-eyebrow { justify-content: flex-start; gap: var(--s-3); }
+.nx-title { margin-top: 4px; font-size: var(--fs-section); line-height: 1.35; text-wrap: balance; }
+.nx-sub { margin-top: 6px; font-size: var(--fs-body); }
+.nx-story { display: flex; flex-wrap: wrap; gap: 0 28px; margin-top: 6px; }
+.nx-story .text-action { min-height: 40px; font-size: var(--fs-body); color: var(--ink-2); }
+.nx-story .text-action.is-first { color: var(--voice); font-weight: var(--weight-strong); font-size: 17px; }
+.nx-story .text-action:hover { color: var(--ink); }
+.nx-story .text-action.is-first:hover { color: var(--voice); text-decoration: underline; text-underline-offset: 4px; }
+/* 沒在看案例時，案例只是一個下拉；進了案例才攤開六種情境 */
+.nx-app:not(.has-case) .nx-casepick > .text-action, .nx-app:not(.has-case) .nx-ck { display: none; }
+.nx-app:not(.has-case) .nx-casesel { display: block; }
+.nx-toolrow { gap: 0 var(--s-4); align-items: center; }
+.nx-legend { left: 24px; }
+.lg-hint { color: var(--ink-2); margin-right: var(--s-3); }
+/* 遠看：主線粗、測量細、出口短枝與側線藏起來；會合點畫成一個圓 */
+.is-far .w-voice { stroke-width: 11; }
+.is-far .w-low { stroke-width: 7; }
+.is-far .w-measure { stroke-width: 5; stroke-dasharray: 6 16; }
+.is-far .w-ev { stroke-width: 3; }
+.is-far .w-stem, .is-far .w-tick, .is-far .w-side, .is-far .w-tick-l { opacity: 0; }
+.nx-wires .w-stem, .nx-wires .w-tick, .nx-wires .w-side, .nx-wires .w-tick-l { transition: opacity var(--dur-ui) var(--ease); }
+.is-far .nx-dia { opacity: .55; }
+.nx-hub { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; border: 8px solid var(--output); background: var(--bg); opacity: 0; pointer-events: none; transition: opacity var(--dur-ui) var(--ease); z-index: 1; }
+.is-far .nx-hub { opacity: 1; }
+.nx-seglab { color: var(--ink-2); }
+.nx-seglab.is-on { color: var(--ink); }
+.nx-lanefar { font-size: 64px; font-weight: var(--weight-strong); }
+@media (max-width: 699px) {
+  .nx-tools { left: 16px; right: 16px; top: 12px; }
+  .nx-title { font-size: 21px; }
+  .nx-sub { font-size: 15px; }
+  .nx-story { display: grid; gap: 0; margin-top: 2px; }
+  .nx-story .text-action { min-height: 40px; font-size: 15px; }
+  .nx-story .text-action.is-first { font-size: 15.5px; }
+  .nx-legend { display: flex; left: 16px; }
+  .nx-legend .lg { display: none; }
+}
+.nx-intro { background: var(--bg); box-shadow: 0 0 0 8px var(--bg); }
+@media (max-width: 699px) { .nx-intro { padding-bottom: var(--s-1); } .nx-sub { display: none; } }
+.nx-storybar[hidden] { display: none; }
+@media (max-width: 699px) { .nx-tools { background: var(--bg); box-shadow: 0 0 0 16px var(--bg); } .nx-intro { box-shadow: none; } }
+/* 線旁的關鍵註記（補送請求、直送的值、目標提前量）放大一級 */
+.nx-flow { font-size: 14px; color: var(--ink-2); }
+@media (max-width: 699px) {
+  .nx-storybar { flex-wrap: nowrap; gap: 0 var(--s-2); align-items: center; }
+  .nx-sb-now { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nx-storybar .text-action { white-space: nowrap; min-height: 36px; padding: 0 4px; }
+}
+
+/* 展開的 ◇ 被拖出畫面時：底部一行「回到／收起」，保證有路回去（手機展開時工具列是藏著的） */
+.nx-away { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 6; margin: 0; display: flex; gap: var(--s-4); align-items: center; padding: 6px var(--s-4); background: var(--bg); box-shadow: inset 0 1px 0 var(--line), 0 10px 24px -8px rgb(0 0 0 / .6); font-size: var(--fs-compact); white-space: nowrap; }
+.nx-away[hidden] { display: none; }
+
+/* 工具列後的底色帶：下緣 24 px 漸淡，地圖不會硬切 */
+.nx-topband { position: absolute; left: 0; right: 0; top: 0; z-index: 3; pointer-events: none; background: var(--bg); }
+.nx-topband::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 24px; background: linear-gradient(var(--bg), transparent); }
+
+/* 故事：這一段以外的 ◇ 和出口淡下去 */
+.nx-col, .nx-dia { transition: opacity var(--dur-ui) var(--ease); }
+.in-story .nx-frame:not(.is-far) :is(.nx-col.is-out:not(.is-sel), .nx-dia.is-out:not(.is-sel), .nx-flow.is-out) { opacity: .22; }
+
+/* 線旁註記：依倍率放大，畫面上至少約 13 px（世界座標最多 24 px） */
+.nx-flow { font-size: clamp(14px, calc(13px / var(--k, 1)), 24px); }
+/* 案例：補送請求那兩行是案例本身的內容，不淡 */
+.has-case .nx-flow.is-req { opacity: 1; }
+.f-backing-dim { fill: var(--backing-dim); }
+.fg-stack { display: grid; gap: var(--s-5); }
+
+/* 事件之間間隔大：問句和出口放寬，→ 後面的結果不拆行 */
+.nx-col[data-col^="E"] { width: 280px; }
+.nx-col[data-col^="E"] .nx-q { width: 270px; }
+.nx-col[data-col^="E"] .nx-then { display: inline-block; }
+
+/* 問題選單打開時，要蓋過案例列、導覽列和說明 */
+.nx-tools:has(.nx-qidx[open]) { z-index: 9; }

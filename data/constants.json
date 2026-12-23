@@ -1,0 +1,332 @@
+{
+ "renderQuantum": {
+  "plain": "瀏覽器每次交給收音程式的樣本數",
+  "path": "public/capture-worklet.js",
+  "line": 1,
+  "latestLine": 1,
+  "text": "const RENDER_QUANTUM = 128;",
+  "value": "128",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/public/capture-worklet.js#L1",
+  "pr": null
+ },
+ "inputGapDeclickMs": {
+  "plain": "輸入中斷時淡出的長度",
+  "path": "public/capture-worklet.js",
+  "line": 14,
+  "latestLine": 14,
+  "text": "const INPUT_GAP_DECLICK_MS = 2;",
+  "value": "2",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/public/capture-worklet.js#L14",
+  "pr": null
+ },
+ "chunkMs": {
+  "plain": "收音程式每 20 ms 交出一包",
+  "path": "public/capture-worklet.js",
+  "line": 62,
+  "latestLine": 62,
+  "text": "this.chunkSize = Math.max(128, Math.round(sampleRate * 0.02));",
+  "value": "20 ms（48 kHz 時 960 點）",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/public/capture-worklet.js#L62",
+  "pr": null
+ },
+ "opusFrame": {
+  "plain": "Opus（試用選項）一包也是 20 ms、960 個點",
+  "path": "public/mic-opus-worker.js",
+  "line": 23,
+  "latestLine": 23,
+  "text": "if (pcm.byteLength !== 1920) throw new Error('Opus requires a 20 ms / 48 kHz mono frame');",
+  "value": "1920 bytes（20 ms）",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/public/mic-opus-worker.js#L23",
+  "pr": null
+ },
+ "opusStartBitrate": {
+  "plain": "Opus 起始碼率；網路差時降到 64k、32k",
+  "path": "public/mic-bitrate-policy.js",
+  "line": 7,
+  "latestLine": 7,
+  "text": "this.bitrate = 128000; this.reason = 'startup'; this.changedAt = null;",
+  "value": "128000",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/public/mic-bitrate-policy.js#L7",
+  "pr": null
+ },
+ "opusTrialFlag": {
+  "plain": "Opus 預設關閉",
+  "path": "src/config.ts",
+  "line": 118,
+  "latestLine": 118,
+  "text": "micOpusTrial: envBoolean(env, 'RELAY_MIC_OPUS_TRIAL', false),",
+  "value": "預設關閉",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/config.ts#L118",
+  "pr": null
+ },
+ "reverbFlag": {
+  "plain": "殘響預設關閉",
+  "path": "src/config.ts",
+  "line": 184,
+  "latestLine": 184,
+  "text": "voiceReverb: envBoolean(env, 'RELAY_VOICE_REVERB', false),",
+  "value": "預設關閉",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/config.ts#L184",
+  "pr": null
+ },
+ "compressorFlag": {
+  "plain": "壓縮器預設關閉",
+  "path": "src/config.ts",
+  "line": 186,
+  "latestLine": 186,
+  "text": "voiceCompressor: envBoolean(env, 'RELAY_VOICE_COMPRESSOR', false),",
+  "value": "預設關閉",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/config.ts#L186",
+  "pr": null
+ },
+ "prebufferMs": {
+  "plain": "主機等手機的時間",
+  "path": "shared/live-buffer.js",
+  "line": 15,
+  "latestLine": 15,
+  "text": "export const LIVE_PREBUFFER_MS = 600;",
+  "value": "600",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/shared/live-buffer.js#L15",
+  "pr": null
+ },
+ "advanceSafetyMs": {
+  "plain": "讀取不能貼著前沿，要留的安全距離",
+  "path": "src/audio-session.ts",
+  "line": 150,
+  "latestLine": 150,
+  "text": "const ADVANCE_SAFETY_MS = 200;",
+  "value": "200",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/audio-session.ts#L150",
+  "pr": null
+ },
+ "walkFraction": {
+  "plain": "慢慢走的速度：每秒修正的比例",
+  "path": "src/audio-session.ts",
+  "line": 158,
+  "latestLine": 158,
+  "text": "const RUNTIME_CALIBRATION_SLEW_FRACTION = 0.002;",
+  "value": "0.002",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/audio-session.ts#L158",
+  "pr": null
+ },
+ "walkLimitMs": {
+  "plain": "超過這個差距就改用跳的",
+  "path": "src/audio-session.ts",
+  "line": 171,
+  "latestLine": 171,
+  "text": "export const MIC_WALK_LIMIT_MS = 20;",
+  "value": "20",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/audio-session.ts#L171",
+  "pr": null
+ },
+ "jumpQuietWaitMs": {
+  "plain": "跳之前最多等安靜的時間",
+  "path": "src/audio-session.ts",
+  "line": 178,
+  "latestLine": 178,
+  "text": "const MIC_JUMP_QUIET_WAIT_MS = 3_000;",
+  "value": "3_000",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/audio-session.ts#L178",
+  "pr": null
+ },
+ "crossfadeMs": {
+  "plain": "跳的時候前後交叉淡化",
+  "path": "src/audio-session.ts",
+  "line": 187,
+  "latestLine": 187,
+  "text": "const MIC_READ_HEAD_CROSSFADE_MS = 5;",
+  "value": "5",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/audio-session.ts#L187",
+  "pr": null
+ },
+ "quietPeakDb": {
+  "plain": "算「安靜」的音量",
+  "path": "src/mic-read-head.ts",
+  "line": 29,
+  "latestLine": 29,
+  "text": "const QUIET_PEAK_DB = -40;",
+  "value": "-40",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/mic-read-head.ts#L29",
+  "pr": null
+ },
+ "quietestAfterMs": {
+  "plain": "等超過這麼久，就挑等待中最安靜的時刻跳",
+  "path": "src/mic-read-head.ts",
+  "line": 31,
+  "latestLine": 31,
+  "text": "const QUIETEST_AFTER_MS = 1_000;",
+  "value": "1_000",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/mic-read-head.ts#L31",
+  "pr": null
+ },
+ "retransmitRequestsPerSecond": {
+  "plain": "每秒最多請求補送幾次",
+  "path": "src/audio-packet-receiver.ts",
+  "line": 89,
+  "latestLine": 89,
+  "text": "export const DEFAULT_RETRANSMIT_REQUESTS_PER_SECOND = 25;",
+  "value": "25",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/audio-packet-receiver.ts#L89",
+  "pr": null
+ },
+ "retransmitAttempts": {
+  "plain": "同一個洞最多請求幾次",
+  "path": "src/audio-packet-receiver.ts",
+  "line": 96,
+  "latestLine": 96,
+  "text": "const MAX_RETRANSMIT_ATTEMPTS = 2;",
+  "value": "2",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/audio-packet-receiver.ts#L96",
+  "pr": null
+ },
+ "retransmitReserve": {
+  "plain": "重試後須留給新缺口的額度比例",
+  "path": "src/audio-packet-receiver.ts",
+  "line": 102,
+  "latestLine": 102,
+  "text": "const RETRANSMIT_RETRY_RESERVE_FRACTION = 0.2;",
+  "value": "0.2",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/audio-packet-receiver.ts#L102",
+  "pr": null
+ },
+ "retransmitHeadroomMs": {
+  "plain": "離播出不到這麼久，就不再等補送",
+  "path": "src/mic-runtime.ts",
+  "line": 19,
+  "latestLine": 19,
+  "text": "const RETRANSMIT_MIN_MIX_HEADROOM_MS = 60;",
+  "value": "60",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/mic-runtime.ts#L19",
+  "pr": null
+ },
+ "concealHistoryMs": {
+  "plain": "補償時參考的過去聲音長度",
+  "path": "src/mic-track.ts",
+  "line": 32,
+  "latestLine": 32,
+  "text": "const MIC_CONCEALMENT_HISTORY_MS = 60;",
+  "value": "60",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/mic-track.ts#L32",
+  "pr": null
+ },
+ "contentMaxLagMs": {
+  "plain": "內容校準搜尋的最大延遲",
+  "path": "src/timing-calibration.ts",
+  "line": 44,
+  "latestLine": 44,
+  "text": "const MAX_LAG_MS = 2_000;",
+  "value": "2_000",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/timing-calibration.ts#L44",
+  "pr": null
+ },
+ "contentSegments": {
+  "plain": "確認用的小段數",
+  "path": "src/timing-calibration.ts",
+  "line": 49,
+  "latestLine": 49,
+  "text": "const SEGMENT_COUNT: number = 5;",
+  "value": "5",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/timing-calibration.ts#L49",
+  "pr": null
+ },
+ "contentMinScore": {
+  "plain": "整體相關至少要多少",
+  "path": "src/timing-calibration.ts",
+  "line": 60,
+  "latestLine": 60,
+  "text": "const MIN_GLOBAL_SCORE = 0.18;",
+  "value": "0.18",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/timing-calibration.ts#L60",
+  "pr": null
+ },
+ "contentMinMargin": {
+  "plain": "最高峰要比第二高峰高多少",
+  "path": "src/timing-calibration.ts",
+  "line": 61,
+  "latestLine": 61,
+  "text": "const MIN_DISTINCT_PEAK_MARGIN = 0.05;",
+  "value": "0.05",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/timing-calibration.ts#L61",
+  "pr": null
+ },
+ "lowCutHz": {
+  "plain": "人聲低切頻率",
+  "path": "src/mic-low-cut.ts",
+  "line": 23,
+  "latestLine": 23,
+  "text": "export const MIC_LOW_CUT_HZ = 80;",
+  "value": "80",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/mic-low-cut.ts#L23",
+  "pr": null
+ },
+ "compressorRatio": {
+  "plain": "壓縮比",
+  "path": "src/voice-compressor.ts",
+  "line": 34,
+  "latestLine": 34,
+  "text": "export const VOICE_COMPRESSOR_RATIO = 3;",
+  "value": "3",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/voice-compressor.ts#L34",
+  "pr": null
+ },
+ "limiterDbfs": {
+  "plain": "限幅上限",
+  "path": "src/mic-limiter.ts",
+  "line": 23,
+  "latestLine": 23,
+  "text": "export const LIMITER_THRESHOLD_DBFS = -1;",
+  "value": "-1",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/mic-limiter.ts#L23",
+  "pr": null
+ },
+ "reverbWetDb": {
+  "plain": "殘響輸出的量（約比人聲低 18 dB）",
+  "path": "src/voice-reverb.ts",
+  "line": 31,
+  "latestLine": 31,
+  "text": "export const VOICE_REVERB_WET_DB = -45.3;",
+  "value": "-45.3",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/voice-reverb.ts#L31",
+  "pr": null
+ },
+ "probeLengthMs": {
+  "plain": "提示音全長",
+  "path": "src/calibration-probe.ts",
+  "line": 35,
+  "latestLine": 35,
+  "text": "export const PROBE_REFERENCE_MS = 470;",
+  "value": "470",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/calibration-probe.ts#L35",
+  "pr": null
+ },
+ "takeDivergenceMs": {
+  "plain": "錄音品質：時間偏差容忍",
+  "path": "src/take-quality.ts",
+  "line": 237,
+  "latestLine": 237,
+  "text": "const DEFAULT_TIMING_DIVERGENCE_TOLERANCE_MS = 40;",
+  "value": "40",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/take-quality.ts#L237",
+  "pr": null
+ },
+ "minNoteStart": {
+  "plain": "提示音：每個音至少要變響幾倍",
+  "path": "src/probe-match-plausibility.ts",
+  "line": 56,
+  "latestLine": 56,
+  "text": "export const MIN_NOTE_START = 1.2;",
+  "value": "1.2",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/probe-match-plausibility.ts#L56",
+  "pr": null
+ },
+ "takeDegradedMs": {
+  "plain": "錄音品質：缺音累積多久算受損",
+  "path": "src/take-quality.ts",
+  "line": 218,
+  "latestLine": 218,
+  "text": "const DEGRADED_DURATION_MS = 250;",
+  "value": "250",
+  "url": "https://github.com/Mochi96336/relay/blob/ca790fd83978f6fbad87bf116d9ab94b48db214a/src/take-quality.ts#L218",
+  "pr": null
+ }
+}

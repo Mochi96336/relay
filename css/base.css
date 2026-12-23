@@ -1,0 +1,137 @@
+/* 共用：排版、頁首、連結、按鈕、證據標籤、聲音按鈕。數值一律來自 tokens.css。 */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  line-height: var(--leading-text);
+  font-feature-settings: "tnum" 1;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--ink-2); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
+h1, h2, h3, h4 { margin: 0; line-height: var(--leading-tight); font-weight: var(--weight-strong); }
+p { margin: 0; }
+code, .mono { font-family: var(--font-mono); }
+code, .mono:not(text) { font-size: 0.92em; }   /* SVG 文字的字級由 font-size 屬性決定，不吃這條 */
+.num { font-variant-numeric: tabular-nums; }
+
+/* ── 頁首：一條細的導覽，不是一張卡 ─────────── */
+.site-nav {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: var(--s-5);
+  padding: 0 var(--s-5);
+  height: 52px;
+  background: color-mix(in oklab, var(--bg) 86%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line-subtle);
+  font-size: var(--fs-compact);
+}
+.site-nav .brand { font-weight: var(--weight-strong); letter-spacing: 0.02em; text-decoration: none; margin-right: auto; }
+.site-nav .brand span { color: var(--ink-3); font-weight: var(--weight-regular); margin-left: var(--s-2); }
+.site-nav a.page { color: var(--ink-3); text-decoration: none; min-height: var(--touch); display: inline-flex; align-items: center; }
+.site-nav a.page:hover { color: var(--ink-2); }
+.site-nav a.page[aria-current="page"] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
+@media (max-width: 640px) {
+  .site-nav { gap: clamp(7px, 4vw - 5px, 16px); padding: 0 3vw; white-space: nowrap; overflow-x: auto; }
+  .site-nav .brand span { display: none; }
+}
+@media (max-width: 359px) { .site-nav { gap: 7px; padding: 0 8px; } .site-nav .brand { letter-spacing: 0; } .theme-btn.theme-btn { min-width: 24px; } }
+
+/* 從總圖過來：頂端留一條回去的路（js/lib/back.js）；窄螢幕時頂替站名和「總圖」 */
+.site-nav .back { margin-right: auto; min-height: var(--touch); display: inline-flex; align-items: center; color: var(--ink); text-decoration: underline 1px; text-decoration-color: var(--line-strong); text-underline-offset: 5px; white-space: nowrap; }
+.site-nav .back:hover { text-decoration-color: currentColor; }
+.site-nav .is-brief { display: none; }
+.site-nav .back i { font-style: normal; }
+@media (max-width: 359px) { .site-nav .back i { display: none; } }
+.has-back .brand { margin-right: 0; }
+.has-back .brand span { display: none; }
+@media (max-width: 640px) {
+  .has-back .brand, .has-back a.page[href^="index"] { display: none; }
+  .site-nav .is-full { display: none; } .site-nav .is-brief { display: inline; }
+}
+
+/* 深淺切換：一個半圓，不加框 */
+.theme-btn { appearance: none; border: 0; background: none; padding: 0; min-width: 32px; min-height: var(--touch); display: inline-grid; place-items: center; color: var(--ink-3); cursor: pointer; }
+.theme-btn:hover { color: var(--ink); }
+.theme-btn svg { width: 17px; height: 17px; display: block; }
+
+/* ── 文章版面 ─────────────────────────────── */
+.narrative { max-width: var(--narrative); margin: 0 auto; padding: 0 var(--s-5); }
+.breakout { max-width: var(--breakout); margin: 0 auto; padding: 0 var(--s-5); }
+.eyebrow { font-size: var(--fs-meta); color: var(--ink-3); letter-spacing: 0.06em; }
+.lede { font-size: var(--fs-sub); color: var(--ink-2); line-height: 1.7; }
+.muted { color: var(--ink-3); }
+@media (max-width: 640px) {
+  .narrative, .breakout { padding: 0 var(--s-4); }
+}
+
+/* ── 控制：文字動作與開關 ───────────────────── */
+.text-action {
+  appearance: none; background: none; border: 0; padding: 0 var(--s-1);
+  min-height: var(--touch); color: var(--ink-3); font: inherit; font-size: var(--fs-compact);
+  cursor: pointer; display: inline-flex; align-items: center; gap: var(--s-2);
+}
+.text-action:hover { color: var(--ink-2); }
+.text-action[aria-pressed="true"] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
+
+/* ── 證據等級：一個小字標，不上色 ──────────────── */
+.evidence { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-annot); color: var(--ink-3); white-space: nowrap; }
+.evidence::before { content: ""; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; }
+.evidence[data-level="run"]::before { background: currentColor; }
+.evidence[data-level="replay"]::before { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+.evidence[data-level="static"]::before { border-style: solid; }
+.evidence[data-level="teaching"]::before { border-style: dashed; }
+.evidence[data-level="proposal"]::before { border-style: dotted; }
+
+/* ── 機制 ID 連結 ───────────────────────────── */
+
+/* ── 聽：讀者按了才播 ───────────────────────── */
+.listen { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); margin-top: var(--s-4); }
+.listen .label { font-size: var(--fs-meta); color: var(--ink-3); width: 100%; }
+.listen button {
+  appearance: none; background: none; border: 0; font: inherit; color: var(--ink-2);
+  min-height: var(--touch); padding: 0; cursor: pointer;
+  display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-compact);
+}
+.listen button .glyph {
+  width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--line-strong);
+  display: inline-grid; place-items: center; transition: border-color var(--dur-ui) var(--ease);
+}
+.listen button .glyph svg { width: 11px; height: 11px; fill: currentColor; }
+.listen button:hover .glyph { border-color: var(--ink-2); }
+.listen button[aria-pressed="true"] { color: var(--ink); }
+.listen button[aria-pressed="true"] .glyph { border-color: var(--ink); }
+
+/* ── SVG 共用類別：顏色與線型都從 token 來 ───── */
+.f-voice { fill: var(--voice); } .s-voice { stroke: var(--voice); }
+.f-backing { fill: var(--backing); } .s-backing { stroke: var(--backing); }
+text.f-backing, tspan.f-backing { fill: var(--backing-text); }
+.f-output { fill: var(--output); } .s-output { stroke: var(--output); }
+.f-voice-b { fill: var(--voice-b); } .s-voice-b { stroke: var(--voice-b); }
+.f-loss { fill: var(--loss); } .s-loss { stroke: var(--loss); }
+.f-ink { fill: var(--ink); } .s-ink { stroke: var(--ink); }
+.f-ink2 { fill: var(--ink-2); } .s-ink2 { stroke: var(--ink-2); }
+.f-ink3 { fill: var(--ink-3); } .s-ink3 { stroke: var(--ink-3); }
+.f-ink4 { fill: var(--ink-4); } .s-ink4 { stroke: var(--ink-4); }
+.f-layer1 { fill: var(--layer-1); } .f-layer2 { fill: var(--layer-2); } .f-layer3 { fill: var(--layer-3); }
+.s-line { stroke: var(--line); } .s-strong { stroke: var(--line-strong); } .s-subtle { stroke: var(--line-subtle); }
+.f-bg { fill: var(--bg); }
+.dash-expected { stroke-dasharray: var(--dash-expected); }
+.dash-status { stroke-dasharray: var(--dash-status); stroke-linecap: round; }
+.echo { opacity: var(--echo-opacity); }
+svg text { font-family: var(--font-sans); font-feature-settings: "tnum" 1; }
+svg .mono { font-family: var(--font-mono); }
+
+/* 減少動態：圖直接到最終狀態，介面不做過渡 */
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+
+/* 檔案沒載到（js/guard.js）或沒有 JavaScript 時的一行說明 */
+.load-fail { margin: 0; padding: var(--s-2) var(--s-5); display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-4); font-size: var(--fs-compact); color: var(--ink); border-bottom: 1px solid var(--line-strong); }
+.load-fail .text-action { text-decoration: underline 1px; text-underline-offset: 5px; }

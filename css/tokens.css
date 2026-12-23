@@ -1,0 +1,125 @@
+/*
+ * Relay 圖解的設計 token。所有顏色、字級、間距、動作時間都在這裡；
+ * 頁面與圖只引用語意名稱，不寫數值。改外觀時只改這一份。
+ *
+ * 深淺兩版：:root 是深色，[data-theme="light"] 是淺色；由 js/theme.js 依系統設定或讀者的選擇切換。
+ * 淺色的人聲用霧藍、深色用松綠；伴奏都是陶色，混音都用接近墨色的顏色。
+ *
+ * 顏色角色（PLAN §4.1）：
+ *   顏色＝來源：人聲、伴奏、輸出。狀態不用顏色，用線型與紋理。
+ *   紅色只給真正的損失或錯誤，一屏最多一處。
+ */
+:root {
+  color-scheme: dark;
+
+  /* ── 中性層：越上層離底色越遠（深色變亮、淺色變暗）── */
+  --bg: #1b1c1d;
+  --layer-1: #212224;
+  --layer-2: #28292b;
+  --layer-3: #323335;
+  --line-subtle: #292a2c;
+  --line: #414245;
+  --line-strong: #7c7673;
+
+  /* ── 文字 ─────────────────────────────── */
+  --ink: #f1eeeb;          /* 主要文字、主角標記 */
+  --ink-2: #cac6c4;        /* 說明 */
+  --ink-3: #a7a29f;        /* 次要、座標、出處 */
+  --ink-4: #86807d;        /* 結構標籤；不可用於正文 */
+
+  /* ── 來源色（只有這三個，加上合唱的 B）──────── */
+  --voice: #a5c0bb;        /* 人聲（Mic） */
+  --backing: #a28170;      /* 伴奏（Robot／YouTube） */
+  --output: #e9ebee;       /* 輸出（混音／Take） */
+  --voice-b: #84698b;      /* 第二位歌手 */
+  --voice-text: var(--voice);      /* 來源色的字；淺色版的伴奏面較淺，字要再深一階 */
+  --backing-text: var(--backing);
+  --voice-dim: color-mix(in oklab, var(--voice) 30%, var(--bg));
+  --backing-dim: color-mix(in oklab, var(--backing) 30%, var(--bg));
+  --output-dim: color-mix(in oklab, var(--output) 30%, var(--bg));
+
+  /* ── 語意 ─────────────────────────────── */
+  --loss: #ff6b65;         /* 真正的損失、錯誤 */
+  --focus: #c1e3fc;        /* 鍵盤焦點 */
+  --accent: var(--ink);    /* 介面強調＝最亮的墨色，不另設彩色 */
+
+  --measure: #bab6b4;      /* 量距、比對的虛線 */
+  --reference: var(--ink-4); /* 拍子等參考線 */
+
+  /* ── 圖的四種標記角色（研究憲法 §9.2）──────── */
+  --mark-surface: var(--layer-1);
+  --mark-structure: var(--line-strong);
+  --mark-context: var(--ink-3);
+  --mark-active: var(--ink);
+
+  /* ── 線型（狀態）：給 SVG 的 stroke-dasharray ─ */
+  --dash-expected: 6 5;    /* 虛線＝預期、尚未發生 */
+  --dash-status: 1 5;      /* 點線＝狀態流（總圖） */
+  --echo-opacity: 0.28;    /* 半透明副本＝舊狀態 */
+
+  /* ── 字 ───────────────────────────────── */
+  --font-sans: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --fs-hero: clamp(34px, 5.4vw, 72px);     /* 只給首頁開場 */
+  --fs-display: clamp(31px, 3.6vw, 46px);
+  --fs-metric: clamp(34px, 3.4vw, 48px);   /* 舞台上方的關鍵數字 */
+  --fs-section: clamp(23px, 2.3vw, 29px);
+  --fs-sub: clamp(18px, 1.5vw, 20px);
+  --fs-body: 16px;
+  --fs-compact: 14px;
+  --fs-meta: 13px;
+  --fs-annot: 12px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-strong: 700;
+  --leading-tight: 1.3;
+  --leading-text: 1.75;
+
+  /* ── 間距：8 的節奏 ──────────────────────── */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+  --s-9: 80px;
+
+  /* ── 寬度 ─────────────────────────────── */
+  --narrative: 780px;
+  --breakout: 1280px;
+  --touch: 44px;
+
+  /* ── 形狀 ─────────────────────────────── */
+  --radius-region: 20px;   /* 總圖上的「場所」：真正的地方 */
+  --radius-control: 10px;
+  --radius-round: 999px;
+
+  /* ── 動作 ─────────────────────────────── */
+  --ease: cubic-bezier(0.22, 0.7, 0.18, 1);
+  --dur-ui: 160ms;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #e8e9eb;
+  --layer-1: #e0e1e2;
+  --layer-2: #d8d9db;
+  --layer-3: #ccced0;
+  --line-subtle: #d8d9db;
+  --line: #b9bbbd;
+  --line-strong: #86817b;
+  --ink: #23201d;
+  --ink-2: #47433f;
+  --ink-3: #635e59;
+  --ink-4: #817b75;
+  --loss: #c5141c;
+  --focus: #214f7c;
+  --measure: #544f4a;
+  --voice: #485f73;
+  --backing: #a47c6c;
+  --backing-text: #7f594a;
+  --output: #202224;
+  --voice-b: #916e93;
+}

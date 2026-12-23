@@ -1,0 +1,113 @@
+/* 一次錄音：圖固定、文字捲過 */
+.story-intro { padding-top: var(--s-8); padding-bottom: var(--s-7); }
+.story-intro h1 { font-size: var(--fs-display); margin-top: var(--s-3); }
+.story-intro .lede { margin-top: var(--s-4); }
+.story-intro .how { margin-top: var(--s-4); font-size: var(--fs-compact); line-height: 2; }
+.story-intro .how .evidence { margin-right: var(--s-2); }
+
+.story {
+  --stage-top: 64px;
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr) minmax(300px, 380px);
+  gap: 0 var(--s-6);
+  max-width: 1440px; margin: 0 auto; padding: 0 var(--s-5);
+}
+.rail { grid-column: 1; grid-row: 1; position: sticky; top: var(--stage-top); align-self: start; padding-top: var(--s-4); }
+.rail ol { list-style: none; margin: 0; padding: 0; }
+.rail a { display: grid; grid-template-columns: 22px 1fr; align-items: center; min-height: 40px; color: var(--ink-3); text-decoration: none; font-size: var(--fs-compact); }
+.rail a .n { font-family: var(--font-mono); font-size: var(--fs-annot); }
+.rail a:hover { color: var(--ink-2); }
+.rail a[aria-current="step"] { color: var(--ink); }
+.rail a[aria-current="step"] .n { color: var(--ink); }
+.rail .bar { height: 2px; background: var(--line-subtle); margin: 2px 0 0 22px; border-radius: 1px; overflow: hidden; }
+.rail .bar i { display: block; height: 100%; width: 0; background: var(--ink-2); }
+
+.stage {
+  grid-column: 2; grid-row: 1; margin: 0;
+  position: sticky; top: var(--stage-top); align-self: start;
+  height: calc(100vh - var(--stage-top) - var(--s-5));
+  display: flex; flex-direction: column; justify-content: center;
+}
+.stage svg { width: 100%; height: auto; max-height: calc(100% - 28px - var(--head-h)); display: block; }
+/* 關鍵數字：每幕最多一個，回答「這一幕最該記住的量」 */
+.stage { --head-h: 96px; }
+.stage-head { padding-left: var(--x0, 0); height: var(--head-h); display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: var(--s-3); }
+.stage-head p { margin: 0; }
+.m-big { font: var(--weight-strong) var(--fs-metric)/1.05 var(--font-sans); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; color: var(--ink); min-height: 1.05em; }
+.m-sub { font-size: var(--fs-compact); color: var(--ink-2); margin-top: var(--s-1) !important; min-height: 1.5em; }
+.stage-cap { font-size: var(--fs-annot); color: var(--ink-3); margin-top: var(--s-2); min-height: 18px; display: flex; gap: var(--s-4); flex-wrap: wrap; }
+
+.steps { grid-column: 3; grid-row: 1; padding-bottom: 45vh; }   /* 最後一幕捲完前，舞台還在 */
+.step { position: relative; }
+.step .text {
+  position: sticky; top: 28vh;
+  padding: var(--s-5) 0 var(--s-6);
+}
+.step .where { font-size: var(--fs-meta); color: var(--ink-3); display: flex; gap: var(--s-2); align-items: baseline; }
+.step .where .n { font-family: var(--font-mono); }
+.step .branch { font-size: var(--fs-meta); color: var(--ink-2); margin-top: var(--s-2); padding-left: var(--s-3); border-left: 2px solid var(--line-strong); }
+.step h2 { font-size: var(--fs-section); margin-top: var(--s-3); line-height: 1.38; }
+.step .body { color: var(--ink-2); margin-top: var(--s-4); }
+.step .meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); margin-top: var(--s-4); }
+.step .consts { margin-top: var(--s-3); font-size: var(--fs-annot); color: var(--ink-3); line-height: 1.9; }
+.step .consts a { color: var(--ink-3); text-decoration: none; }
+.step .consts a:hover { color: var(--ink-2); text-decoration: underline; }
+.step .consts b { font-weight: var(--weight-medium); color: var(--ink-2); font-family: var(--font-mono); }
+.step.is-branch h2 { font-size: var(--fs-sub); }
+.step-first-of-station { padding-top: 18vh; }
+
+.story-end { padding-top: var(--s-9); padding-bottom: var(--s-9); }
+.story-end h2 { font-size: var(--fs-section); margin-top: var(--s-3); }
+.story-end .lede { margin-top: var(--s-4); }
+
+/* 舞台裡的文字樣式（SVG）*/
+.stage .lbl { fill: var(--ink-2); }
+.stage .lbl-strong { fill: var(--ink); font-weight: var(--weight-strong); }
+.stage .lbl-muted { fill: var(--ink-3); }
+.stage .lbl-faint { fill: var(--ink-3); }
+.stage .big { fill: var(--ink); font-weight: var(--weight-strong); }
+.stage .tick { stroke: var(--line-strong); }
+.stage .axis { stroke: var(--line); }
+.stage .halo { paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; }
+
+/* 中寬：文字在下 */
+@media (max-width: 1100px) {
+  .story { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); }
+  .rail { display: none; }
+  .stage { grid-column: 1; }
+  .steps { grid-column: 2; }
+}
+/* 手機：圖在上半固定，文字在下面捲過 */
+@media (max-width: 720px) {
+  .story { --stage-top: 52px; --head-h-m: 58px; display: block; padding: 0; }
+  .stage {
+    position: sticky; top: var(--stage-top); z-index: 5;
+    height: auto; padding: var(--s-2) var(--s-3) 0;
+    background: var(--bg);
+    box-shadow: 0 12px 16px -8px var(--bg);
+  }
+  .stage { --head-h: 58px; }
+  .stage-head { flex-direction: row; justify-content: flex-start; align-items: baseline; gap: var(--s-3); padding-bottom: var(--s-2); }
+  .m-big { font-size: 26px; flex-shrink: 0; }
+  .m-sub { font-size: var(--fs-meta); line-height: 1.4; }
+  .stage svg { max-height: 48vh; }
+  .stage-cap { padding: 0 var(--s-1); }
+  .steps { padding: 0 var(--s-4); }
+  .step .text { position: sticky; top: calc(var(--stage-top) + min(48vh, 92vw) + 46px + var(--head-h-m)); padding: var(--s-4) 0 var(--s-5); }
+  .step h2 { font-size: 22px; }
+  .step.is-branch h2 { font-size: 19px; }
+  .step-first-of-station { padding-top: 6vh; }
+  .rail { display: none; }
+}
+@media (max-width: 720px) { .stage-cap { display: none; } }
+
+/* 讀完這一幕值得追問的問題：連到機制圖譜裡回答它的那顆 ◇ */
+.step .ask { margin-top: var(--s-4); padding-left: var(--s-4); border-left: 2px solid var(--line-strong); max-width: 34em; line-height: 1.55; }
+.step .ask-k { font-size: var(--fs-annot); color: var(--ink-3); letter-spacing: 0.04em; }
+.step .ask a { display: block; width: fit-content; padding: 6px 0; color: var(--ink); text-decoration: underline 1px; text-decoration-color: var(--line-strong); text-underline-offset: 5px; }
+.step .ask a::after { content: " →"; color: var(--ink-3); }
+.step .ask a:hover { text-decoration-color: currentColor; }
+
+/* 幕底的證據說明可能很長（含函式名）：窄螢幕允許換行 */
+.meta .evidence { white-space: normal; overflow-wrap: anywhere; align-items: baseline; }
+.meta .evidence::before { flex: 0 0 9px; transform: translateY(1px); }

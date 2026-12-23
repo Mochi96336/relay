@@ -1,0 +1,696 @@
+{
+  "about": "L0 總圖的資料：場所、元件、四種流、八條邊界。元件的 modules 由 scripts/scan-relay.mjs 依 patterns 填入 data/modules.json，這裡不手抄檔名。",
+  "venues": [
+    {
+      "id": "phone",
+      "name": "歌手的手機",
+      "plain": "唱歌的人手上的手機。它播 YouTube 給歌手聽，同時收歌手的聲音。"
+    },
+    {
+      "id": "host",
+      "name": "Relay 主機",
+      "plain": "房間的中樞。收進人聲和伴奏，把兩者對齊、混好，送給聽眾，也負責錄音。"
+    },
+    {
+      "id": "robot",
+      "name": "Robot",
+      "plain": "另一台機器上的瀏覽器，跟著手機播同一首歌，把這首歌的聲音乾淨地錄下來，當作伴奏。"
+    },
+    {
+      "id": "listen",
+      "name": "聽眾",
+      "plain": "其他人的手機或電腦，聽到混好的歌聲加伴奏。"
+    },
+    {
+      "id": "duet",
+      "name": "第二位歌手（合唱）",
+      "plain": "合唱模式下的另一位歌手 B。預設關閉。"
+    }
+  ],
+  "flows": [
+    {
+      "id": "audio",
+      "name": "聲音",
+      "plain": "真正的聲音資料：人聲、伴奏、混好的成品。"
+    },
+    {
+      "id": "time",
+      "name": "量時間的線索",
+      "plain": "用來判斷「兩邊差多少時間」的線索：播放器回報的位置、提示音、歌曲本身。",
+      "tech": "時間證據"
+    },
+    {
+      "id": "command",
+      "name": "指令與權限",
+      "plain": "誰拿著麥克風、誰能換歌、誰能開始錄音。"
+    },
+    {
+      "id": "status",
+      "name": "狀態",
+      "plain": "房間現在好不好：給一般畫面看的產品狀態，和給工程師看的診斷。"
+    }
+  ],
+  "components": [
+    {
+      "id": "ph-song",
+      "venue": "phone",
+      "name": "YouTube 播放器",
+      "short": "播歌",
+      "plain": "歌手耳朵聽到的歌，從這裡播出。它會一直回報「現在播到第幾秒」。",
+      "patterns": [
+        "public/youtube*.js",
+        "public/song-*.js",
+        "public/playback-continuation.*",
+        "public/playback-handoff*",
+        "public/playback-prewarm-trigger.js",
+        "public/playback-recovery.*",
+        "public/room-song-*.js",
+        "public/song-surface.css",
+        "public/song-lyrics.js",
+        "public/local-file*",
+        "shared/song-playback-target.*",
+        "shared/playback-policy.*",
+        "shared/room-song-command-convergence.*",
+        "public/song-role.*",
+        "public/playback-transport-identity.*"
+      ],
+      "hint": "歌手聽的歌"
+    },
+    {
+      "id": "ph-capture",
+      "venue": "phone",
+      "name": "收音",
+      "short": "收音",
+      "plain": "打開麥克風，把聲音切成很小的片段，壓縮後送到主機。音量表也在這裡算，所以不必等主機回報。",
+      "patterns": [
+        "public/capture-*.js",
+        "public/mic-capture-*.js",
+        "public/mic-startup.*",
+        "public/mic-opus-*",
+        "public/mic-bitrate-policy.*",
+        "public/mic-media-path-recovery.*",
+        "public/audio-packetizer.js",
+        "public/audio-transport.js",
+        "public/open-audio-socket.*",
+        "public/streaming-resampler.*",
+        "public/uplink-evidence.*",
+        "public/publisher-*",
+        "public/audio-context-recovery.js",
+        "public/ios-audio-destination-recovery.js",
+        "public/mic-visual-analysis-worker.js",
+        "public/reconnect-backoff.*",
+        "public/socket-open.*",
+        "public/audio-shape.*",
+        "shared/audio-uplink-health-wire.*",
+        "shared/retransmit-request.*",
+        "shared/mic-presence-precision.*"
+      ],
+      "hint": "麥克風變成封包"
+    },
+    {
+      "id": "ph-probe",
+      "venue": "phone",
+      "name": "提示音",
+      "short": "提示音",
+      "plain": "主機要量時間時，手機會播一段三個音的短提示音，讓麥克風自己聽回來。",
+      "patterns": [
+        "public/calibration-*.js",
+        "public/calibration-*.ts",
+        "public/probe-timing-diagnostics.js",
+        "public/authority-freshness.*"
+      ],
+      "hint": "三個音的短提示"
+    },
+    {
+      "id": "ph-ui",
+      "venue": "phone",
+      "name": "Live 頁面",
+      "short": "頁面",
+      "plain": "歌手和聽眾看到的畫面：誰在唱、現在播什麼、按鈕和狀態。它只顯示主機的決定，不自己重新判斷。",
+      "patterns": [
+        "public/app.js",
+        "public/index.html",
+        "public/live-*",
+        "public/mic-actions.js",
+        "public/mic-menu.js",
+        "public/mic-presence*",
+        "public/mic-diagnostics-model.*",
+        "public/people-ui.*",
+        "public/presence.js",
+        "public/system-details.*",
+        "public/diagnostics-*",
+        "public/duet-diagnostics-model.*",
+        "public/adjust*",
+        "public/adjustment-*",
+        "public/recording-ui.*",
+        "public/recorder.js",
+        "public/take-history*",
+        "public/i18n.js",
+        "public/room-sound-*",
+        "public/style.css",
+        "public/action-language.css",
+        "public/media-transport.*",
+        "public/product-issue-copy.*",
+        "public/session-status-projection.*",
+        "public/mix-controls.js",
+        "public/participant-auth.js",
+        "public/relay-socket.*",
+        "public/ws-url.js",
+        "public/storage-fallback.js",
+        "public/update-notice.js",
+        "public/time-format.*",
+        "public/device-preferences.*",
+        "public/audio-activation.*",
+        "public/audio-session-policy.*",
+        "public/timing-value.*",
+        "public/design-lab/**",
+        "shared/display-text.*",
+        "shared/loudness-meter.*",
+        "public/timing-authority.js"
+      ],
+      "hint": "按鈕與狀態"
+    },
+    {
+      "id": "h-room",
+      "venue": "host",
+      "name": "房間與權限",
+      "short": "權限",
+      "plain": "記得誰在房間、誰拿著唯一的麥克風、誰可以接手。人、麥克風租約、網路連線是三件不同的事。",
+      "patterns": [
+        "src/participant-*",
+        "src/room-domain.ts",
+        "src/command-authority.ts",
+        "src/mic-owner-transition*",
+        "src/mic-transport-grace-runtime.ts",
+        "src/relay-*-protocol.ts",
+        "src/relay-socket-server.ts",
+        "src/relay-http-server.ts",
+        "src/relay-runtime.ts",
+        "src/relay-build.ts",
+        "src/server.ts",
+        "src/server-entry.ts",
+        "src/server-incarnation.ts",
+        "src/config.ts",
+        "src/infrastructure-capability-runtime.ts",
+        "src/direct-socket.ts",
+        "src/socket-message-budget.ts",
+        "src/design-lab.ts"
+      ],
+      "hint": "誰拿著麥克風"
+    },
+    {
+      "id": "h-ingress",
+      "venue": "host",
+      "name": "人聲接收",
+      "short": "接收",
+      "plain": "收下手機送來的聲音封包：排好順序、補回漏掉的、解壓縮，放回正確的時間位置。",
+      "patterns": [
+        "src/audio-packet*",
+        "src/audio-transport*",
+        "src/opus-mic-decoder.ts",
+        "src/packet-loss-concealment.ts",
+        "src/pcm-ingest.ts",
+        "src/webtransport-media-server.ts",
+        "src/mic-uplink-backlog.ts",
+        "src/audio-uplink-health.ts",
+        "src/mic-capture-delivery.ts",
+        "src/mic-webtransport-report.ts",
+        "src/realtime-uplink-backpressure.ts",
+        "src/mic-drop-log.ts",
+        "src/capture-restart-boundaries.ts",
+        "src/mic-runtime.ts"
+      ],
+      "hint": "排序、補送、解壓"
+    },
+    {
+      "id": "h-backing",
+      "venue": "host",
+      "name": "伴奏接收",
+      "short": "伴奏",
+      "plain": "收下 Robot 錄到的歌曲聲音，放到房間的時間軸上。",
+      "patterns": [
+        "src/backing-runtime.ts",
+        "src/backing-pcm-framer.ts",
+        "src/source-runtime.ts",
+        "src/source-output-edge.ts",
+        "src/pcm-source-edge-taper.ts"
+      ],
+      "hint": "Robot 錄到的歌"
+    },
+    {
+      "id": "h-song",
+      "venue": "host",
+      "name": "歌曲狀態",
+      "short": "歌曲",
+      "plain": "房間現在放哪首歌、播到哪裡、暫停沒有。換歌、跳轉的指令從這裡發給手機和 Robot。",
+      "patterns": [
+        "src/song-session.ts",
+        "src/room-song-command*",
+        "src/youtube-timeline.ts",
+        "src/youtube-loudness.ts",
+        "src/song-lyrics.ts",
+        "src/playback-transport-runtime.ts"
+      ],
+      "hint": "播哪首、播到哪"
+    },
+    {
+      "id": "h-timing",
+      "venue": "host",
+      "name": "時間測量",
+      "short": "測量",
+      "plain": "量出「人聲比伴奏晚多少」。有三種方法：播提示音聽回來、比對歌曲本身、用兩邊播放器的位置推算。",
+      "patterns": [
+        "src/boot-*",
+        "src/probe-*",
+        "src/calibration-probe.ts",
+        "src/content-calibration-*",
+        "src/content-validation-*",
+        "src/auto-content-calibration-policy.ts",
+        "src/timing-*",
+        "src/music-timing-features.ts",
+        "src/sample-song-fallback.ts",
+        "src/fallback-path-offset.ts",
+        "src/mic-path-memory.ts",
+        "src/robot-player-offset.ts",
+        "src/robot-offset-delay.ts",
+        "src/robot-content-*"
+      ],
+      "hint": "人聲晚了多少"
+    },
+    {
+      "id": "h-authority",
+      "venue": "host",
+      "name": "採用哪個結果",
+      "short": "採用",
+      "plain": "量到的結果不一定馬上用。這裡決定採用哪一個、什麼時候撤回、舊的結果要留多久。",
+      "patterns": [
+        "src/calibration-session.ts",
+        "src/calibration-alignment.ts",
+        "src/calibration-applicability.ts",
+        "src/calibration-authority-journal.ts",
+        "src/calibration-coordinator.ts",
+        "src/calibration-mixer-application.ts",
+        "src/calibration-start-policy.ts"
+      ],
+      "hint": "決定用哪個量法",
+      "tech": "校準權限"
+    },
+    {
+      "id": "h-mixer",
+      "venue": "host",
+      "name": "對齊",
+      "short": "對齊",
+      "plain": "每位歌手有一條自己的聲音時間軸。讀取頭照校準結果移到正確位置，慢慢走或在安靜時跳，再把聲音交給混音。",
+      "patterns": [
+        "src/mic-track.ts",
+        "src/mic-read-head.ts",
+        "src/mic-read-plan.ts",
+        "src/mic-frame-reader.ts",
+        "src/mic-frontier-correction.ts",
+        "src/mic-lead-guard.ts",
+        "src/mic-clock-*",
+        "src/pcm-timeline.ts",
+        "src/pcm-frame.ts",
+        "src/audio-session.ts",
+        "src/steady-flag.ts",
+        "shared/live-buffer.*"
+      ],
+      "hint": "把人聲讀到對的位置",
+      "tech": "對齊與讀取"
+    },
+    {
+      "id": "h-dsp",
+      "venue": "host",
+      "name": "混音與聲音處理",
+      "short": "混音",
+      "plain": "把人聲和伴奏加在一起：低切、音量、壓縮、限幅、一點殘響，再控制整體響度。",
+      "patterns": [
+        "src/mix-bus.ts",
+        "src/voice-*",
+        "src/mic-limiter.ts",
+        "src/mic-low-cut.ts",
+        "src/mic-gain-ramp.ts",
+        "src/mic-input-clipping.ts",
+        "src/backing-follow.ts",
+        "src/mix-output-loudness.ts",
+        "src/sound-adjustments.ts"
+      ],
+      "hint": "修飾後加在一起"
+    },
+    {
+      "id": "h-listen-out",
+      "venue": "host",
+      "name": "聽眾輸出",
+      "short": "輸出",
+      "plain": "把混好的聲音壓縮後送給每位聽眾。某位聽眾網路慢，不會影響其他人。",
+      "patterns": [
+        "src/monitor-*"
+      ],
+      "hint": "送給每位聽眾"
+    },
+    {
+      "id": "h-take",
+      "venue": "host",
+      "name": "錄音",
+      "short": "錄音",
+      "plain": "主機將同一份混音分送給聽眾和錄音器。個別聽眾端的卡頓或跳播不會寫進錄音檔。",
+      "patterns": [
+        "src/take-*",
+        "src/wav-take-writer.ts",
+        "src/coalescing-file-writer.ts",
+        "src/file-durability.ts"
+      ],
+      "hint": "錄下同一份聲音"
+    },
+    {
+      "id": "h-status",
+      "venue": "host",
+      "name": "狀態與診斷",
+      "short": "狀態",
+      "plain": "把各處的情況整理成兩種說法：給一般畫面的「現在有什麼問題、誰能處理」，和給工程師的原始證據。",
+      "patterns": [
+        "src/product-*",
+        "src/observation-status.ts",
+        "src/relay-status-projection.ts",
+        "src/readiness.ts",
+        "src/remote-status.ts",
+        "src/event-loop-stall.ts",
+        "src/mic-level-monitor.ts",
+        "src/mic-audibility-monitor.ts",
+        "src/mic-raw-meter.ts",
+        "src/mic-presence-telemetry.ts",
+        "src/robot-semantic-recovery-*",
+        "src/robot-player-error-report.ts",
+        "src/mix-health*"
+      ],
+      "hint": "現在好不好"
+    },
+    {
+      "id": "h-choir",
+      "venue": "host",
+      "name": "合唱",
+      "short": "合唱",
+      "plain": "第二位歌手的聲音另走一條路進來，有自己的時間軸和讀取頭，最後和主唱加在一起。",
+      "patterns": [
+        "src/choir-*",
+        "src/duet-balance.ts"
+      ],
+      "hint": "第二位歌手"
+    },
+    {
+      "id": "r-player",
+      "venue": "robot",
+      "name": "Robot 的播放器",
+      "short": "鏡像",
+      "plain": "Robot 上的瀏覽器開著同一首 YouTube，跟著房間的指令播、停、跳。它播出的聲音不給人聽，只給下一步錄。",
+      "patterns": [
+        "public/source.html",
+        "public/source.js",
+        "public/robot-*",
+        "shared/robot-player-errors.*"
+      ],
+      "hint": "跟著播同一首",
+      "tech": "鏡像播放器"
+    },
+    {
+      "id": "r-bridge",
+      "venue": "robot",
+      "name": "錄下伴奏",
+      "short": "擷取",
+      "plain": "把瀏覽器播出的聲音從系統音訊裡直接接出來（不經過喇叭），送到主機當伴奏。",
+      "patterns": [
+        "src/backing-entry.ts",
+        "src/backing-stdin.ts",
+        "scripts/robot-*",
+        "deploy/**"
+      ],
+      "hint": "不經喇叭接出聲音",
+      "tech": "伴奏擷取"
+    },
+    {
+      "id": "l-listen",
+      "venue": "listen",
+      "name": "聽眾播放",
+      "short": "收聽",
+      "plain": "聽眾的頁面收下混好的聲音，解壓縮後播放。網路斷一下，就從最新的地方接著播。",
+      "patterns": [
+        "public/listen*",
+        "public/listener-*",
+        "public/playback-worklet.js",
+        "public/monitor-pcm-continuity.*"
+      ],
+      "hint": "聽混好的聲音"
+    },
+    {
+      "id": "b-page",
+      "venue": "duet",
+      "name": "第二支 Mic",
+      "short": "副 Mic",
+      "plain": "B 的手機自己播一份歌（不當房間時間），收 B 的聲音送到主機。",
+      "patterns": [
+        "public/choir-*"
+      ],
+      "hint": "B 的手機"
+    }
+  ],
+  "edges": [
+    {
+      "from": "ph-capture",
+      "to": "h-ingress",
+      "flow": "audio",
+      "label": "人聲封包"
+    },
+    {
+      "from": "r-player",
+      "to": "r-bridge",
+      "flow": "audio",
+      "label": "播出的歌（不經喇叭）"
+    },
+    {
+      "from": "r-bridge",
+      "to": "h-backing",
+      "flow": "audio",
+      "label": "伴奏 PCM"
+    },
+    {
+      "from": "h-ingress",
+      "to": "h-mixer",
+      "flow": "audio",
+      "label": "人聲時間軸"
+    },
+    {
+      "from": "h-backing",
+      "to": "h-mixer",
+      "flow": "audio",
+      "label": "伴奏時間軸"
+    },
+    {
+      "from": "h-mixer",
+      "to": "h-dsp",
+      "flow": "audio",
+      "label": "對齊後的人聲與伴奏"
+    },
+    {
+      "from": "h-choir",
+      "to": "h-dsp",
+      "flow": "audio",
+      "label": "B 的人聲"
+    },
+    {
+      "from": "b-page",
+      "to": "h-choir",
+      "flow": "audio",
+      "label": "B 的封包"
+    },
+    {
+      "from": "h-dsp",
+      "to": "h-listen-out",
+      "flow": "audio",
+      "label": "混好的聲音"
+    },
+    {
+      "from": "h-dsp",
+      "to": "h-take",
+      "flow": "audio",
+      "label": "同一份聲音"
+    },
+    {
+      "from": "h-listen-out",
+      "to": "l-listen",
+      "flow": "audio",
+      "label": "壓縮後的成品"
+    },
+    {
+      "from": "ph-song",
+      "to": "ph-capture",
+      "flow": "time",
+      "label": "喇叭漏進麥克風的歌",
+      "air": true
+    },
+    {
+      "from": "ph-probe",
+      "to": "ph-capture",
+      "flow": "time",
+      "label": "提示音（經過空氣）",
+      "air": true
+    },
+    {
+      "from": "ph-song",
+      "to": "h-song",
+      "flow": "time",
+      "label": "播放位置"
+    },
+    {
+      "from": "r-player",
+      "to": "h-timing",
+      "flow": "time",
+      "label": "Robot 播放位置"
+    },
+    {
+      "from": "h-ingress",
+      "to": "h-timing",
+      "flow": "time",
+      "label": "人聲樣本"
+    },
+    {
+      "from": "h-backing",
+      "to": "h-timing",
+      "flow": "time",
+      "label": "伴奏樣本"
+    },
+    {
+      "from": "h-timing",
+      "to": "h-authority",
+      "flow": "time",
+      "label": "量測結果"
+    },
+    {
+      "from": "h-authority",
+      "to": "h-mixer",
+      "flow": "time",
+      "label": "採用的延遲"
+    },
+    {
+      "from": "h-timing",
+      "to": "ph-probe",
+      "flow": "command",
+      "label": "請播提示音"
+    },
+    {
+      "from": "ph-ui",
+      "to": "h-room",
+      "flow": "command",
+      "label": "拿麥克風、換歌、錄音"
+    },
+    {
+      "from": "h-room",
+      "to": "h-song",
+      "flow": "command",
+      "label": "歌曲指令"
+    },
+    {
+      "from": "h-room",
+      "to": "h-take",
+      "flow": "command",
+      "label": "開始／停止錄音"
+    },
+    {
+      "from": "h-song",
+      "to": "ph-song",
+      "flow": "command",
+      "label": "播放目標"
+    },
+    {
+      "from": "h-song",
+      "to": "r-player",
+      "flow": "command",
+      "label": "跟著播"
+    },
+    {
+      "from": "h-status",
+      "to": "ph-ui",
+      "flow": "status",
+      "label": "產品狀態"
+    },
+    {
+      "from": "h-mixer",
+      "to": "h-status",
+      "flow": "status",
+      "label": "缺音、延遲"
+    },
+    {
+      "from": "h-take",
+      "to": "h-status",
+      "flow": "status",
+      "label": "錄音品質"
+    }
+  ],
+  "boundaries": [
+    {
+      "n": 1,
+      "title": "錄音生命週期 ≠ 錄音歷史",
+      "plain": "「現在這一次錄音」和「以前錄好的檔案」由兩個不同的地方管。開始新的錄音，不會清掉舊的。",
+      "at": [
+        "h-take"
+      ]
+    },
+    {
+      "n": 2,
+      "title": "即時音量在手機上算",
+      "plain": "麥克風音量表用手機自己量到的數字；主機的健康報告比較慢，只拿來做診斷和建議。",
+      "at": [
+        "ph-capture",
+        "h-status"
+      ]
+    },
+    {
+      "n": 3,
+      "title": "產品狀態 ≠ 診斷",
+      "plain": "一般畫面只看「有什麼問題、誰能處理」；連線細節、樣本數字留在診斷，不能變成一般人必須看懂的東西。",
+      "at": [
+        "h-status",
+        "ph-ui"
+      ]
+    },
+    {
+      "n": 4,
+      "title": "相容欄位保持原樣",
+      "plain": "舊的精簡欄位維持原本的形狀；新的、更豐富的內容放在新欄位，不偷偷撐大舊欄位。",
+      "at": [
+        "h-status"
+      ]
+    },
+    {
+      "n": 5,
+      "title": "畫面不重新判斷",
+      "plain": "頁面可以排版、翻譯、挑重點，但不能拿底層數字自己推一次主機已經決定的事。",
+      "at": [
+        "ph-ui"
+      ]
+    },
+    {
+      "n": 6,
+      "title": "測試放在擁有者旁邊",
+      "plain": "每條規則由擁有它的那一塊程式測試，不集中成一大包。",
+      "at": []
+    },
+    {
+      "n": 7,
+      "title": "路線、量測方法、採用結果是三件事",
+      "plain": "「伴奏是不是從 Robot 來」是事實；「現在正在量什麼」是候選；「混音正在用哪個結果」是權限。三者不能互相推論。",
+      "at": [
+        "h-timing",
+        "h-authority"
+      ]
+    },
+    {
+      "n": 8,
+      "title": "編碼歷史、收音時間、播放佇列分開",
+      "plain": "封包序號、樣本位置、聽眾的播放佇列各有各的帳，掉一包、晚一點、斷一下分別處理。",
+      "at": [
+        "h-ingress",
+        "l-listen"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay 圖解｜附錄</title>
+<meta name="description" content="Relay 圖解的證據等級、資料來源、製作方式、名詞、限制、數字出處與原始碼版本。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="js/theme.js"></script>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/about.css">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Relay 圖解">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:title" content="Relay 圖解｜附錄">
+<meta property="og:description" content="資料來源、名詞、限制與原始碼版本。">
+<meta property="og:url" content="https://mochi96336.github.io/relay/about.html">
+<meta property="og:image" content="https://mochi96336.github.io/relay/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="modulepreload" href="js/about.js">
+</head>
+<body>
+<nav class="site-nav">
+  <a class="brand" href="index.html">Relay 圖解<span>一個房間的聲音怎麼對齊</span></a>
+  <a class="page" href="index.html#map">總圖</a>
+  <a class="page" href="story.html">一次錄音</a>
+  <a class="page" href="atlas.html">機制圖譜</a>
+  <a class="page" href="about.html" aria-current="page">附錄</a>
+</nav>
+<noscript><p class="load-fail">這一頁的圖需要開啟 JavaScript 才能顯示。</p></noscript>
+
+<header class="intro narrative">
+  <p class="eyebrow">Relay 圖解　附錄</p>
+  <h1>資料來源與限制</h1>
+  <p class="lede">「一次錄音」每一幕都標了證據等級，說明圖上的內容是 Relay 的程式算出來的，還是為了說明而畫的。這一頁解釋這些標記、資料怎麼產生，以及有哪些限制。</p>
+  <nav class="toc" aria-label="本頁">
+    <a href="#evidence">證據等級</a><a href="#data">資料來源</a><a href="#method">製作方式</a><a href="#parts">20 個部分</a><a href="#boundaries">8 條邊界</a><a href="#glossary">名詞</a><a href="#limits">限制</a><a href="#constants">數字出處</a><a href="#version">原始碼版本</a>
+  </nav>
+</header>
+
+<main class="narrative">
+  <section id="evidence">
+    <h2>證據等級</h2>
+    <p>「一次錄音」每一幕的說明下面都有一個小圓點，樣式代表等級：</p>
+    <dl class="levels" id="levels"></dl>
+    <p class="note">機制本身和畫它的圖，等級可能不同。例如「讀取頭等安靜時才跳」是<b>原始碼查證</b>（讀原始碼確認），但那一幕的音量曲線是用合成人聲畫的，屬於<b>示意</b>。</p>
+  </section>
+
+  <section id="data">
+    <h2>資料來源</h2>
+    <p>網站不在瀏覽器裡跑 Relay。所有資料都在本機先算好，存成 <code>data/</code> 底下的檔案，網頁只負責畫。</p>
+    <ol class="pipeline" id="pipeline"></ol>
+  </section>
+
+  <section id="method">
+    <h2>製作方式</h2>
+    <h3>聲音</h3>
+    <p>主線用的歌和人聲是程式合成的：一首 96 BPM 的伴奏，加一段有字、有換氣的人聲。用合成聲音，是因為每個數字都要能重算、能對照「真正的答案」：例如提示音放在第 900 毫秒，再看 Relay 找到哪裡。</p>
+    <h3>原始碼執行</h3>
+    <p>標成<b>原始碼執行</b>的圖，是把合成聲音直接交給 Relay 原始碼裡的函式，用它的輸出畫圖。這次用到：</p>
+    <ul class="fns" id="fns"></ul>
+    <h3>檢查</h3>
+    <p>每一幕都在桌機和手機寬度檢查過：顏色只表示來源（人聲、伴奏、輸出），狀態用線型和紋理區分；紅色只用在聲音真的遺失的地方，一個畫面最多一處；手機版面另外排過；字不小於 11 px。</p>
+  </section>
+
+  <section id="parts">
+    <h2><span id="parts-n">20</span> 個部分</h2>
+    <p>Relay 的程式可以分成這些部分，依所在的地方排列。點開看它收進什麼、送出什麼，以及相關的題目和檔案。聲音怎麼走，看<a href="index.html#map">總圖</a>。</p>
+    <div class="parts" id="partList"></div>
+  </section>
+
+  <section id="boundaries">
+    <h2>8 條邊界</h2>
+    <p>Relay 自己規定不能跨過的界線，出自原始碼的 ARCHITECTURE_BOUNDARIES.md。</p>
+    <ol class="bounds" id="boundList"></ol>
+  </section>
+
+  <section id="glossary">
+    <h2>名詞</h2>
+    <dl class="gloss" id="gloss"></dl>
+  </section>
+
+  <section id="limits">
+    <h2>限制</h2>
+    <ul class="limits">
+      <li><b>合成聲音不是真人錄音。</b>真人的聲音、房間和手機會讓數字不同；圖上的數字只說明「怎麼算」，不代表實際表現。</li>
+      <li><b>示意用的數字是整數。</b>例如「人聲的路 245 ms、伴奏的路 130 ms」是為了好算而設，不是量到的。</li>
+      <li><b>「原始碼查證」只讀了原始碼。</b>沒有在真的房間裡觀察那段程式的行為。</li>
+      <li><b>原始碼會變。</b>這裡以整合當下的 main 與開放中的 PR 為準；PR 若改寫或關閉，圖上的說法可能過時。被 PR 改過的機制，都重讀過一次。</li>
+      <li><b>沒有涵蓋全部。</b>雙人合唱只在總圖的提問和機制圖譜裡；「一次錄音」跟的是一位歌手的一次錄音。</li>
+    </ul>
+  </section>
+
+  <section id="constants">
+    <h2>數字出處</h2>
+    <p>主線上引用的常數，連到原始碼的那一行。標了 PR 的，表示這一行目前只在那個 PR 裡。</p>
+    <div class="table-wrap"><table class="consts" id="consts"><thead><tr><th>意思</th><th>值</th><th>原始碼</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section id="version">
+    <h2>原始碼版本</h2>
+    <p id="ver"></p>
+    <ul class="prs" id="prs"></ul>
+  </section>
+</main>
+
+<footer class="foot narrative" id="foot"></footer>
+<script src="js/guard.js" data-page="about.js"></script>
+</body>
+</html>

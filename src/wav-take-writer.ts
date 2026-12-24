@@ -17,6 +17,9 @@ type PositionedWriter = {
   ): Promise<{ bytesWritten: number }>;
 };
 
+/** Samples to put over a recording's own, from `startSample` of it; may start before it. */
+export type WavPcmPatch = { startSample: number; samples: Int16Array };
+
 export type WavFileArtifact = {
   fileName: string;
   filePath: string;
@@ -164,7 +167,15 @@ export class WavTakeWriter {
     this.stream.write(frame);
   }
 
-  async finalize(): Promise<WavFileArtifact> {
+  /**
+   * `patches` replace samples already written, before the file is published. One
+   * that cannot be written leaves the recording as it was: `onPatchError` hears
+   * of it, and the Take goes on.
+   */
+  async finalize(
+    patches: readonly WavPcmPatch[] = [],
+    onPatchError: (error: unknown) => void = () => {},
+  ): Promise<WavFileArtifact> {
     if (this.closed) throw new Error('Take WAV writer is already closed.');
     this.closed = true;
 
@@ -185,6 +196,11 @@ export class WavTakeWriter {
     if (this.failure) throw this.failure;
     const handle = await open(this.partPath, 'r+');
     try {
+      try {
+        for (const patch of patches) await this.writePatch(handle, patch);
+      } catch (error) {
+        onPatchError(error);
+      }
       const header = encodePcm16WavHeader(this.sampleRate, this.dataBytes);
       await writeBufferFullyAt(handle, header, 0);
       await handle.sync();
@@ -228,6 +244,16 @@ export class WavTakeWriter {
       }
       throw error;
     }
+  }
+
+  /** Only over samples this recording has: a patch reaching past either end is cut there. */
+  private async writePatch(writer: PositionedWriter, patch: WavPcmPatch) {
+    const from = Math.max(0, -patch.startSample);
+    const to = Math.min(patch.samples.length, this.sampleCount - patch.startSample);
+    if (from >= to) return;
+    const pcm = Buffer.allocUnsafe((to - from) * 2);
+    for (let i = from; i < to; i += 1) pcm.writeInt16LE(patch.samples[i], (i - from) * 2);
+    await writeBufferFullyAt(writer, pcm, WAV_HEADER_BYTES + (patch.startSample + from) * 2);
   }
 
   async abort() {

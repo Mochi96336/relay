@@ -61,6 +61,11 @@ export class MicLimiter {
     this.lookaheadSamples = Math.round((LIMITER_LOOKAHEAD_MS * sampleRate) / 1000);
   }
 
+  /** A second limiter that goes on from this one's state. */
+  clone() {
+    return Object.assign(new MicLimiter(1), this);
+  }
+
   /** The gain applied to the last sample, dB: 0 at rest, negative while it holds a peak down. */
   get gainDb() {
     return 20 * Math.log10(this.gain);

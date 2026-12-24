@@ -485,6 +485,11 @@ export class MicTrack {
     };
   }
 
+  /** This voice's processing as it stands, to go on from elsewhere (`late-voice.ts`). */
+  voiceChainState() {
+    return { compressor: this.compressor?.clone() ?? null, limiter: this.limiter.clone() };
+  }
+
   /** Moves the Mic gain; what the compressor knows of this voice moves with it. */
   setGainDb(targetDb: number, running: boolean) {
     this.compressor?.micGainChanged(targetDb - this.gain.targetDb);

@@ -26,6 +26,7 @@ import { MicTrack, type AlignmentState, type MicReadPlan } from './mic-track.js'
 import { SourceOutputEdge } from './source-output-edge.js';
 import { declickSourceGap } from './pcm-source-edge-taper.js';
 import { LoudnessMeter } from '../shared/loudness-meter.js';
+import { LateVoiceRecorder, type LateVoiceRun } from './late-voice.js';
 import { MixOutputLoudness, type MixOutputLoudnessOptions } from './mix-output-loudness.js';
 import { VoiceReverb } from './voice-reverb.js';
 import { DuetBalanceGain } from './duet-balance.js';
@@ -234,6 +235,8 @@ export type AudioSessionOptions = {
   voiceCompressor?: boolean;
   /** Add a little room to the voice in the mix (`voice-reverb.ts`); the live room passes `RELAY_VOICE_REVERB`. Stems stay dry. */
   voiceReverb?: boolean;
+  /** Receives each stretch of voice that missed the mix, once settled (`late-voice.ts`); omitted, none is kept. */
+  onLateVoice?: (run: LateVoiceRun) => void;
   /**
    * Hold the output at one loudness while a voice sings (`mix-output-loudness.ts`);
    * omitted or null, the mix is emitted as summed. Adds 3 ms of output delay.
@@ -260,6 +263,8 @@ export class AudioSession {
   /** Measurement only: nothing reads these to change the audio. */
   private readonly loudness: Record<keyof MixLoudness, LoudnessMeter>;
   private readonly outputLoudness: MixOutputLoudness | null;
+  /** Null unless `onLateVoice`: watches the mix, never part of it. */
+  readonly lateVoice: LateVoiceRecorder | null;
   /** Null unless `voiceReverb`: the voice's room, in the mix only. */
   private readonly reverb: VoiceReverb | null;
   private readonly retentionSamples: number;
@@ -379,6 +384,9 @@ export class AudioSession {
       ? new MixOutputLoudness(options.sampleRate, options.mixOutputLoudness)
       : null;
     this.reverb = options.voiceReverb ? new VoiceReverb(options.sampleRate) : null;
+    this.lateVoice = options.onLateVoice
+      ? new LateVoiceRecorder({ sampleRate: options.sampleRate, frameMs: options.frameMs, onRun: options.onLateVoice })
+      : null;
     this.loudness = {
       voice: new LoudnessMeter(options.sampleRate),
       voiceSource: new LoudnessMeter(options.sampleRate),
@@ -510,6 +518,7 @@ export class AudioSession {
     this.micTrack.calibrationUnfoldedSamples = 0;
     this.clearTimeline(this.mic);
     this.clearTimeline(this.backing);
+    this.lateVoice?.reset();
     if (this.secondary) this.resetSecondary(this.secondary, true);
     this.outputLoudness?.reset();
     this.reverb?.reset();
@@ -526,6 +535,7 @@ export class AudioSession {
     this.sessionGeneration += 1;
     this.clearTimeline(this.mic);
     this.clearTimeline(this.backing);
+    this.lateVoice?.reset();
     // The frontier correction described the old timelines' positions.
     this.micFrontier.reset(this.mic.generation);
     this.bus.reset();
@@ -903,6 +913,7 @@ export class AudioSession {
     );
     if (shift > 0) {
       this.micTrack.rebaseCaptureTimeline(shift);
+      this.lateVoice?.rebase(shift);
       this.micFrontier.folded(shift, correctionBefore);
       return;
     }
@@ -917,6 +928,7 @@ export class AudioSession {
     this.micTrack.calibrationUnfoldedSamples += measuredAcross;
     const advanceAfter = this.budgetedMicAdvanceMs();
     this.micTrack.rebaseCaptureTimeline(-unfold);
+    this.lateVoice?.rebase(-unfold);
     // The advance itself moved back by up to the part measured across, so the
     // correction holds only what the advance did not.
     this.micFrontier.release(Math.round(((advanceBefore - advanceAfter) * this.sampleRate) / 1000));
@@ -1351,9 +1363,12 @@ export class AudioSession {
     const voiceStem = Buffer.allocUnsafe(this.frameSamples * 2);
     const backingStem = Buffer.allocUnsafe(this.frameSamples * 2);
     const loudness = this.loudness;
+    const lateVoice = this.lateVoice;
     const micSlewFrameEndPosition = micSlew
       ? micSlew.firstPosition + this.frameSamples * micSlew.rate
       : 0;
+    lateVoice?.beginFrame(this.mic, startSample, micSlew ? micSlew.firstPosition : micReadStart,
+      micSlew ? micSlew.missingMask[0] === 1 : micGapMask?.[0] === 1 || micFrontierMissingStart === 0);
 
     for (let i = 0; i < this.frameSamples; i += 1) {
       // Ramped per sample: the room can gain or lose a microphone mid-song, and
@@ -1381,6 +1396,18 @@ export class AudioSession {
         backingGapMask?.[i] === 1 || i >= backingFrontierMissingStart;
       const effectiveTwoSourceOwnership = this.bus.twoSourceOwnership;
 
+      // Not yet arrived, rather than lost: the timeline has nothing past it.
+      if (micEvidenceMissing && lateVoice?.awaitsHole && this.bus.micExpected
+        && Math.floor(micSourceSample) + 1 >= this.mic.totalSamples) lateVoice.beginRun({
+        source: micSourceSample,
+        mixSample: startSample + i,
+        timeline: this.mic,
+        chain: {
+          ...this.micTrack.voiceChainState(),
+          output: this.outputLoudness?.limiterState() ?? null,
+          reverb: this.reverb !== null && !this.micPremixedValue,
+        },
+      });
       const processedVoice = this.micTrack.processVoiceSample({
         samples: mic,
         i,
@@ -1449,7 +1476,8 @@ export class AudioSession {
       // inputs or limiter overshoot, and keep counting it as audible distortion.
       if (value > 1 || value < -1) this.clippedSamples += 1;
       const clamped = Math.max(-1, Math.min(1, value));
-      output.writeInt16LE(Math.round(clamped < 0 ? clamped * 32768 : clamped * 32767), i * 2);
+      const mixed = Math.round(clamped < 0 ? clamped * 32768 : clamped * 32767);
+      output.writeInt16LE(mixed, i * 2);
 
       // Measurement only. The same headroom mixSample just applied.
       const headroomGain = this.bus.headroomGain;
@@ -1457,6 +1485,21 @@ export class AudioSession {
       const backingShare = songContribution * headroomGain;
       voiceStem.writeInt16LE(pcm16(voiceShare), i * 2);
       backingStem.writeInt16LE(pcm16(backingShare), i * 2);
+      if (lateVoice?.recording) {
+        const outputGain = this.outputLoudness?.appliedGain ?? 1;
+        lateVoice.sample({
+          source: micSourceSample,
+          missing: micEvidenceMissing,
+          raw: mic[i],
+          micGain: 10 ** (this.micGain.projectDb(0) / 20),
+          voice: processedVoice.voice,
+          share: (balance?.primary ?? 1) * headroomGain,
+          stem: voiceShare,
+          sum: finiteSum * outputGain,
+          outputGain,
+          mixed,
+        });
+      }
       if (loudness.voice.push(voiceShare)) this.outputLoudness?.observeVoice(loudness.voice.momentaryLufs);
       loudness.voiceSource.push(voice);
       loudness.ownVoice.push(processedVoice.voice);

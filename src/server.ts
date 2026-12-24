@@ -105,6 +105,7 @@ import {
 } from './song-session.js';
 import { takeFrameBoundaryAtOrAfter } from './take-boundary.js';
 import { TakeController, type TakeSongSnapshot } from './take-controller.js';
+import { TakeLateVoice } from './take-late-voice.js';
 import { TakeStemRecorder } from './take-stems.js';
 import { BackingFollow } from './backing-follow.js';
 import { VoiceLoudnessMemory } from './voice-loudness-memory.js';
@@ -296,7 +297,10 @@ const session = new AudioSession({
       }
     : null,
   duetAutoBalance: relayConfig.duetAutoBalance,
+  ...(relayConfig.takeLateVoice ? { onLateVoice: (run) => takeLateVoice.accept(run) } : {}),
 });
+/** Voice that arrived too late for the room, for the Take; `RELAY_TAKE_LATE_VOICE=0` turns it off. */
+const takeLateVoice = new TakeLateVoice({ sampleRate: MIX_SAMPLE_RATE, recorder: () => session.lateVoice });
 
 /**
  * Diagnostics for the "Mic shows live but the room hears no voice" class. It
@@ -338,6 +342,7 @@ const takeController = new TakeController({
   directory: takeDir,
   sampleRate: MIX_SAMPLE_RATE,
   timingDivergenceToleranceMs: BOOT_DELTA_REAPPLY_MS,
+  patchesFor: async (takeId) => (await takeLateVoice.patchesFor(takeId)).mix,
   onChange: (status) => broadcastJson(takeStatusMessage(status)),
 });
 /**
@@ -354,6 +359,7 @@ function takeStatusMessage(status = takeController.statusPayload()) {
 const takeStems = new TakeStemRecorder({
   takeDir,
   sampleRate: MIX_SAMPLE_RATE,
+  voicePatchesFor: async (takeId) => (await takeLateVoice.patchesFor(takeId)).voice,
   onTracksChange: () => broadcastJson(takeStatusMessage()),
 });
 
@@ -2481,6 +2487,7 @@ const mixerTimer = setInterval(() => {
   }
   noteMicTransit(performance.now());
 
+  if (session.lateVoice) session.lateVoice.enabled = takeController.recordingTakeId !== null;
   session.drain((frame, evidence, position, stems) => {
     const nowMs = performance.now();
     // The stems take exactly the frames the Take accepted, so they line up
@@ -2492,6 +2499,7 @@ const mixerTimer = setInterval(() => {
     noteBackingFollow(song, frame.byteLength / 2, nowMs);
     noteSoundAdjustments(song, frame.byteLength / 2, evidence.heavyLimitedSamples, nowMs);
     if (takeController.append(frame, takeQualityFrameState(nowMs), evidence, position) && recordingTakeId !== null) {
+      takeLateVoice.append(recordingTakeId, position.firstSampleIndex, frame.byteLength / 2);
       takeStems.append(recordingTakeId, frame, stems, song, session.micPremixed);
     }
     takeStems.settle(takeController.recordingTakeId);
@@ -4729,6 +4737,7 @@ async function gracefulShutdown(signal: NodeJS.Signals) {
     micTransportGrace.cancel();
     backingRuntime.cancelGrace();
 
+    takeLateVoice.shutdown();
     await takeController.shutdown(Date.now());
     await takeStems.shutdown();
     rememberFollowedVoice();

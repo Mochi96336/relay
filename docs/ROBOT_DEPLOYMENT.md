@@ -550,6 +550,20 @@ Stems leave with their Take, and on their own after
 `RELAY_TAKE_STEM_MIN_FREE_GIB` (default 2) free. `RELAY_TAKE_STEMS=0` turns them
 off.
 
+### Voice that arrives too late for the room
+
+When the phone's uplink stalls for longer than the prebuffer, the room hears a
+hole, and the audio often arrives moments later. A Take and its voice stem get
+it back as they are published (`late-voice.ts`): the late voice goes through
+the same gain, compressor, limiters and reverb the hole would have had. The
+room's own sound does not change, audio that never arrived stays silent, and
+the Take's quality evidence still says what the room missed. The second Mic is
+not repaired. A Take stopped during a stall takes up to 3.5 s longer to finish.
+
+`[take-late-voice]` says per Take how much was missing, how much was put back
+and how much never arrived, with the longest holes. `RELAY_TAKE_LATE_VOICE=0`
+turns it off.
+
 ### The song follows the voice (opt-in)
 
 `RELAY_BACKING_FOLLOWS_VOICE=1` holds the voice a target above the song,

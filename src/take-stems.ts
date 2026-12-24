@@ -5,7 +5,7 @@ import path from 'node:path';
 import { IntegratedLoudness, LoudnessMeter } from '../shared/loudness-meter.js';
 import type { MixFrameStems } from './audio-session.js';
 import { takeStoragePolicyFromEnv } from './take-storage.js';
-import { WavTakeWriter } from './wav-take-writer.js';
+import { WavTakeWriter, type WavPcmPatch } from './wav-take-writer.js';
 
 /**
  * Voice and song stems beside each Take, for analysis and to download.
@@ -169,6 +169,8 @@ export class TakeStemRecorder {
     sampleRate: number;
     policy?: TakeStemPolicy;
     log?: (event: Record<string, unknown>) => void;
+    /** Samples to put over the voice stem's before it is published. */
+    voicePatchesFor?: (takeId: string) => Promise<readonly WavPcmPatch[]>;
     /** The Takes that offer tracks changed, after construction. */
     onTracksChange?: () => void;
   }) {
@@ -376,10 +378,21 @@ export class TakeStemRecorder {
     const active = this.active;
     this.active = null;
     if (!active || active.failed) return;
+    // Asked for now, while the Take it belongs to is still at hand.
+    const patching = (this.options.voicePatchesFor?.(active.takeId) ?? Promise.resolve([])).catch((error: unknown) => {
+      this.log({ event: 'patch-failed', takeId: active.takeId, error: errorMessage(error) });
+      return [];
+    });
     this.chain = this.chain.then(async () => {
       let offered = false;
       try {
-        const [voice] = await Promise.all([active.voice.finalize(), active.backing.finalize()]);
+        const patches = await patching;
+        const [voice] = await Promise.all([
+          active.voice.finalize(patches, (error) => this.log({
+            event: 'patch-failed', takeId: active.takeId, error: errorMessage(error),
+          })),
+          active.backing.finalize(),
+        ]);
         const summary = summarize(active, voice.sampleCount);
         const jsonPath = path.join(this.directory, `${active.takeId}.loudness.json`);
         await writeFile(`${jsonPath}.part`, `${JSON.stringify(summary, null, 2)}\n`);

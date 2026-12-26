@@ -15,7 +15,7 @@ const PAGE_CLOCK_BEHIND_MS = 987_654;
  */
 function run(options: {
   transit: (sentAtMs: number) => number;
-  rttMs?: (sentAtMs: number) => number;
+  rttMs?: (sentAtMs: number) => number | undefined;
   generation?: (sentAtMs: number) => number;
   pageClock?: (sentAtMs: number) => unknown;
   send?: (sentAtMs: number) => boolean;
@@ -27,7 +27,7 @@ function run(options: {
   for (let t = 0; t <= untilMs; t += 250) {
     if (options.send && !options.send(t)) continue;
     reports.push({ arrive: t + options.transit(t), payload: { videoId: 'dQw4w9WgXcQ', state: 1, duration: 1000,
-      currentTime: 10 + t / 1000, playbackRate: 1, networkRttMs: options.rttMs?.(t) ?? 300,
+      currentTime: 10 + t / 1000, playbackRate: 1, networkRttMs: options.rttMs ? options.rttMs(t) : 300,
       sampledAtPerformanceMs: options.pageClock ? options.pageClock(t) : t - PAGE_CLOCK_BEHIND_MS + 2_000_000,
       playbackTransportId: 'tab', playbackGeneration: options.generation?.(t) ?? 1 } });
   }
@@ -184,4 +184,31 @@ test('the song session names whose page the clock belongs to', async () => {
   assert.equal(new SongSession().leaderPageClock(0), null, 'no leader, no clock');
   const source = readFileSync(new URL('../src/song-session.ts', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   assert.match(source, /const clock = this\.leader \? this\.timeline\.pageClock\(nowMs\) : null; return clock && this\.leader \? \{ participantId: this\.leader\.participantId, offsetMs: clock\.offsetMs \} : null;/);
+});
+
+test('reports sent before the page knew its round trip do not skew its clock', () => {
+  // The page's first second of reports, or a few in the middle after its socket reconnected.
+  for (const unknown of [(t: number) => t < 1_000, (t: number) => t >= 10_000 && t < 11_000]) {
+    for (const untilMs of [12_000, 30_000, 59_000, 80_000]) {
+      const { tracker } = run({ transit: () => 150, rttMs: t => unknown(t) ? undefined : 300, untilMs });
+      const clock = tracker.pageClock(untilMs)!;
+      assert.ok(Math.abs(clock.offsetMs - (PAGE_CLOCK_BEHIND_MS - 2_000_000)) < 1, `${untilMs}: ${clock.offsetMs}`);
+    }
+  }
+});
+
+test('without any round trip there is no page clock', () => {
+  const { tracker } = run({ transit: () => 150, rttMs: () => undefined, untilMs: 10_000 });
+  assert.equal(tracker.pageClock(10_000), null);
+});
+
+test('a song anchored before the round trip was known moves to its place once it is', () => {
+  // Long enough round trips too: the step is the estimate improving, not the player seeking.
+  for (const rtt of [300, 1_200]) {
+    const { tracker, after, status } = run({ transit: () => rtt / 2, rttMs: t => t < 1_000 ? undefined : rtt });
+    assert.ok(Math.abs(worst(after(1_000 + rtt))) < 1, `${rtt}: ${worst(after(1_000 + rtt))}`);
+    const roomClock = (tracker.statusPayload(30_000) as Record<string, any>).serverTime;
+    assert.ok(Math.abs(roomClock - 40) < .001, `${rtt}: ${roomClock}`);
+    assert.equal(status.corrections, 0);
+  }
 });

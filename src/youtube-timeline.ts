@@ -68,6 +68,8 @@ type TimelineAnchor = {
   playbackRate: number;
   /** How long the anchoring report was assumed to have travelled. */
   transportEstimateMs: number;
+  /** False while that left out the path's own time: no round trip was known yet. */
+  roundTripKnown: boolean;
   /** When the anchoring report arrived. */
   anchoredAtMs: number;
 };
@@ -83,6 +85,8 @@ type LatestTelemetry = {
   bufferedFraction: number;
   receivedAtServerMs: number;
   estimatedSampleAtServerMs: number;
+  /** False while `estimatedSampleAtServerMs` leaves out the path's own time: no round trip was known yet. */
+  roundTripKnown: boolean;
   timelineDeltaSeconds: number;
   networkRttMs: number | null;
 };
@@ -122,6 +126,10 @@ export type YouTubeTimelineOptions = {
   reportTravelTime?: boolean;
 };
 
+function smallestKnown(a: number | null, b: number | null) {
+  return a === null ? b : b === null ? a : Math.min(a, b);
+}
+
 export class YouTubeTimelineTracker {
   private readonly reportTravelTime: boolean;
 
@@ -141,8 +149,8 @@ export class YouTubeTimelineTracker {
   private lastPhaseCorrectionMs: number | null = null;
   /** Whose clock `clockOffsets` are on: one page load of one playback tab. */
   private clockKey: string | null = null;
-  /** For recent reports: arrival minus the page's sample time, and half the round trip the page reported. */
-  private clockOffsets: { atMs: number; offsetMs: number; halfRttMs: number }[] = [];
+  /** For recent reports: arrival minus the page's sample time, and half the round trip the page reported; null when it had measured none yet. */
+  private clockOffsets: { atMs: number; offsetMs: number; halfRttMs: number | null }[] = [];
   /** How much longer than the path's best the previous report travelled. */
   private lastReportExcessMs = 0;
   /** Phase errors of the reports since the anchor last moved, newest last. */
@@ -179,8 +187,9 @@ export class YouTubeTimelineTracker {
     const timelineDeltaSeconds = finiteNumber(payload.timelineDeltaSeconds, 0);
     const networkRtt = finiteNumber(payload.networkRttMs ?? payload.clockRttMs, Number.NaN);
     const networkRttMs = Number.isFinite(networkRtt) ? Math.max(0, networkRtt) : null;
+    const { transportMs: transportEstimateMs, roundTripMs } = this.reportTransportMs(payload, networkRttMs, nowMs, this.latest);
+    if (roundTripMs !== null) this.addRoundTrip(roundTripMs / 2);
     const previous = this.latest;
-    const transportEstimateMs = this.reportTransportMs(payload, networkRttMs, nowMs, previous);
     const estimatedSampleAtServerMs = nowMs - transportEstimateMs;
 
     this.latest = {
@@ -194,6 +203,7 @@ export class YouTubeTimelineTracker {
       bufferedFraction,
       receivedAtServerMs: nowMs,
       estimatedSampleAtServerMs,
+      roundTripKnown: roundTripMs !== null,
       timelineDeltaSeconds,
       networkRttMs,
     };
@@ -283,6 +293,7 @@ export class YouTubeTimelineTracker {
         state,
         playbackRate,
         transportEstimateMs,
+        roundTripKnown: roundTripMs !== null,
         anchoredAtMs: nowMs,
       };
       this.phaseConfirmations = 0;
@@ -326,17 +337,26 @@ export class YouTubeTimelineTracker {
    * seconds later: until then reports look that much older than they are, as
    * they did before this estimate existed. A report without a sample time is
    * assumed, as before, to have travelled half its round trip.
+   *
+   * A page reports before it has measured a round trip. Such a report says
+   * something about the clocks and nothing about the path: taken as a round
+   * trip of 0 it was the window's smallest, and for a minute the page's clock
+   * read half a round trip off. On 2026-12-26 that placed a Mic probe about
+   * 135 ms wrong, and a whole Take's voice 125 ms late. `roundTripMs` is null
+   * until one is known.
    */
   private reportTransportMs(
     payload: Record<string, unknown>, networkRttMs: number | null, nowMs: number, previous: LatestTelemetry | null,
   ) {
-    const halfRttMs = networkRttMs === null ? 0 : networkRttMs / 2;
+    const halfRttMs = networkRttMs === null ? null : networkRttMs / 2;
+    const travelled = (knownHalfMs: number | null, excessMs: number) => ({
+      transportMs: (knownHalfMs ?? 0) + excessMs, roundTripMs: knownHalfMs === null ? null : knownHalfMs * 2 });
     const sampledAtMs = Number(payload.sampledAtPerformanceMs);
     if (!this.reportTravelTime || payload.sampledAtPerformanceMs === undefined || payload.sampledAtPerformanceMs === null
       || !Number.isFinite(sampledAtMs) || sampledAtMs < 0) {
       this.clockKey = null;
       this.clockOffsets = [];
-      return halfRttMs;
+      return travelled(halfRttMs, 0);
     }
     const key = `${String(payload.playbackTransportId ?? '')}|${String(payload.playbackGeneration ?? '')}`;
     const offsetMs = nowMs - sampledAtMs;
@@ -354,34 +374,56 @@ export class YouTubeTimelineTracker {
     let bestHalfRttMs = halfRttMs;
     for (const earlier of this.clockOffsets) {
       bestOffsetMs = Math.min(bestOffsetMs, earlier.offsetMs);
-      bestHalfRttMs = Math.min(bestHalfRttMs, earlier.halfRttMs);
+      bestHalfRttMs = smallestKnown(bestHalfRttMs, earlier.halfRttMs);
     }
     const excessMs = offsetMs - bestOffsetMs;
     const sincePreviousMs = previous ? nowMs - previous.receivedAtServerMs : 0;
     if (excessMs > this.lastReportExcessMs + sincePreviousMs + CLOCK_CAUSALITY_SLACK_MS) {
-      this.clockOffsets = [{ atMs: nowMs, offsetMs, halfRttMs }];
+      // The clock stepped; the path did not.
+      const pathHalfRttMs = halfRttMs ?? bestHalfRttMs;
+      this.clockOffsets = [{ atMs: nowMs, offsetMs, halfRttMs: pathHalfRttMs }];
       this.lastReportExcessMs = 0;
-      return halfRttMs;
+      return travelled(pathHalfRttMs, 0);
     }
     this.lastReportExcessMs = excessMs;
     this.clockOffsets.push({ atMs: nowMs, offsetMs, halfRttMs });
-    return bestHalfRttMs + excessMs;
+    return travelled(bestHalfRttMs, excessMs);
+  }
+
+  /**
+   * The first round trip known: what was placed without one was placed as if
+   * its report had taken no time, so it is half a round trip older. Without
+   * this the song's clock would keep the error the page's clock no longer
+   * has, and the two would stop cancelling in the Mic calibration.
+   */
+  private addRoundTrip(halfRttMs: number) {
+    if (this.latest && !this.latest.roundTripKnown) {
+      this.latest = { ...this.latest, roundTripKnown: true,
+        estimatedSampleAtServerMs: this.latest.estimatedSampleAtServerMs - halfRttMs };
+    }
+    if (!this.anchor || this.anchor.roundTripKnown) return;
+    this.anchor.serverAtMs -= halfRttMs;
+    this.anchor.transportEstimateMs += halfRttMs;
+    this.anchor.roundTripKnown = true;
+    this.refineWindow = [];
   }
 
   /**
    * The server's clock minus the reporting page's, and whose page it is; null
-   * until two seconds of its reports have been measured, or once they stop.
+   * until two seconds of its reports have been measured and a round trip is
+   * known, or once they stop.
    */
   pageClock(nowMs = performance.now()) {
     const newest = this.clockOffsets.at(-1);
     if (!this.reportTravelTime || this.clockKey === null || !newest
       || this.clockOffsets.length < REFINE_REPORTS || nowMs - newest.atMs > STALE_AFTER_MS) return null;
     let bestOffsetMs = Infinity;
-    let bestHalfRttMs = Infinity;
+    let bestHalfRttMs: number | null = null;
     for (const sample of this.clockOffsets) {
       bestOffsetMs = Math.min(bestOffsetMs, sample.offsetMs);
-      bestHalfRttMs = Math.min(bestHalfRttMs, sample.halfRttMs);
+      bestHalfRttMs = smallestKnown(bestHalfRttMs, sample.halfRttMs);
     }
+    if (bestHalfRttMs === null) return null;
     return { key: this.clockKey, offsetMs: bestOffsetMs - bestHalfRttMs };
   }
 

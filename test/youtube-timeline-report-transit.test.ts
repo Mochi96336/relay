@@ -15,7 +15,7 @@ const PAGE_CLOCK_BEHIND_MS = 987_654;
  */
 function run(options: {
   transit: (sentAtMs: number) => number;
-  rttMs?: (sentAtMs: number) => number;
+  rttMs?: (sentAtMs: number) => number | undefined;
   generation?: (sentAtMs: number) => number;
   pageClock?: (sentAtMs: number) => unknown;
   send?: (sentAtMs: number) => boolean;
@@ -27,7 +27,7 @@ function run(options: {
   for (let t = 0; t <= untilMs; t += 250) {
     if (options.send && !options.send(t)) continue;
     reports.push({ arrive: t + options.transit(t), payload: { videoId: 'dQw4w9WgXcQ', state: 1, duration: 1000,
-      currentTime: 10 + t / 1000, playbackRate: 1, networkRttMs: options.rttMs?.(t) ?? 300,
+      currentTime: 10 + t / 1000, playbackRate: 1, networkRttMs: options.rttMs ? options.rttMs(t) : 300,
       sampledAtPerformanceMs: options.pageClock ? options.pageClock(t) : t - PAGE_CLOCK_BEHIND_MS + 2_000_000,
       playbackTransportId: 'tab', playbackGeneration: options.generation?.(t) ?? 1 } });
   }
@@ -184,4 +184,88 @@ test('the song session names whose page the clock belongs to', async () => {
   assert.equal(new SongSession().leaderPageClock(0), null, 'no leader, no clock');
   const source = readFileSync(new URL('../src/song-session.ts', import.meta.url), 'utf8').replace(/\s+/g, ' ');
   assert.match(source, /const clock = this\.leader \? this\.timeline\.pageClock\(nowMs\) : null; return clock && this\.leader \? \{ participantId: this\.leader\.participantId, offsetMs: clock\.offsetMs \} : null;/);
+});
+
+test('reports sent before the page knew its round trip do not skew its clock', () => {
+  // The page's first second of reports, or a few in the middle after its socket reconnected.
+  for (const unknown of [(t: number) => t < 1_000, (t: number) => t >= 10_000 && t < 11_000]) {
+    for (const untilMs of [12_000, 30_000, 59_000, 80_000]) {
+      const { tracker } = run({ transit: () => 150, rttMs: t => unknown(t) ? undefined : 300, untilMs });
+      const clock = tracker.pageClock(untilMs)!;
+      assert.ok(Math.abs(clock.offsetMs - (PAGE_CLOCK_BEHIND_MS - 2_000_000)) < 1, `${untilMs}: ${clock.offsetMs}`);
+    }
+  }
+});
+
+test('without any round trip there is no page clock', () => {
+  const { tracker } = run({ transit: () => 150, rttMs: () => undefined, untilMs: 10_000 });
+  assert.equal(tracker.pageClock(10_000), null);
+});
+
+test('a song anchored before the round trip was known moves to its place once it is', () => {
+  // Long enough round trips too: the step is the estimate improving, not the player seeking.
+  for (const rtt of [300, 1_200]) {
+    const { tracker, after, status } = run({ transit: () => rtt / 2, rttMs: t => t < 1_000 ? undefined : rtt });
+    assert.ok(Math.abs(worst(after(1_000 + rtt))) < 1, `${rtt}: ${worst(after(1_000 + rtt))}`);
+    const roomClock = (tracker.statusPayload(30_000) as Record<string, any>).serverTime;
+    assert.ok(Math.abs(roomClock - 40) < .001, `${rtt}: ${roomClock}`);
+    assert.equal(status.corrections, 0);
+  }
+});
+
+test('a slow first round trip is taken back out of the song once a shorter one is measured', () => {
+  for (const [first, usual] of [[450, 270], [900, 300]]) {
+    const { after, status } = run({ transit: () => usual / 2,
+      rttMs: t => t < 500 ? undefined : t < 750 ? first : usual });
+    assert.ok(Math.abs(worst(after(1_000))) < 1, `${first}: ${worst(after(1_000))}`);
+    assert.ok(Math.abs(status.serverTime - 40) < .001, `${first}: ${status.serverTime}`);
+    assert.equal(status.corrections, 0);
+  }
+  // Much later, a shorter round trip is a faster path, not a better reading of the anchor's report.
+  const { status } = run({ transit: t => t < 15_000 ? 150 : 100, rttMs: t => t < 500 ? undefined : t < 15_000 ? 300 : 200 });
+  assert.ok(Math.abs(status.serverTime - 40) < .001, String(status.serverTime));
+});
+
+test('one page\'s round trip does not move a song anchored on another page', () => {
+  // The first page's only report took 30 ms and knew no round trip; the next page's take 150 ms.
+  const { status, tracker } = run({ transit: t => t < 250 ? 30 : 150, generation: t => t < 250 ? 1 : 2,
+    rttMs: t => t < 250 ? undefined : 300 });
+  assert.ok(Math.abs((status.serverTime - 40) * 1000 + 30) < 1, String(status.serverTime));
+  assert.ok(Math.abs((status.youtubeTime - 40) * 1000) < 1, String(status.youtubeTime));
+  assert.equal(tracker.pageClock(30_000)!.key, 'tab|2');
+});
+
+test('without travel times a round trip that arrives late moves nothing, as before', () => {
+  const play = (options: { reportTravelTime?: boolean }, sampled: boolean) => {
+    const tracker = new YouTubeTimelineTracker(options);
+    for (let t = 0; t <= 5_000; t += 250) {
+      tracker.update({ videoId: 'dQw4w9WgXcQ', state: 1, duration: 1000, currentTime: 10 + t / 1000, playbackRate: 1,
+        networkRttMs: t === 0 ? undefined : 300, sampledAtPerformanceMs: sampled ? t + 9_000 : undefined }, t + 150);
+    }
+    return tracker.statusPayload(5_150) as Record<string, any>;
+  };
+  for (const status of [play({ reportTravelTime: false }, true), play({}, false)]) {
+    assert.ok(Math.abs((status.serverTime - 15.15) * 1000 + 150) < 1, String(status.serverTime));
+  }
+});
+
+test('a page clock that steps does not renew an old round trip', () => {
+  // One round trip, at the start; the page's clock loses 1.5 s at 59 s.
+  const at = (untilMs: number) => run({ transit: () => 150, rttMs: t => t === 0 ? 300 : undefined,
+    pageClock: t => (t >= 59_000 ? t - 1_500 : t) + 50_000, untilMs }).tracker.pageClock(untilMs);
+  assert.ok(Math.abs(at(55_000)!.offsetMs + 50_000) < 1);
+  assert.equal(at(65_000), null);
+});
+
+test('a late first round trip is not a seek, even over a long gap at double speed', () => {
+  const tracker = new YouTubeTimelineTracker();
+  for (let i = 0; i < 6; i += 1) {
+    const t = i * 1_250;
+    tracker.update({ videoId: 'dQw4w9WgXcQ', state: 1, duration: 1000, currentTime: 10 + 2 * t / 1000, playbackRate: 2,
+      networkRttMs: i === 0 ? undefined : 1_200, sampledAtPerformanceMs: t + 50_000, playbackTransportId: 'tab',
+      playbackGeneration: 1 }, t + 600);
+  }
+  const status = tracker.statusPayload(6_850) as Record<string, any>;
+  assert.equal(status.corrections, 0);
+  assert.ok(Math.abs(status.serverTime - 23.7) < .001, String(status.serverTime));
 });

@@ -300,28 +300,6 @@ export class CalibrationSession {
     this.collector.observeBacking(samples, startSample);
   }
 
-  /**
-   * Read-only, context-fenced PCM for media-transition verification only.
-   *
-   * Deliberately available while an analysis is pending. `peekRecentWindow()`
-   * does not consume or mutate collection state, and `analysisPending` is the
-   * moment this session holds the *most* evidence, not the least: a full window
-   * has just been collected. Refusing here made a seek arriving in the last
-   * moments of a calibration look like it had no evidence at all, so it was
-   * classified as a destructive bootstrap remap - invalidating the very run
-   * that was about to produce the content authority the seek needed.
-   */
-  transitionEvidence(maxSamples: number): TimingWindow | null {
-    const currentContext = this.context();
-    const ownsCollectingEvidence = this.collecting
-      && this.collectionContext !== null
-      && this.contextsEqual(this.collectionContext, currentContext);
-    const ownsPrimedEvidence = this.primedContext !== null
-      && this.contextsEqual(this.primedContext, currentContext);
-    if (!ownsCollectingEvidence && !ownsPrimedEvidence) return null;
-    return this.collector.peekRecentWindow(maxSamples);
-  }
-
   /** A destructive source identity change invalidates unpromoted backup evidence. */
   discardPrimedContent() {
     if (this.collecting || this.analysisPending) return;

@@ -9,7 +9,6 @@ export type CalibrationCoordinatorHost = {
   route: {
     robotActive(): boolean;
     bootSettled(nowMs: number): boolean;
-    sweepContentTransition(nowMs: number): void;
   };
   alignment: {
     apply(): boolean;
@@ -23,8 +22,7 @@ export type CalibrationCoordinatorHost = {
 
 /**
  * Orders the room's timing strategies. Probe expiry, route retirement and
- * alignment withdrawal must settle before fresh evidence can be promoted;
- * mapping transitions must settle before content admission reads them.
+ * alignment withdrawal must settle before fresh evidence can be promoted.
  * Transport callbacks may retire a legacy route immediately through the same
  * transaction used by the periodic scheduler.
  */
@@ -160,7 +158,7 @@ export class CalibrationCoordinator {
   }
 
   tick(nowMs: number) {
-    const { content, probe, alignment, route } = this.host;
+    const { content, probe, alignment } = this.host;
     const measurement = content.measurement;
     if (measurement.collecting) {
       const silent = this.host.silentSides(nowMs - this.collectionSilenceGraceMs);
@@ -183,7 +181,6 @@ export class CalibrationCoordinator {
     probe.finishAnalysis(nowMs);
     probe.startIfReady(nowMs);
     alignment.reapplyBoot(nowMs);
-    route.sweepContentTransition(nowMs);
     content.tick(nowMs);
   }
 }

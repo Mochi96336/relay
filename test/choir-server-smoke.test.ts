@@ -267,6 +267,18 @@ test('a joined B claims media on its own socket, takes no main Mic role, and is 
     assert.equal(secondary?.audible, true, `B is in the room mix once measured: ${JSON.stringify(secondary)}`);
     assert.ok(Number.isFinite(secondary.lagMs), 'B has a lag in room-output coordinates');
     assert.ok(secondary.bufferedSamples > 0, "B's PCM reached the room output");
+    // The Robot's own seek moves the song under both singers. Lags measured on
+    // either side of it cannot be compared, so both are measured again, and B
+    // stays by the last difference meanwhile.
+    const measured = (await statusAudio())?.duetContent;
+    duet.robotControl.send({ type: 'source-seeked' });
+    let content = measured;
+    for (const until = Date.now() + 2_000; Date.now() < until && content?.epoch === measured?.epoch; await sleep(30)) {
+      content = (await statusAudio())?.duetContent;
+    }
+    assert.equal(content?.lastResetReason, 'robot-mapping-revoked', JSON.stringify(content));
+    assert.deepEqual([content.primaryLagMs, content.secondaryLagMs], [null, null]);
+    assert.equal(content.heldOffsetMs, measured.secondaryLagMs - measured.primaryLagMs);
     // B leaving takes B out of the mix at once.
     b.send({ type: 'choir-secondary-withdraw' });
     await b.waitFor((m) => m.type === 'choir-secondary-consent-status'

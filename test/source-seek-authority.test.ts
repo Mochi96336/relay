@@ -5,11 +5,9 @@ import { RelayClient, sleep, startRelay } from './helpers/harness.js';
 import {
   functionCode,
   readSourceContract,
-  variableInitializerCode,
 } from './support/source-contract.js';
 
 const source = readSourceContract('public/source.js');
-const server = readSourceContract('src/server.ts');
 
 test('an unarmed Source preview cannot announce or chase authoritative seek discontinuities', () => {
   const applyTimeline = functionCode(source, 'applyTimeline');
@@ -17,7 +15,7 @@ test('an unarmed Source preview cannot announce or chase authoritative seek disc
   const loadBranch = applyTimeline.indexOf('if (loadedVideoId !== timeline.videoId) {');
   const loadCue = applyTimeline.indexOf('player.cueVideoById({', loadBranch);
   const loadAnnouncement = applyTimeline.indexOf(
-    "if (armed) send({ type: 'source-seeked', reason: 'load' });",
+    "if (armed) send({ type: 'source-seeked' });",
     loadCue,
   );
   assert.ok(loadBranch >= 0, 'Source must distinguish a newly loaded video');
@@ -27,63 +25,12 @@ test('an unarmed Source preview cannot announce or chase authoritative seek disc
   const seekDecision = applyTimeline.indexOf('const shouldSeek = armed');
   const finiteError = applyTimeline.indexOf('&& Number.isFinite(errorSeconds)', seekDecision);
   const followerBranch = applyTimeline.indexOf('if (shouldSeek) {', finiteError);
-  const followerReason = applyTimeline.indexOf("'follower-correction'", followerBranch);
-  const fromMediaTime = applyTimeline.indexOf('fromMediaTime: current', followerReason);
-  const toMediaTime = applyTimeline.indexOf('toMediaTime: seekTarget', fromMediaTime);
+  const followerAnnouncement = applyTimeline.indexOf("send({ type: 'source-seeked' });", followerBranch);
 
   assert.ok(seekDecision >= 0, 'Source follower seeks must begin from armed authority');
   assert.ok(finiteError > seekDecision, 'follower seek authority must require a finite timeline error');
   assert.ok(followerBranch > finiteError, 'the concrete seek must remain behind the authority decision');
-  assert.ok(followerReason > followerBranch, 'the production follower must identify its correction reason');
-  assert.ok(
-    fromMediaTime > followerReason && toMediaTime > fromMediaTime,
-    'the production follower must report the concrete media mapping it changed',
-  );
-
-  // Only a seek taken while the room is playing can preserve a live content
-  // mapping. Repositioning a paused player has no backing audio to preserve and
-  // cannot publish the offset that would commit the transition, so claiming to
-  // be a follower correction there opens a quarantine that can only expire.
-  assert.match(
-    applyTimeline.slice(followerBranch),
-    /reason: desiredState === 1 \? 'follower-correction' : 'paused-reposition'/,
-    'a paused reposition must not be announced as a follower correction',
-  );
-});
-
-test('server fences source-seeked before classification and mapped corrections remain non-destructive', () => {
-  const infrastructure = variableInitializerCode(server, 'infrastructureEventProtocol');
-  const handlerStart = infrastructure.indexOf('sourceSeeked: (socket, payload) => {');
-  const staleRobotFence = infrastructure.indexOf(
-    'if (!sourceRuntime.canReportSeek(socket)) return;',
-    handlerStart,
-  );
-  const mappingAttempt = infrastructure.indexOf('robotContentTimeline.noteFollowerCorrection(', staleRobotFence);
-  const delegation = infrastructure.indexOf('sourceSeekClassified({', mappingAttempt);
-
-  assert.ok(handlerStart >= 0, 'source-seeked handler must exist');
-  assert.ok(staleRobotFence > handlerStart, 'stale Robot source must be fenced before seek semantics are evaluated');
-  assert.ok(mappingAttempt > staleRobotFence, 'only the active Robot may attempt follower media mapping');
-  assert.ok(delegation > mappingAttempt, 'post-classification effects must begin only after mapping authority decides');
-  assert.doesNotMatch(
-    infrastructure.slice(mappingAttempt, delegation),
-    /sourceRuntime\.invalidateMapping\(\)|calibration\.discardPrimedContent\(\)|robotPlayerOffset\.reset\(\)/,
-    'classification must not perform post-seek destructive lifecycle effects',
-  );
-
-  const coordinator = functionCode(server, 'sourceSeekClassified');
-  const mappedBranch = coordinator.indexOf('if (input.mappedFollowerCorrection) {');
-  const mappedReturn = coordinator.indexOf('return;', mappedBranch);
-  const revocation = coordinator.indexOf('revokeRobotContentMapping({', mappedReturn);
-  assert.ok(
-    mappedBranch >= 0 && mappedReturn > mappedBranch && revocation > mappedReturn,
-    'valid mapped follower correction must return before the destructive revocation',
-  );
-  assert.doesNotMatch(
-    coordinator.slice(mappedBranch, mappedReturn),
-    /revokeContentMapping/,
-    'a concretely mapped follower correction preserves source identity',
-  );
+  assert.ok(followerAnnouncement > followerBranch, 'the production follower must report the seek it makes');
 });
 
 async function freshCalibrationStatus(client: RelayClient) {

@@ -7,7 +7,7 @@ import { TimingRuntime } from '../src/timing-runtime.js';
 
 function fixture() {
   const events: string[] = [];
-  const state = { robot: false, bootSettled: false, changed: false, silent: [] as string[], mappingRevision: 0 };
+  const state = { robot: false, bootSettled: false, changed: false, silent: [] as string[] };
   const timing = new TimingRuntime({ autoCalibrationRetryMs: 100 });
   const measurement = new CalibrationSession({
     sampleRate: 1_000, durationMs: 100, timeoutMs: 1_000,
@@ -24,7 +24,7 @@ function fixture() {
       measurement,
       clearValidationBaseline: () => events.push('clear-validation'),
       cancelValidation: () => { events.push('cancel-validation'); return true; },
-      tick: () => events.push(`content:${state.mappingRevision}`),
+      tick: () => events.push('content'),
     },
     probe: {
       clear: () => events.push('probe-clear'),
@@ -38,7 +38,6 @@ function fixture() {
     route: {
       robotActive: () => state.robot,
       bootSettled: () => state.bootSettled,
-      sweepContentTransition: () => { state.mappingRevision++; events.push('mapping'); },
     },
     alignment: {
       apply: () => {
@@ -62,10 +61,10 @@ function fixture() {
   return { coordinator, host, state, timing, measurement, applications, silenceReads, events, seed };
 }
 
-test('scheduler retires requests and alignment before analysis; mapping settles before content admission', () => {
+test('scheduler retires requests and alignment before analysis, and admits content last', () => {
   const f = fixture();
   f.coordinator.tick(200);
-  assert.deepEqual(f.events, ['expire', 'apply', 'analyze', 'probe-start', 'reapply', 'mapping', 'content:1']);
+  assert.deepEqual(f.events, ['expire', 'apply', 'analyze', 'probe-start', 'reapply', 'content']);
   assert.deepEqual(f.silenceReads, []);
 });
 

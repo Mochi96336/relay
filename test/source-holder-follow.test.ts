@@ -82,9 +82,7 @@ test('Robot seeks to the holder even when it is close to a drifting server clock
   });
   vm.runInContext(functionCode(source, 'applyTimeline') + '\napplyTimeline();', context);
   assert.deepEqual(seeks, [214.59]);
-  assert.equal(messages[0].reason, 'follower-correction');
-  assert.equal(messages[0].fromMediaTime, 220.71);
-  assert.equal(messages[0].toMediaTime, 214.59);
+  assert.equal(messages[0].type, 'source-seeked');
   vm.runInContext('applyTimeline();', context);
   assert.equal(seeks.length, 1, 'settling window must prevent repeated seeks');
 });

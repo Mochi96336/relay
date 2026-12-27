@@ -263,9 +263,7 @@ function channelCorrelation(
 /**
  * How well one band agrees between the backing, read from `backingStart`, and
  * the Mic, read from `micStart`, over `length` feature frames: its energy and
- * flux channels correlated and weighted together. Shared by the calibration
- * lag search and the Robot content-transition check, which must score a band
- * the same way.
+ * flux channels correlated and weighted together.
  */
 export function musicBandScore(
   backing: MusicTimingFeatures,

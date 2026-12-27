@@ -19,23 +19,17 @@ function commandHandlerBlock(name: string) {
   return server.slice(start, next + 5);
 }
 
-test('Robot content evidence readiness rejects a pending backing boundary even while the timeline is fresh', () => {
-  const block = functionBlock('robotContentEvidenceMappingReady');
-  assert.match(block, /robotContentMappingReady\(nowMs\)/);
-  assert.match(block, /!robotContentTimeline\.needsBackingBoundary\(calibrationContext\(\)\)/);
-});
-
-test('fallback priming requires evidence-usable Robot mapping', () => {
+test('fallback priming requires a ready Robot mapping', () => {
   assert.match(
     functionBlock('robotContentFallbackPrimingActive'),
-    /!robotContentEvidenceMappingReady\(nowMs\)/,
+    /!robotContentMappingReady\(nowMs\)/,
   );
 });
 
 test('ProductStatus and command rejection share the content mapping pending policy', () => {
   assert.match(
     functionBlock('productStatusFacts'),
-    /contentEvidenceReady: robotContentEvidenceMappingReady\(nowMs\)/,
+    /contentEvidenceReady: robotContentMappingReady\(nowMs\)/,
   );
   assert.match(
     server,
@@ -43,18 +37,7 @@ test('ProductStatus and command rejection share the content mapping pending poli
   );
   assert.doesNotMatch(
     commandHandlerBlock('startTimingCalibration'),
-    /if \(robot(ProbeTiming|Route)Active\(\) && !robotContentEvidenceMappingReady\(nowMs\)\)/,
+    /if \(robot(ProbeTiming|Route)Active\(\) && !robotContentMappingReady\(nowMs\)\)/,
     'manual calibration must consume the shared product policy rather than grow an ad-hoc server gate',
   );
-});
-
-test('a degraded Robot content transition delegates to shared mapping revocation', () => {
-  // A degraded transition delegates to the single mapping-revocation transaction.
-  // That transaction aborts a collecting calibration before alignment/status
-  // publication.
-  assert.match(
-    server,
-    /onDegraded: \(status\) => \{[\s\S]*?revokeRobotContentMapping\(\{[\s\S]*?could not be verified\./,
-  );
-
 });

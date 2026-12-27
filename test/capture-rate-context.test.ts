@@ -111,7 +111,6 @@ test('production timing contexts and async context fences include capture source
   const calibration = readFileSync(new URL('../src/calibration-session.ts', import.meta.url), 'utf8');
   const validator = readFileSync(new URL('../src/content-calibration-validator.ts', import.meta.url), 'utf8');
   const timeline = readFileSync(new URL('../src/robot-content-timeline.ts', import.meta.url), 'utf8');
-  const transition = readFileSync(new URL('../src/robot-content-transition-runtime.ts', import.meta.url), 'utf8');
 
   assert.match(server, /function calibrationContext\(\)[\s\S]*micSourceRate: micRuntime\.sampleRate[\s\S]*backingSourceRate: backingRuntime\.sampleRate/);
   assert.match(server, /function bootProbeContext\(\)[\s\S]*micSourceRate: micRuntime\.sampleRate[\s\S]*backingSourceRate: backingRuntime\.sampleRate/);
@@ -120,7 +119,6 @@ test('production timing contexts and async context fences include capture source
     ['calibration', calibration],
     ['validator', validator],
     ['timeline', timeline],
-    ['transition', transition],
   ] as const) {
     assert.match(source, /micSourceRate/, `${name} context equality must bind the Mic source rate`);
     assert.match(source, /backingSourceRate/, `${name} context equality must bind the Backing source rate`);

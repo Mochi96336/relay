@@ -475,7 +475,7 @@ function applyTimeline() {
       // Loading a preview while Source is unarmed is not an authoritative
       // playback discontinuity. Only the player actually feeding Relay may
       // invalidate timing calibration.
-      if (armed) send({ type: 'source-seeked', reason: 'load' });
+      if (armed) send({ type: 'source-seeked' });
       renderTimeline();
       return;
     }
@@ -501,18 +501,16 @@ function applyTimeline() {
     const errorSeconds = Number.isFinite(current) ? current - target : Number.NaN;
     const now = performance.now();
     const playerState = safePlayerState();
-    // Source owns convergence to the room media clock. Relay owns whether a
-    // concrete seek may preserve an existing content mapping. Bootstrap can be
-    // minutes away from the phone timeline, so requiring an already-confirmed
-    // content anchor *before* seek would deadlock the very calibration that
-    // creates that anchor.
+    // Source owns convergence to the room media clock and never waits for a
+    // calibration before a seek: Bootstrap can be minutes away from the phone
+    // timeline, and no calibration can be made until it has converged.
     //
     // The floor between seeks is the settle window, not a shorter cadence: a
     // seek suppresses offset reporting for ROBOT_DELTA_SETTLE_MS, so seeking
     // again before it expires guarantees the server never sees the fresh delta
-    // that would let it re-anchor. While the offset path is open, also require
-    // that one actually arrived, so a persistent convergence error degrades
-    // into slow corrections rather than an unbounded seek loop.
+    // it needs to map the song again. While the offset path is open, also
+    // require that one actually arrived, so a persistent convergence error
+    // degrades into slow corrections rather than an unbounded seek loop.
     const offsetPathOpen = ROBOT_MODE && armed && desiredState === 1 && playerState === 1;
     const shouldSeek = armed
       && Number.isFinite(errorSeconds)
@@ -529,17 +527,7 @@ function applyTimeline() {
       lastSeekAt = now;
       robotDeltaSuppressedUntil = now + ROBOT_DELTA_SETTLE_MS;
       offsetReportedSinceSeek = false;
-      send({
-        type: 'source-seeked',
-        // Only a seek taken while the room is actually playing can preserve a
-        // live content mapping. Repositioning a paused player has no backing
-        // audio to preserve and cannot publish the offset that would commit the
-        // transition, so calling it a follower correction opens a quarantine
-        // that can only ever expire into a degraded mapping.
-        reason: desiredState === 1 ? 'follower-correction' : 'paused-reposition',
-        fromMediaTime: current,
-        toMediaTime: seekTarget,
-      });
+      send({ type: 'source-seeked' });
     } else if (
       offsetPathOpen
       && now >= robotDeltaSuppressedUntil

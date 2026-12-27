@@ -8,33 +8,15 @@ import {
   sleep,
   startRelay,
   toInt16,
+  type RelayServer,
 } from './helpers/harness.js';
-import {
-  acknowledgeNextBackingBoundary,
-  backingBoundaryRequestCount,
-  laggedBacking,
-  robotRoom,
-  waitForRobotMapping,
-  waitForTimingStatus,
-} from './support/robot-content-room.js';
+import { playingRoomSong } from './support/client-commands.js';
 
 const RATE = 48_000;
 const FRAME_SAMPLES = Math.round(RATE * 0.02);
 const PATH_LAG_MS = 250;
-const { makeBackingFrame, sendRange } = laggedBacking(PATH_LAG_MS);
-const INITIAL_DELTA_MS = 450; // Largest usable residual; larger reports are convergence.
-const REFERENCE_LAG_MS = PATH_LAG_MS + INITIAL_DELTA_MS;
-const INITIAL_CONFIRMED_END = Math.round(RATE * 7.0);
-const PRE_LOOP_END = Math.round(RATE * 7.2);
-const CORRECTION_INTERVAL_SAMPLES = Math.round(RATE * 0.7);
-const FINAL_SETTLE_SAMPLES = Math.round(RATE * 1.0);
-const QUEUED_PRE_SEEK_SAMPLES = Math.round(RATE * 0.6);
-const POST_PROOF_SAMPLES = Math.round(RATE * 3.0);
-const TOTAL_SAMPLES = PRE_LOOP_END
-  + CORRECTION_INTERVAL_SAMPLES * 2
-  + FINAL_SETTLE_SAMPLES
-  + QUEUED_PRE_SEEK_SAMPLES
-  + POST_PROOF_SAMPLES;
+const PLAYER_AHEAD_MS = 450; // Largest usable residual; larger reports are convergence.
+const SONG_SAMPLES = RATE * 60;
 
 const source = readFileSync(new URL('../public/source.js', import.meta.url), 'utf8');
 
@@ -50,19 +32,78 @@ const PROBE_FAST = {
   RELAY_CALIBRATION_TIMEOUT_MS: '30000',
 };
 
-async function waitForActiveLag(
+/**
+ * A Robot room as a singer has it: the Song playing, both captures arriving in
+ * real time, and the Robot's page reporting its player four times a second. The
+ * backing lags the Mic by PATH_LAG_MS plus how far ahead the player is.
+ */
+async function liveRobotRoom(server: RelayServer) {
+  const backing = await RelayClient.connectBacking(server, { robot: true });
+  const publisher = await RelayClient.connectAs(server, 'singer', 'Singer');
+  publisher.send({ type: 'register', role: 'publisher', sampleRate: RATE });
+  await publisher.waitForType('registered');
+  const robot = await RelayClient.connectInfrastructure(server);
+  robot.send({ type: 'robot-source-hello' });
+  const monitor = await RelayClient.connectMonitor(server);
+  const songReport = await playingRoomSong(publisher, { transportId: 'robot-room-playback' });
+
+  const player = { aheadMs: PLAYER_AHEAD_MS, reporting: true };
+  const master = pulseTrain(SONG_SAMPLES + RATE, RATE, 73);
+  const mic = toInt16(master.subarray(0, SONG_SAMPLES), 0.45, 0.004, 137);
+  const startedAt = Date.now();
+  let cursor = 0;
+  let reportedAt = 0;
+  const live = setInterval(() => {
+    if (Date.now() - reportedAt >= 250) {
+      reportedAt = Date.now();
+      publisher.send(songReport());
+      if (player.reporting) robot.send({ type: 'robot-player-offset', offsetMs: player.aheadMs });
+    }
+    const due = Math.min(SONG_SAMPLES, ((Date.now() - startedAt) * RATE) / 1_000);
+    for (; cursor + FRAME_SAMPLES <= due; cursor += FRAME_SAMPLES) {
+      const from = cursor + Math.round((RATE * (PATH_LAG_MS + player.aheadMs)) / 1_000);
+      backing.sendPcm(toInt16(master.subarray(from, from + FRAME_SAMPLES), 0.9));
+      publisher.sendPcm(mic.subarray(cursor * 2, (cursor + FRAME_SAMPLES) * 2));
+    }
+  }, 40);
+
+  return {
+    robot,
+    monitor,
+    player,
+    close() {
+      clearInterval(live);
+      for (const client of [monitor, robot, publisher, backing]) client.close();
+    },
+  };
+}
+
+async function waitForTimingStatus(
   monitor: RelayClient,
-  expectedMs: number,
+  predicate: (status: Record<string, any>) => boolean,
   timeoutMs: number,
-  from?: number,
 ) {
+  const from = monitor.messages.length;
+  const deadline = Date.now() + timeoutMs;
+  let last: Record<string, any> | undefined;
+  while (Date.now() < deadline) {
+    monitor.send({ type: 'timing-calibration-status-request' });
+    await sleep(50);
+    const statuses = monitor.messages.slice(from).filter((message) => message.type === 'timing-calibration-status');
+    last = statuses.at(-1);
+    const match = statuses.find(predicate);
+    if (match) return match;
+  }
+  throw new Error(`Timed out waiting for timing status. Last=${JSON.stringify(last ?? null)}`);
+}
+
+function waitForContentLag(monitor: RelayClient, expectedMs: number) {
   return waitForTimingStatus(
     monitor,
-    (status) => status.calibrationKind === 'content'
+    (status) => status.activeCalibrationKind === 'content'
       && status.timingMode === 'acoustic-calibration'
       && Math.abs(Number(status.activeMicLagMs) - expectedMs) <= 60,
-    timeoutMs,
-    from,
+    30_000,
   );
 }
 
@@ -90,12 +131,12 @@ test('production Source converges gross media drift without outrunning its own o
   assert.match(shouldSeek, /Math\.abs\(errorSeconds\) > 0\.45/);
   assert.doesNotMatch(
     shouldSeek,
-    /robotContentTransitionAnchorReady|robotFollowerSeekPreservesMapping/,
-    'bootstrap convergence must not require the content authority it is trying to create',
+    /calibrat/i,
+    'bootstrap convergence must not require the calibration it is trying to make possible',
   );
   // A seek suppresses offset reporting for the whole settle window, so seeking
   // again before it expires guarantees the server never sees the fresh delta it
-  // needs to re-anchor. The settle window is therefore the floor between
+  // needs to map the song again. The settle window is therefore the floor between
   // corrections, not a shorter cadence that can outrun it.
   assert.match(
     shouldSeek,
@@ -126,132 +167,45 @@ test('production Source follows the room playback rate instead of seeking agains
   );
 });
 
-test('repeated 700 ms corrections stay quarantined and recover after the first final fresh offset', async () => {
+test('a correction withdraws the content lag at once, and content measures the song again after the last one', async () => {
   const server = await startRelay(PROBE_FAST);
-  const room = await robotRoom(server);
-  let keepMappingFresh: NodeJS.Timeout | null = null;
+  const room = await liveRobotRoom(server);
   try {
-    const maxAdvanceSamples = Math.round((RATE * REFERENCE_LAG_MS) / 1_000);
-    // Keep every transition proof window classifiable by the production music
-    // matcher. Seed 131 leaves these deterministic 650 ms windows with only two
-    // active bands, so it tests the matcher's deliberate fail-closed threshold
-    // instead of the repeated-correction liveness contract this case owns.
-    const master = pulseTrain(TOTAL_SAMPLES + maxAdvanceSamples + RATE, RATE, 73);
-    const mic = toInt16(master.subarray(0, TOTAL_SAMPLES), 0.45, 0.004, 137);
+    // The Robot plays 450 ms ahead of the room, and content finds 250 + 450 ms.
+    await waitForContentLag(room.monitor, PATH_LAG_MS + PLAYER_AHEAD_MS);
 
-    await sendRange(room, mic, master, 0, FRAME_SAMPLES, INITIAL_DELTA_MS);
-    room.robot.send({ type: 'robot-player-offset', offsetMs: INITIAL_DELTA_MS });
-    keepMappingFresh = setInterval(() => {
-      room.robot.send({ type: 'robot-player-offset', offsetMs: INITIAL_DELTA_MS });
-    }, 250);
-    await waitForRobotMapping(room.monitor);
-    await sendRange(room, mic, master, FRAME_SAMPLES, INITIAL_CONFIRMED_END, INITIAL_DELTA_MS);
-
-    const confirmed = await waitForActiveLag(room.monitor, REFERENCE_LAG_MS, 30_000);
-    assert.ok(Math.abs(Number(confirmed.micLagMs) - REFERENCE_LAG_MS) <= 60);
-    assert.ok(Math.abs(Number(confirmed.activeMicLagMs) - REFERENCE_LAG_MS) <= 60);
-
-    if (keepMappingFresh) clearInterval(keepMappingFresh);
-    keepMappingFresh = null;
-
-    await sendRange(
-      room,
-      mic,
-      master,
-      INITIAL_CONFIRMED_END,
-      PRE_LOOP_END,
-      INITIAL_DELTA_MS,
+    // Three corrections 700 ms apart, too soon for the page to report between them.
+    room.player.reporting = false;
+    room.player.aheadMs = 0;
+    room.robot.send({ type: 'source-seeked' });
+    const withdrawn = await waitForTimingStatus(
+      room.monitor, (status) => status.timingMode === 'network-estimate', 3_000,
     );
-
-    const boundaryCountBeforeLoop = backingBoundaryRequestCount(room.backing);
-    let cursor = PRE_LOOP_END;
-    const targets = [100.0, 100.7, 101.4];
-
-    for (let index = 0; index < targets.length; index += 1) {
-      const target = targets[index];
-      const fromStatus = room.monitor.messages.length;
-      room.robot.send({
-        type: 'source-seeked',
-        reason: 'follower-correction',
-        // The Source sees the player 450 ms ahead again at each correction.
-        // Because 700 ms < the 1000 ms suppression window, no intervening
-        // robot-player-offset packet is possible in the production loop.
-        fromMediaTime: target + 0.45,
-        toMediaTime: target,
-      });
-
-      if (index < targets.length - 1) {
-        const next = cursor + CORRECTION_INTERVAL_SAMPLES;
-        await sendRange(room, mic, master, cursor, next, 0);
-        cursor = next;
-        await sleep(725);
-      } else {
-        const next = cursor + FINAL_SETTLE_SAMPLES;
-        await sendRange(room, mic, master, cursor, next, 0);
-        cursor = next;
-        await sleep(1_050);
-      }
-
-      assert.equal(
-        backingBoundaryRequestCount(room.backing),
-        boundaryCountBeforeLoop,
-        'no fresh Robot offset means no backing frontier may be requested during the correction loop',
-      );
-
-      const held = await waitForActiveLag(
-        room.monitor,
-        REFERENCE_LAG_MS,
-        3_000,
-        fromStatus,
-      );
-      assert.ok(Math.abs(Number(held.micLagMs) - REFERENCE_LAG_MS) <= 60);
-      assert.ok(
-        Math.abs(Number(held.activeMicLagMs) - REFERENCE_LAG_MS) <= 60,
-        'repeated corrections must not move the old confirmed live authority while content is quarantined',
-      );
-      assert.equal(held.error ?? null, null);
+    assert.equal(withdrawn.activeMicLagMs, null);
+    assert.equal(withdrawn.robotDeltaFresh, false);
+    const withdrawnAt = room.monitor.messages.length;
+    for (let correction = 0; correction < 2; correction += 1) {
+      await sleep(700);
+      room.robot.send({ type: 'source-seeked' });
     }
 
-    // Corrections have finally stopped. Only now can Source escape its 1000 ms
-    // suppression window and publish the first fresh player offset. That report
-    // must recover from the *last* pending correction rather than inheriting a
-    // stale accumulated transition hypothesis from the 700 ms loop.
-    const finalBoundaryCount = backingBoundaryRequestCount(room.backing);
-    room.robot.send({ type: 'robot-player-offset', offsetMs: 0 });
-    await acknowledgeNextBackingBoundary(room.backing, finalBoundaryCount);
-    keepMappingFresh = setInterval(() => {
-      room.robot.send({ type: 'robot-player-offset', offsetMs: 0 });
-    }, 250);
-
-    // The transport frontier still is not a content boundary. Keep the old
-    // relation for another 600 ms and prove live authority remains at 700 ms.
-    const queuedPreEnd = cursor + QUEUED_PRE_SEEK_SAMPLES;
-    await sendRange(room, mic, master, cursor, queuedPreEnd, INITIAL_DELTA_MS);
-    cursor = queuedPreEnd;
-    const queuedPre = await waitForActiveLag(room.monitor, REFERENCE_LAG_MS, 3_000);
-    assert.ok(Math.abs(Number(queuedPre.activeMicLagMs) - REFERENCE_LAG_MS) <= 60);
-
-    // Once actual post-seek content persists, the transition must eventually
-    // commit and resume ordinary content timing. A finite correction burst may
-    // delay evidence, but it must not leave Relay permanently quarantined.
-    const postProofFrom = room.monitor.messages.length;
-    await sendRange(room, mic, master, cursor, TOTAL_SAMPLES, 0);
-
-    const recovered = await waitForActiveLag(room.monitor, PATH_LAG_MS, 10_000, postProofFrom);
+    // The page reports again once its player has settled.
+    await sleep(1_000);
+    room.player.reporting = true;
+    const measured = await waitForContentLag(room.monitor, PATH_LAG_MS);
     assert.ok(
-      Math.abs(Number(recovered.micLagMs) - REFERENCE_LAG_MS) <= 60,
-      'reference-frame content authority must survive the correction burst',
+      Math.abs(Number(measured.micLagMs) - PATH_LAG_MS) <= 60,
+      `the new measurement must stand on the new mapping, got ${measured.micLagMs} ms`,
     );
+
+    const applied = room.monitor.messages.slice(withdrawnAt)
+      .filter((message) => message.type === 'timing-calibration-status' && message.activeMicLagMs !== null)
+      .map((message) => Math.round(Number(message.activeMicLagMs)));
     assert.ok(
-      Math.abs(Number(recovered.activeMicLagMs) - PATH_LAG_MS) <= 60,
-      'the first final fresh offset plus post-seek PCM must release quarantine and converge live lag',
-    );
-    assert.ok(
-      Math.abs(Number(recovered.micLagMs) - Number(recovered.activeMicLagMs)) >= 350,
-      'recovery must preserve reference authority while committing only the final backing-content mapping',
+      applied.length > 0 && applied.every((lagMs) => Math.abs(lagMs - PATH_LAG_MS) <= 60),
+      `a lag from before the corrections was applied again: ${[...new Set(applied)]}`,
     );
   } finally {
-    if (keepMappingFresh) clearInterval(keepMappingFresh);
     room.close();
     await server.stop();
   }

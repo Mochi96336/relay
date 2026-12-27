@@ -19,7 +19,6 @@ test('Backing registration keeps infrastructure admission, validation and role c
 
   assert.doesNotMatch(backing, /backingRuntime\.bind\(/);
   assert.doesNotMatch(backing, /replacePrevious\(/);
-  assert.doesNotMatch(backing, /clearRobotContentTransition\(/);
   assert.doesNotMatch(backing, /takeController\.noteQualityEvent\('backing-transport/);
   assert.doesNotMatch(backing, /session\.setBackingExpected\(/);
   assert.doesNotMatch(backing, /calibrationCoordinator\.retireLegacyForRobot\(/);

@@ -381,14 +381,13 @@ test('a seek that invalidates content hands the mixer back to the boot baseline'
     );
     assert.equal(confirmed.timingMode, 'acoustic-calibration');
 
-    // A discontinuity that cannot be preserved - a load, not a follower
-    // correction the mapper can carry forward - advances the source generation
-    // and takes content's reference frame with it. The boot probe measured
-    // pipeline latency with a known tone, so the seek says nothing about that
-    // measurement: it must reclaim the mixer rather than let the room fall to
-    // the network estimate.
+    // Any seek of the Robot's player, a new song or a correction, advances the
+    // source generation and takes content's reference frame with it. The boot
+    // probe measured pipeline latency with a known tone, so the seek says
+    // nothing about that measurement: it must reclaim the mixer rather than let
+    // the room fall to the network estimate.
     const beforeSeek = room.monitor.messages.length;
-    room.robot.send({ type: 'source-seeked', reason: 'load' });
+    room.robot.send({ type: 'source-seeked' });
 
     const reclaimed = await waitForNewMessage(
       room.monitor,
@@ -513,7 +512,7 @@ test('after a new song the boot baseline returns as soon as the offset settles, 
     await sleep(1_000);
     const from = room.monitor.messages.length;
     const seekedAt = Date.now();
-    room.robot.send({ type: 'source-seeked', reason: 'load' });
+    room.robot.send({ type: 'source-seeked' });
 
     // First the measurement goes stale, then the baseline comes back.
     await requestTimingStatus(room.monitor, (m) => m.calibrationStale === true && m.activeMicLagMs === null);

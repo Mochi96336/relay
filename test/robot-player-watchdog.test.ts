@@ -5,6 +5,7 @@ import test from 'node:test';
 // exercised in Node without installing its DOM watcher.
 import {
   decideRobotPlayerRecovery,
+  firstPageReloadDue,
   playerErrorCodeFromState,
   playerLoadedFromMirrorState,
   reloadBudgetAvailable,
@@ -77,4 +78,11 @@ test('robot player watchdog caps reload loops', () => {
   assert.deepEqual(trimReloadHistory(history, now), history.slice(0, 3));
   assert.equal(reloadBudgetAvailable(history, now), false);
   assert.equal(reloadBudgetAvailable(history.slice(0, 2), now), true);
+});
+
+test('the first page of a new browser is reloaded once, after its player has settled', () => {
+  assert.equal(firstPageReloadDue({ done: false, playerAgeMs: 0 }), false);
+  assert.equal(firstPageReloadDue({ done: false, playerAgeMs: 4_999 }), false);
+  assert.equal(firstPageReloadDue({ done: false, playerAgeMs: 5_000 }), true);
+  assert.equal(firstPageReloadDue({ done: true, playerAgeMs: 60_000 }), false);
 });

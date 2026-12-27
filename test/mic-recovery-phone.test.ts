@@ -137,10 +137,52 @@ test('a worklet that stops while it pads a missing input gets a new AudioContext
   assert.deepEqual(steps(phone.journal), ['pcm-stall', 'context-silent', 'recovered']);
 });
 
-test('the journal says a clock has stopped only when it has', async () => {
-  for (const [clockRate, reason] of [[1, 'pcm-stall'], [0.4, 'pcm-stall'], [0, 'pcm-stall-clock-stopped']] as const) {
+// What an iPhone does when another app stops the output that Safari's contexts
+// share: they keep saying "running", and no clock moves.
+test('a Mic on a stopped output gets its new AudioContext at once', async () => {
+  const stopped: PhoneContext = { clockRate: 0, capture: () => 'nothing' };
+  const phone = await micRecoveryPhone({ contexts: [stopped, voice], listenLeavesAfterMs: 100, listenClockRate: 0 });
+  await phone.run(6_000);
+  assert.deepEqual(steps(phone.journal), ['context-clock-stopped', 'recovered']);
+  assert.ok(at(phone.journal, 'recovered') < 2_000, 'half the time of the way over a new graph');
+  assert.deepEqual(phone.contexts.map(({ state }) => state), ['closed', 'running']);
+  assert.deepEqual(phone.silences, [
+    { repair: 'context', overMs: 1_000, micClockMs: 0, listen: { state: 'running', clockMs: 0 } },
+  ]);
+
+  const dead = await micRecoveryPhone({ contexts: [stopped] });
+  await dead.run(12_000);
+  assert.deepEqual(steps(dead.journal), ['context-clock-stopped', 'ended: pcm-stall-repeated'], 'one new context, not one after another');
+  assert.deepEqual(dead.silences.map(({ repair }) => repair), ['context', 'retry']);
+
+  // The output stops in the middle of a song.
+  const midway = await micRecoveryPhone({
+    contexts: [{ capture: (ms) => (ms < 6_000 ? 'voice' : 'nothing') }, voice],
+  });
+  await midway.run(6_000);
+  midway.contexts[0]!.clockRate = 0;
+  await midway.run(3_000);
+  assert.deepEqual(steps(midway.journal), ['recovered', 'context-clock-stopped', 'recovered']);
+  assert.ok(at(midway.journal, 'context-clock-stopped') <= 8_000);
+});
+
+test('Relay is told what both audio clocks did before each repair', async () => {
+  const phone = await micRecoveryPhone({ contexts: [silent, voice], listenClockRate: null });
+  await phone.run(6_000);
+  assert.deepEqual(phone.silences, [
+    { repair: 'graph', overMs: 1_000, micClockMs: 1_000, listen: null },
+    { repair: 'context', overMs: 1_000, micClockMs: 1_000, listen: null },
+  ]);
+
+  const healthy = await micRecoveryPhone({ contexts: [voice] });
+  await healthy.run(3_000);
+  assert.deepEqual(healthy.silences, []);
+});
+
+test('a clock that moves keeps the new graph as the first step', async () => {
+  for (const clockRate of [1, 0.4]) {
     const phone = await micRecoveryPhone({ contexts: [{ clockRate, capture: () => 'nothing' }] });
     await phone.run(1_600);
-    assert.deepEqual(steps(phone.journal), [reason], `clock at ${clockRate}`);
+    assert.deepEqual(steps(phone.journal), ['pcm-stall'], `clock at ${clockRate}`);
   }
 });

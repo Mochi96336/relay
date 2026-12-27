@@ -19,9 +19,9 @@ export type MicCaptureRecoveryDecision = {
   contextAdvanced?: boolean;
   sampleAdvanced?: boolean;
   stalledForMs?: number;
-  /** Why the graph is rebuilt, for Relay's journal. */
-  reason?: 'pcm-stall' | 'pcm-stall-clock-stopped' | 'input-gap' | null;
-  /** A rebuilt graph fell silent too: its AudioContext has to go. */
+  /** Why the graph or the AudioContext is replaced, for Relay's journal. */
+  reason?: 'pcm-stall' | 'input-gap' | 'context-silent' | 'context-clock-stopped' | null;
+  /** A rebuilt graph fell silent too, or the clock stood still: the AudioContext has to go. */
   replaceContext?: boolean;
   /** The replacement context stayed silent as well, for longer. */
   exhausted?: boolean;

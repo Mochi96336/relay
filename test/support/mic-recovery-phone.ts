@@ -4,6 +4,7 @@ import { shouldRequestAudioResume } from '../../public/audio-context-recovery.js
 import { CaptureClockRecovery } from '../../public/capture-clock-recovery.js';
 import { classifyCaptureDispatch } from '../../public/capture-dispatch.js';
 import { MicCaptureRecoveryWatchdog } from '../../public/mic-capture-recovery.js';
+import { MicSilenceEvidence, type MicSilenceReport } from '../../public/mic-silence-evidence.js';
 import type { MicCaptureGraph } from '../../public/mic-capture-graph.js';
 import { PublisherSession } from '../../public/publisher-session.js';
 import { FakeClock } from './fake-clock.js';
@@ -38,15 +39,18 @@ type Graph = MicCaptureGraph & { installedAtMs: number; index: number; gapMs: nu
  * unchanged (app.js functions and the modules they use) on a clock the test
  * advances; only the browser is made up.
  */
-export async function micRecoveryPhone({ contexts: plan, listenLeavesAfterMs = 0, workletLoadsAfterMs = 0 }: {
+export async function micRecoveryPhone({ contexts: plan, listenLeavesAfterMs = 0, workletLoadsAfterMs = 0, listenClockRate = 1 }: {
   /** One entry per AudioContext the page makes; the last one repeats. */
   contexts: PhoneContext[];
   /** How long Listen takes to leave the shared output. */
   listenLeavesAfterMs?: number;
   workletLoadsAfterMs?: number;
+  /** null: the page has no Listen. */
+  listenClockRate?: number | null;
 }) {
   const clock = new FakeClock();
   const journal: string[] = [];
+  const silences: Array<MicSilenceReport & { repair: string }> = [];
   const contexts: Context[] = [];
   const track = { muted: false };
   const stream = { getTracks: () => [], getAudioTracks: () => [track] } as unknown as MediaStream;
@@ -98,6 +102,7 @@ export async function micRecoveryPhone({ contexts: plan, listenLeavesAfterMs = 0
     latestLocalMicLevel: null,
     sampleSongCapture: null,
     captureClockRecovery: new CaptureClockRecovery(),
+    micSilenceEvidence: new MicSilenceEvidence(),
     MicCaptureRecoveryWatchdog,
     publisherSession: session,
     micCodecConfig: { opus: false },
@@ -110,7 +115,10 @@ export async function micRecoveryPhone({ contexts: plan, listenLeavesAfterMs = 0
     shouldRequestAudioResume,
     calibrationProbePlayback: { retire() {} },
     micBitratePolicy: { reset() {} },
-    audioTransport: { resetStats() {}, noteSourceIneligibleBoundary() {} },
+    audioTransport: {
+      resetStats() {}, noteSourceIneligibleBoundary() {},
+      sendControlJson({ type, ...silence }: any) { if (type === 'mic-silent') silences.push(silence); },
+    },
     captureGraphIsCurrent: (graph: Graph) => session.isCurrentGraph(graph),
     announceCaptureRecovered: () => note('recovered'),
     noteCaptureDispatch() {}, resetUplinkEvidence() {}, returnCaptureBuffer() {},
@@ -118,6 +126,9 @@ export async function micRecoveryPhone({ contexts: plan, listenLeavesAfterMs = 0
     restartPublisherConnectionForGeneration() {},
     dispatchRelayEvent(type: string, detail: any) {
       if (type === 'relay-microphone-capture-generation') note(detail.reason);
+      if (type === 'relay-listen-clock' && listenClockRate !== null) {
+        detail.report({ state: 'running', seconds: clock.now * listenClockRate / 1_000 });
+      }
       if (type === 'relay-release-audio-output') {
         detail.waitUntil(new Promise<void>((left) => { clock.setTimeout(left, listenLeavesAfterMs); }));
       }
@@ -141,7 +152,7 @@ export async function micRecoveryPhone({ contexts: plan, listenLeavesAfterMs = 0
   vm.createContext(page);
   page.micCaptureRecovery = vm.runInContext(variableInitializerCode(app, 'micCaptureRecovery'), page);
   for (const name of [
-    'captureSnapshot', 'startCaptureWatchdog', 'stopCaptureWatchdog', 'advanceCaptureGeneration',
+    'captureSnapshot', 'readListenClock', 'reportMicSilence', 'startCaptureWatchdog', 'stopCaptureWatchdog', 'advanceCaptureGeneration',
     'handleCaptureWorkletMessage', 'isCurrentPublisherSession', 'isCurrentPublisherCapture',
     'resumePublisherAudioContext', 'beginCaptureRecovery', 'recoverPublisherAudio',
     'notePublisherBackgrounded', 'rebuildPublisherAudioContext', 'rebuildPublisherCaptureGraph',
@@ -196,6 +207,8 @@ export async function micRecoveryPhone({ contexts: plan, listenLeavesAfterMs = 0
   return {
     /** `<ms> <reason>` for every new capture, recovery and end of the Mic. */
     journal,
+    /** What the page told Relay about each silence, before its repair. */
+    silences,
     contexts,
     session,
     async run(ms: number) {

@@ -1066,6 +1066,11 @@ if (toggle && gainControl && publisherButton && takeoverButton) {
     event.detail.waitUntil(audioContext.suspend());
   });
 
+  // Read by a silent Mic on this page: both contexts share Safari's one output.
+  window.addEventListener('relay-listen-clock', (event) => {
+    if (audioContext) event.detail.report({ state: audioContext.state, seconds: audioContext.currentTime });
+  });
+
   function applyRoomSessionStatus(status) {
     const participantId = typeof window.relayParticipantId === 'string'
       ? window.relayParticipantId

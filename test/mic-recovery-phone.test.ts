@@ -179,6 +179,43 @@ test('a clock that keeps coming back for a moment does not put the repair off fo
   assert.ok(at(phone.journal, 'recovered') < 5_000);
 });
 
+test('once the voice has held, a stopped clock is worth a direct replacement again', async () => {
+  const phone = await micRecoveryPhone({
+    listenLeavesAfterMs: 400,
+    contexts: [{ clockRate: 0, capture: (_graphMs, _graph, nowMs) => (nowMs > 1_600 && nowMs < 9_000 ? 'voice' : 'nothing') }, voice],
+  });
+  for (const [clockRate, ms] of [[0, 1_600], [1, 7_400], [0, 3_000]] as const) {
+    phone.contexts[0]!.clockRate = clockRate;
+    await phone.run(ms);
+  }
+  assert.deepEqual(steps(phone.journal), ['recovered', 'context-clock-stopped', 'recovered']);
+  assert.deepEqual(phone.silences.map(({ repair }) => repair), ['context', 'context'], 'the first one was dropped');
+});
+
+// Padding returns first: the replacement is dropped, and the gap report that
+// follows must still lead to a repair (#885).
+test('a clock that comes back with padding only is still repaired', async () => {
+  const phone = await micRecoveryPhone({
+    listenLeavesAfterMs: 400,
+    contexts: [
+      {
+        capture: (_graphMs, graph, nowMs) => {
+          if (nowMs <= 1_000) return 'voice';
+          if (graph > 0) return 'nothing';
+          return nowMs <= 2_000 || (nowMs > 3_500 && nowMs <= 4_000) ? 'padding' : 'nothing';
+        },
+      },
+      voice,
+    ],
+  });
+  for (const [clockRate, ms] of [[1, 2_000], [0, 1_500], [1, 500], [0, 6_000]] as const) {
+    phone.contexts[0]!.clockRate = clockRate;
+    await phone.run(ms);
+  }
+  assert.deepEqual(steps(phone.journal), ['recovered', 'input-gap', 'context-silent', 'recovered']);
+  assert.equal(phone.contexts.length, 2);
+});
+
 test('Relay is told what both audio clocks did before each repair', async () => {
   const phone = await micRecoveryPhone({ contexts: [silent, voice], listenClockRate: null });
   await phone.run(6_000);

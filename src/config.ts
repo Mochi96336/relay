@@ -99,21 +99,6 @@ export function loadRelayConfig(env: Env = process.env) {
     probeMaxAttempts: legacyPositiveInt(env, 'RELAY_CALIBRATION_PROBE_MAX_ATTEMPTS', 3),
     robotOffsetWindowMs: legacyPositiveNumber(env, 'RELAY_ROBOT_OFFSET_WINDOW_MS', 2_000),
     robotOffsetSettleMs: envNumber(env, 'RELAY_ROBOT_OFFSET_SETTLE_MS', 3_000, { min: 0 }),
-    robotContentTransitionLifetimeMs: legacyPositiveNumber(
-      env,
-      'RELAY_ROBOT_CONTENT_TRANSITION_LIFETIME_MS',
-      15_000,
-    ),
-    robotContentTransitionMaxWindows: legacyPositiveInt(
-      env,
-      'RELAY_ROBOT_CONTENT_TRANSITION_MAX_WINDOWS',
-      12,
-    ),
-    robotContentTransitionMaxWorkerFailures: legacyPositiveInt(
-      env,
-      'RELAY_ROBOT_CONTENT_TRANSITION_MAX_WORKER_FAILURES',
-      3,
-    ),
     livePrebufferMs: envNumber(env, 'RELAY_LIVE_PREBUFFER_MS', LIVE_PREBUFFER_MS, { min: 1 }),
     micOpusTrial: envBoolean(env, 'RELAY_MIC_OPUS_TRIAL', false),
     // The second Mic (docs/CHOIR.md).

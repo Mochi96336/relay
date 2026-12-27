@@ -24,20 +24,6 @@ function functionBlock(name: string) {
   return server.slice(start, next === -1 ? server.length : next);
 }
 
-test('boot-probe result cannot impersonate a confirmed content transition anchor', () => {
-  const begin = functionBlock('beginRobotContentTransition');
-  const reconcile = functionBlock('reconcileRobotContentTransitionWithFreshDelta');
-  for (const block of [begin, reconcile]) {
-    assert.match(block, /appliedCalibrationKind\(\) === 'content'/);
-    assert.match(block, /!calibrationIsStale\(\)/);
-    assert.doesNotMatch(
-      block,
-      /timingRuntime\.calibrationKind === 'content'/,
-      'candidate content mode must not relabel a retained boot-probe result as content authority',
-    );
-  }
-});
-
 test('boot settlement recognizes successful evidence as well as exhaustion', () => {
   // A probe that succeeds never reports an error, so a gate keyed on probe
   // failure stays shut forever on the healthy path - which is what left content
@@ -61,6 +47,7 @@ test('every Robot mapping revocation goes through one teardown transaction', () 
   for (const step of [
     /robotPlayerOffset\.reset\(\)/,
     /robotContentTimeline\.reset\(\)/,
+    /choir\?\.robotMappingRevoked\(\)/,
     /sourceRuntime\.invalidateMapping\(\)/,
     /calibrationCoordinator\.mappingRevoked\(reason\)/,
   ]) {
@@ -80,12 +67,7 @@ test('every Robot mapping revocation goes through one teardown transaction', () 
   );
   assert.match(
     server,
-    /onDegraded: \(status\) => \{[\s\S]*?revokeRobotContentMapping\(\{/,
-    'a degraded transition must revoke through the shared transaction',
-  );
-  assert.match(
-    server,
-    /function sourceSeekClassified\([\s\S]*?revokeRobotContentMapping\(\{/,
-    'a destructive Source seek must revoke through the shared transaction',
+    /sourceSeeked: \(socket\) => \{[\s\S]*?revokeRobotContentMapping\(\{/,
+    'a Source seek must revoke through the shared transaction',
   );
 });

@@ -117,14 +117,13 @@ test('a report that is not a number is refused rather than stored', () => {
   assert.equal(offset.isFresh(0), false);
 });
 
-test('the server aligns against the tracker and only then requests a backing boundary', () => {
+test('the server maps content with the tracked offset, and only once the tracker accepts the report', () => {
   assert.ok(variableInitializerCode(server, 'robotPlayerOffset').includes('new RobotPlayerOffsetTracker({'));
   assert.match(variableInitializerCode(server, 'robotPlayerOffset'), /maxAbsOffsetMs: 450/);
 
   const infrastructure = variableInitializerCode(server, 'infrastructureEventProtocol');
   const recorded = infrastructure.indexOf('robotPlayerOffset.record(offsetMs, nowMs)');
   const mapped = infrastructure.indexOf('robotContentTimeline.notePlayerOffset(');
-  const requested = infrastructure.indexOf('if (mapped) requestRobotBackingBoundary(nowMs)');
   assert.ok(
     infrastructure.includes('Math.abs(offsetMs) > ROBOT_PLAYER_OFFSET_MAX_ABS_MS'),
     'gross media-position gaps must be rejected before they enter timing authority',
@@ -133,7 +132,6 @@ test('the server aligns against the tracker and only then requests a backing bou
   assert.ok(infrastructure.includes('if (!robotPlayerOffset.record(offsetMs, nowMs)) return;'),
     'rejected convergence must not reach content mapping');
   assert.ok(mapped > recorded, 'timeline mapping must consume the tracked offset after it is recorded');
-  assert.ok(requested > mapped, 'backing-boundary requests must follow accepted timeline mapping');
   assert.ok(infrastructure.includes('robotPlayerOffset.offsetMs(nowMs) ?? offsetMs'));
 
   const currentDelta = functionCode(server, 'currentDeltaMs');

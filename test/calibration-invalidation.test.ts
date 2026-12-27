@@ -71,7 +71,7 @@ function fixture(options: {
       abandon: () => events.push('probe-abandon'),
       expireRequest: () => {}, finishAnalysis: () => {}, startIfReady: () => {}, restart: () => {},
     },
-    route: { robotActive: () => false, bootSettled: () => true, sweepContentTransition: () => {} },
+    route: { robotActive: () => false, bootSettled: () => true },
     alignment: { apply, reapplyBoot: () => {}, sessionStopped: () => { state.appliedLag = null; events.push('alignment-stopped'); } },
     silentSides: () => [], timingChanged, sourceChanged,
   };

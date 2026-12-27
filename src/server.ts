@@ -24,10 +24,7 @@ import { monitorBacklogBudgetBytes } from './monitor-backpressure.js';
 import { BootProbeCoordinator } from './boot-probe-coordinator.js';
 import { CalibrationAlignment } from './calibration-alignment.js';
 import { PROBE_REFERENCE_MS } from './calibration-probe.js';
-import {
-  MAX_CAPTURE_GAP_MS,
-  type CalibrationContext,
-} from './calibration-session.js';
+import type { CalibrationContext } from './calibration-session.js';
 import { CalibrationCoordinator } from './calibration-coordinator.js';
 import { ContentCalibrationCoordinator } from './content-calibration-coordinator.js';
 import { analyzeTimingCalibrationInWorker } from './timing-calibration-worker-client.js';
@@ -80,8 +77,6 @@ import {
 } from './relay-socket-server.js';
 import { RobotPlayerOffsetTracker } from './robot-player-offset.js';
 import { RobotContentTimelineMapper } from './robot-content-timeline.js';
-import { robotContentAnchorEvidenceUsable } from './robot-content-transition.js';
-import { RobotContentTransitionRuntime } from './robot-content-transition-runtime.js';
 import {
   ParticipantSession,
   normalizeParticipantId,
@@ -496,91 +491,6 @@ const robotContentTimeline = new RobotContentTimelineMapper({
   sampleRate: MIX_SAMPLE_RATE,
   freshForMs: ROBOT_OFFSET_FRESH_MS,
 });
-const ROBOT_CONTENT_TRANSITION_HISTORY_SAMPLES = Math.round(MIX_SAMPLE_RATE * 3);
-const ROBOT_CONTENT_TRANSITION_WINDOW_SAMPLES = Math.round(MIX_SAMPLE_RATE * 0.65);
-const ROBOT_CONTENT_TRANSITION_LIFETIME_MS = relayConfig.robotContentTransitionLifetimeMs;
-const ROBOT_CONTENT_TRANSITION_MAX_WINDOWS = relayConfig.robotContentTransitionMaxWindows;
-const ROBOT_CONTENT_TRANSITION_MAX_WORKER_FAILURES = relayConfig.robotContentTransitionMaxWorkerFailures;
-const ROBOT_CONTENT_TRANSITION_BOUNDS_CONFIG = {
-  lifetimeMs: ROBOT_CONTENT_TRANSITION_LIFETIME_MS,
-  maxWindows: ROBOT_CONTENT_TRANSITION_MAX_WINDOWS,
-  maxWorkerFailures: ROBOT_CONTENT_TRANSITION_MAX_WORKER_FAILURES,
-};
-
-type RobotContentTransitionCommitPlan = {
-  context: CalibrationContext;
-  boundarySample: number;
-  discardWorkingEvidence: boolean;
-  confirmedPreChunks: Array<{ start: number; samples: Int16Array }>;
-  postChunks: Array<{ start: number; samples: Int16Array }>;
-};
-
-/**
- * Applies a Robot content-transition plan that RobotContentTransitionRuntime
- * has already accepted. Returns false when the timeline refuses the boundary.
- */
-function commitRobotContentTransition(plan: RobotContentTransitionCommitPlan, nowMs: number) {
-  if (!robotContentTimeline.noteBackingBoundary(plan.boundarySample, plan.context, nowMs)) return false;
-
-  if (plan.discardWorkingEvidence) {
-    choir?.robotContentTransition();
-    calibration.restartWorkingEvidence(nowMs);
-    if (contentCalibrationValidator.collecting) contentCalibrationValidator.cancel(nowMs);
-  }
-
-  for (const chunk of plan.confirmedPreChunks) {
-    feedContentBackingEvidence(chunk.samples, chunk.start, nowMs);
-  }
-  for (const chunk of plan.postChunks) {
-    const mapped = robotContentTimeline.mapBackingStart(chunk.start, plan.context, nowMs);
-    if (mapped !== null) feedContentBackingEvidence(chunk.samples, mapped, nowMs);
-  }
-  return true;
-}
-
-const robotContentTransitionRuntime = new RobotContentTransitionRuntime({
-  sampleRate: MIX_SAMPLE_RATE,
-  historySamples: ROBOT_CONTENT_TRANSITION_HISTORY_SAMPLES,
-  windowSamples: ROBOT_CONTENT_TRANSITION_WINDOW_SAMPLES,
-  maxLagMs: CALIBRATION_MAX_LAG_MS,
-  maxEvidenceGapMs: MAX_CAPTURE_GAP_MS,
-  toleranceMs: CALIBRATION_TOLERANCE_MS,
-  retentionSamples: BACKING_RETENTION_MS * MIX_SAMPLE_RATE / 1_000,
-  bounds: ROBOT_CONTENT_TRANSITION_BOUNDS_CONFIG,
-  host: {
-    context: calibrationContext,
-    currentDeltaMs: () => robotContentTimeline.currentDeltaMs,
-    backingTotalSamples: () => session.backingTotalSamples,
-    micTotalSamples: () => session.micTotalSamples,
-    readBacking: (start, length) => session.readBacking(start, length),
-    readMic: (start, length) => session.readMic(start, length),
-    readBackingEvidence: (start, length) => session.readBackingEvidence(start, length),
-    readMicEvidence: (start, length) => session.readMicEvidence(start, length),
-    transitionEvidence: (maxSamples) => calibration.transitionEvidence(maxSamples),
-    commit: (plan, nowMs) => commitRobotContentTransition(plan, nowMs),
-    onDegraded: (status) => {
-      console.warn(
-        '[robot-content-transition] degraded fail-closed:'
-        + ` reason=${status.degradedReason ?? 'unknown'}`
-        + ` windows=${status.windowsStarted}/${status.maxWindows}`
-        + ` workerFailures=${status.workerFailures}/${status.maxWorkerFailures}`
-        + ` ageMs=${status.ageMs}`,
-      );
-      // A verifying transition may temporarily pause an existing content
-      // collection while its backing PCM is quarantined. Once the verifier
-      // degrades, however, there is no commit that can ever release that PCM.
-      // Tear down both halves of that failed transaction: leaving the runtime
-      // degraded *or* the mapper awaiting a boundary would keep content
-      // evidence quarantined forever. A fresh Robot delta can then establish a
-      // new bootstrap mapping, while the source-generation bump makes the old
-      // reference-frame calibration fail closed.
-      revokeRobotContentMapping({
-        reason: 'Robot backing content mapping could not be verified.'
-          + ' Rebuilding the Robot content mapping before calibration retries.',
-      });
-    },
-  },
-});
 
 const STREAM_LIVE_MS = 1_000;
 const COLLECTION_SILENCE_GRACE_MS = 1_500;
@@ -870,7 +780,7 @@ function robotContentFallbackPrimingActive(nowMs = performance.now()) {
     !AUTO_CALIBRATE
     || !robotProbeTimingActive()
     || bootProbeSettled(nowMs)
-    || !robotContentEvidenceMappingReady(nowMs)
+    || !robotContentMappingReady(nowMs)
   ) return false;
   const timeline = currentTimelineStatus(nowMs);
   return Boolean(timeline.connected) && Number(timeline.state) === 1;
@@ -915,63 +825,9 @@ function robotContentMappingReady(nowMs = performance.now()) {
     && robotContentTimeline.isReady(calibrationContext(), nowMs);
 }
 
-// A fresh timeline can still be intentionally withholding backing PCM while a
-// follower correction waits for its capture/content boundary. That mapping is
-// safe for the already-applied live authority (which keeps using committed
-// content), but it is not usable as new correlation evidence: mapBackingStart()
-// will return null until the boundary is committed.
-function robotContentEvidenceMappingReady(nowMs = performance.now()) {
-  if (!robotContentMappingReady(nowMs)) return false;
-  return !robotContentTimeline.needsBackingBoundary(calibrationContext());
-}
-
 function mappedContentBackingStart(startSample: number, nowMs = performance.now()) {
   if (!backingRuntime.isRobot) return startSample;
   return robotContentTimeline.mapBackingStart(startSample, calibrationContext(), nowMs);
-}
-
-/**
- * Whether a concrete Robot follower seek may preserve the existing content
- * mapping rather than becoming a destructive bootstrap remap.
- *
- * Confirmed content authority is sufficient even while a prior correction is
- * still waiting for its PCM boundary: repeated finite corrections intentionally
- * carry that proven pre-seek reference forward. Before first promotion, an
- * in-flight content collection may also preserve a small correction when it
- * already owns enough common pre-seek PCM to launch the anchor worker
- * immediately. With neither source of evidence, preservation would recreate
- * the windows=0 catch-22, so the seek must reset mapping instead.
- */
-function robotFollowerSeekMayPreserveMapping(nowMs = performance.now()) {
-  if (!backingRuntime.isRobot && !sourceRuntime.connected()) return true;
-  const context = calibrationContext();
-  if (!sourceRuntime.connected() || !robotContentTimeline.isReady(context, nowMs)) return false;
-
-  const confirmedContentAuthority = appliedCalibrationKind() === 'content'
-    && calibration.confirmedResult !== null
-    && !calibrationIsStale();
-  if (confirmedContentAuthority) return true;
-
-  if (timingRuntime.calibrationKind !== 'content' || !calibration.collecting) return false;
-  // Preserving is only safe against evidence the correlator could actually use.
-  // Anything worse falls through to a clean destructive remap, which recovers,
-  // rather than to a doomed anchor worker, which does not.
-  return robotContentAnchorEvidenceUsable(
-    calibration.transitionEvidence(ROBOT_CONTENT_TRANSITION_HISTORY_SAMPLES),
-    MIX_SAMPLE_RATE,
-    MAX_CAPTURE_GAP_MS,
-  );
-}
-
-/**
- * Retires the whole Robot content-transition transaction.
- *
- * This is intentionally stronger than `clearPendingBoundary()`: lifecycle
- * discontinuities must abort any anchor/compare worker and discard quarantined
- * transition state, not merely forget an outstanding sample-boundary request.
- */
-function clearRobotContentTransition() {
-  robotContentTransitionRuntime.clear();
 }
 
 /**
@@ -988,7 +844,7 @@ function clearRobotContentTransition() {
 function revokeRobotContentMapping({ reason }: { reason: string }) {
   robotPlayerOffset.reset();
   robotContentTimeline.reset();
-  clearRobotContentTransition();
+  choir?.robotMappingRevoked();
 
   // Clearing the current mapping is not enough: the reference frame itself
   // is void. The Source generation must advance before old content evidence
@@ -1006,7 +862,7 @@ function revokeRobotContentMapping({ reason }: { reason: string }) {
  * so the rate is part of the mapping, not a parameter of reading it. Every
  * delta already folded in was converted at the old rate; nothing can be
  * rescaled in place. That makes a rate change the same class of event as a
- * destructive seek, and it takes the same single revocation transaction.
+ * seek of the Robot's player, and it takes the same single revocation transaction.
  *
  * Boot-probe authority deliberately survives: a measured pipeline latency is
  * wall time and says nothing about how fast the song is playing.
@@ -1024,14 +880,6 @@ function revokeContentMappingOnRateChange(playbackRate: unknown) {
   return true;
 }
 
-function robotContentTransitionStatus(nowMs = performance.now()) {
-  return robotContentTransitionRuntime.status(nowMs);
-}
-
-function sweepRobotContentTransition(nowMs: number) {
-  return robotContentTransitionRuntime.sweep(nowMs);
-}
-
 function feedContentBackingEvidence(samples: Int16Array, start: number, nowMs: number) {
   if (samples.length === 0) return;
   if (robotContentFallbackPrimingActive(nowMs)) {
@@ -1039,85 +887,6 @@ function feedContentBackingEvidence(samples: Int16Array, start: number, nowMs: n
   }
   calibration.observeBacking(samples, start);
   contentCalibrationValidator.observeBacking(samples, start);
-}
-
-function beginRobotContentTransition(
-  fromMediaTime: number,
-  toMediaTime: number,
-  preDeltaMs: number,
-  referenceDeltaMs: number,
-  context: CalibrationContext,
-  nowMs = performance.now(),
-) {
-  const confirmedReferenceLagMs = appliedCalibrationKind() === 'content'
-    && !calibrationIsStale()
-    ? calibration.confirmedResult?.micLagMs ?? null
-    : null;
-  robotContentTransitionRuntime.begin({
-    fromMediaTime,
-    toMediaTime,
-    preDeltaMs,
-    referenceDeltaMs,
-    context,
-    confirmedReferenceLagMs,
-    playbackRate: currentPlaybackRate(nowMs),
-  }, nowMs);
-}
-
-function reconcileRobotContentTransitionWithFreshDelta(
-  context: CalibrationContext,
-  nowMs = performance.now(),
-) {
-  const confirmedReferenceLagMs = appliedCalibrationKind() === 'content'
-    && !calibrationIsStale()
-    ? calibration.confirmedResult?.micLagMs ?? null
-    : null;
-  return robotContentTransitionRuntime.reconcileWithFreshDelta({
-    context,
-    committedDeltaMs: robotContentTimeline.committedDeltaMs,
-    freshDeltaMs: robotContentTimeline.currentDeltaMs,
-    referenceDeltaMs: robotContentTimeline.referenceDeltaMs,
-    confirmedReferenceLagMs,
-    playbackRate: currentPlaybackRate(nowMs),
-  }, nowMs);
-}
-
-function noteRobotTransitionBackingFrame(
-  frame: PcmFrame,
-  samples: Int16Array,
-  start: number,
-  nowMs: number,
-) {
-  robotContentTransitionRuntime.noteBackingFrame({
-    frameGeneration: frame.generation,
-    firstSampleIndex: frame.firstSampleIndex,
-    sourceSampleCount: Math.floor(frame.pcm.byteLength / 2),
-    sourceSampleRate: backingRuntime.sampleRate,
-    samples,
-    start,
-    backingTotalSamples: session.backingTotalSamples,
-  }, nowMs);
-}
-
-function requestRobotBackingBoundary(nowMs = performance.now()) {
-  const context = calibrationContext();
-  if (!robotContentTimeline.needsBackingBoundary(context)) return false;
-  if (!reconcileRobotContentTransitionWithFreshDelta(context, nowMs)) return false;
-  const target = backingRuntime.socket;
-  const backingGeneration = session.backingGeneration;
-  if (
-    !backingRuntime.isRobot
-    || target?.readyState !== WebSocket.OPEN
-    || backingGeneration === null
-  ) return false;
-
-  const request = robotContentTransitionRuntime.requestBackingBoundary(backingGeneration);
-  if (request === null) return false;
-  sendJson(target, {
-    type: 'backing-sample-boundary-request',
-    requestId: request.requestId,
-  });
-  return true;
 }
 
 const contentCalibration = new ContentCalibrationCoordinator({
@@ -1156,7 +925,7 @@ const contentCalibration = new ContentCalibrationCoordinator({
     robotActive: robotRouteActive,
     bootSettled: bootProbeSettled,
     bootExhausted: probeCalibrationExhausted,
-    evidenceMappingReady: robotContentEvidenceMappingReady,
+    evidenceMappingReady: robotContentMappingReady,
     bootReclaimPending: (nowMs) => calibrationAlignment.bootReclaimPending(nowMs),
   },
   media: {
@@ -1266,7 +1035,6 @@ const calibrationCoordinator = new CalibrationCoordinator(COLLECTION_SILENCE_GRA
   route: {
     robotActive: robotRouteActive,
     bootSettled: bootProbeSettled,
-    sweepContentTransition: sweepRobotContentTransition,
   },
   alignment: {
     apply: syncAppliedCalibration,
@@ -1666,7 +1434,6 @@ function sourceStatusPayload() {
     robotRoute: robotRouteActive(),
     robotSourceConnected: sourceRuntime.connected(),
     robotDeltaFresh: robotDeltaIsFresh(nowMs),
-    robotFollowerSeekPreservesMapping: robotFollowerSeekMayPreserveMapping(nowMs),
     vocalFineTuneMs: alignment.fineTuneMs,
     appliedMicAdvanceMs: session.appliedMicAdvanceMs,
     heardMicAdvanceMs: session.heardMicAdvanceMs,
@@ -1849,7 +1616,6 @@ function timingCalibrationStatusPayload() {
     robotRoute: robotRouteActive(),
     robotSourceConnected: sourceRuntime.connected(),
     robotDeltaFresh: robotDeltaIsFresh(nowMs),
-    robotContentTransition: robotContentTransitionStatus(nowMs),
     fallbackNetworkMs: alignment.networkCompensationMs,
     sampleSongFallback: { candidateMs: sampleSongCandidateMs, pathOffsetMs: fallbackOffset()?.ms ?? null,
       pathOffsetFrom: fallbackOffset()?.from ?? null, selected: sampleSongSelected,
@@ -2020,7 +1786,7 @@ function productStatusFacts(nowMs: number): ProductStatusFacts {
       automaticContentCalibrationActive: calibration.collecting
         && timingRuntime.calibrationKind === 'content'
         && timingRuntime.automatic,
-      contentEvidenceReady: robotContentEvidenceMappingReady(nowMs),
+      contentEvidenceReady: robotContentMappingReady(nowMs),
       robotDeltaFresh: robotDeltaIsFresh(nowMs),
       micProbeUnheard: probeStatus(nowMs).micProbeUnheard,
     },
@@ -2323,7 +2089,6 @@ function stopLiveSource() {
     takeController.endMix();
     robotPlayerOffset.reset();
     robotContentTimeline.reset();
-    clearRobotContentTransition();
     // No more frames: nothing else would end the song in progress.
     logSoundAdjustments(soundAdjustments.close(Date.now()));
     session.stop();
@@ -2402,7 +2167,6 @@ function expireBackingGrace() {
   }
 
   backingRuntime.retireRobotRoute();
-  clearRobotContentTransition();
   invalidateMicTiming('Backing route ended while the room continued voice-only.');
   broadcastStatus();
 }
@@ -2462,7 +2226,6 @@ function processPublisherFrame(frame: PcmFrame) {
   calibration.observeMic(samples, start);
   contentCalibrationValidator.observeMic(samples, start);
   choir?.primaryCaptured(samples, start);
-  robotContentTransitionRuntime.noteMicProgress();
 }
 
 function deliverMicPackets(packets: PcmFrame[]) {
@@ -3749,45 +3512,6 @@ const commandProtocol = createRelayCommandProtocol<RelaySocket>({
 
 });
 
-/**
- * A Source seek that infrastructure authority accepted and the mapping
- * runtimes have classified. A follower correction Relay could map keeps the
- * mapping and starts a content transition; any other seek is destructive and
- * takes the single Robot mapping revocation, never a re-spelling of it.
- */
-function sourceSeekClassified(input: {
-  mappedFollowerCorrection: boolean;
-  fromMediaTime: number;
-  toMediaTime: number;
-  preDeltaMs: number | null;
-  referenceDeltaMs: number | null;
-  context: CalibrationContext;
-  nowMs: number;
-}) {
-  robotPlayerOffset.reset();
-
-  if (input.mappedFollowerCorrection) {
-    if (input.preDeltaMs !== null && input.referenceDeltaMs !== null) {
-      beginRobotContentTransition(
-        input.fromMediaTime,
-        input.toMediaTime,
-        input.preDeltaMs,
-        input.referenceDeltaMs,
-        input.context,
-        input.nowMs,
-      );
-    }
-    syncAppliedCalibration();
-    broadcastJson(sourceStatusPayload());
-    broadcastJson(timingCalibrationStatusPayload());
-    return;
-  }
-
-  revokeRobotContentMapping({
-    reason: 'The desktop player seeked during calibration. Start calibration again.',
-  });
-}
-
 const infrastructureEventProtocol = createRelayInfrastructureEventProtocol<RelaySocket>({
   backingSongClock: (socket, payload) => {
     if (!backingRuntime.isSocket(socket) || socket.role !== 'backing' || !backingRuntime.isRobot) return;
@@ -3810,24 +3534,6 @@ const infrastructureEventProtocol = createRelayInfrastructureEventProtocol<Relay
     sampleSongFallback.observe('backing', backingAnchor, performance.now());
     choir?.backingSongAnchor(backingAnchor, performance.now());
     refreshLiveMicNetworkCompensation();
-  },
-  backingSampleBoundary: (socket, payload) => {
-    if (!backingRuntime.isSocket(socket) || socket.role !== 'backing' || !backingRuntime.isRobot) return;
-    const requestId = Number(payload.requestId);
-    const generation = validCaptureGeneration(payload.generation);
-    const firstSampleIndex = Number(payload.firstSampleIndex);
-    // This ACK is only a capture-transport lower bound. It deliberately does
-    // not call noteBackingBoundary(): Browser/PipeWire may still deliver old
-    // music after this cursor. The next binary frames translate this capture
-    // cursor into the session timeline, then PCM evidence proves the segment.
-    robotContentTransitionRuntime.acceptBackingBoundary({
-      requestId,
-      generation,
-      firstSampleIndex,
-      currentBackingGeneration: session.backingGeneration,
-      context: calibrationContext(),
-    });
-    return;
   },
   robotPlayerStatus: (socket, payload) => {
     if (!sourceRuntime.isActiveRobot(socket)) return;
@@ -3875,13 +3581,12 @@ const infrastructureEventProtocol = createRelayInfrastructureEventProtocol<Relay
     // Accept that control progress without granting alignment authority to a
     // still-converging player. Diagnostics above remain available either way.
     if (!robotPlayerOffset.record(offsetMs, nowMs)) return;
-    const mapped = robotContentTimeline.notePlayerOffset(
+    robotContentTimeline.notePlayerOffset(
       robotPlayerOffset.offsetMs(nowMs) ?? offsetMs,
       calibrationContext(),
       nowMs,
       currentPlaybackRate(nowMs),
     );
-    if (mapped) requestRobotBackingBoundary(nowMs);
     return;
   },
   calibrationProbe: (socket, payload) => {
@@ -3905,7 +3610,7 @@ const infrastructureEventProtocol = createRelayInfrastructureEventProtocol<Relay
     }
     return;
   },
-  sourceSeeked: (socket, payload) => {
+  sourceSeeked: (socket) => {
     if (!infrastructureCapability.authenticated(socket)) {
       rejectInfrastructure(socket, 'Authenticate the active Source before reporting a seek.');
       return;
@@ -3915,41 +3620,11 @@ const infrastructureEventProtocol = createRelayInfrastructureEventProtocol<Relay
     // the Robot source lifecycle. Replacement clears the active flag to
     // false, but must not restore seek authority to that old socket.
     if (!sourceRuntime.canReportSeek(socket)) return;
-    // Read the report before clearing anything: a field Number() cannot
-    // convert throws, and the message is then dropped with the state intact.
-    const requestedFollowerCorrection = payload.reason === 'follower-correction';
-    const fromMediaTime = Number(payload.fromMediaTime);
-    const toMediaTime = Number(payload.toMediaTime);
     sampleSongFallback.clear('backing');
     robotSongObservation = null;
-    const nowMs = performance.now();
-    robotContentTransitionRuntime.clearPendingBoundary();
-    const context = calibrationContext();
-    const preDeltaMs = robotContentTimeline.currentDeltaMs;
-    const referenceDeltaMs = robotContentTimeline.referenceDeltaMs;
-    // Source always converges gross media-time error. Only preserve the old
-    // mapping through that seek when Relay already has a proven content anchor;
-    // otherwise sourceSeekClassified() deliberately treats it as a
-    // destructive bootstrap remap and clears stale transition state.
-    const mappedFollowerCorrection = requestedFollowerCorrection
-      && sourceRuntime.isActiveRobot(socket)
-      && backingRuntime.isRobot
-      && robotFollowerSeekMayPreserveMapping(nowMs)
-      && robotContentTimeline.noteFollowerCorrection(
-        fromMediaTime,
-        toMediaTime,
-        context,
-        nowMs,
-      );
-
-    sourceSeekClassified({
-      mappedFollowerCorrection,
-      fromMediaTime,
-      toMediaTime,
-      preDeltaMs,
-      referenceDeltaMs,
-      context,
-      nowMs,
+    // Backing captured around the seek may hold music from either side of it.
+    revokeRobotContentMapping({
+      reason: 'The desktop player seeked during calibration. Start calibration again.',
     });
     return;
   },
@@ -4043,11 +3718,9 @@ function publisherActivated(request: {
     nowMs: performance.now(),
   });
 
-  // bindPublisher is the canonical point where media authority changes.
-  // Retire capture-scoped async work in the same synchronous call stack,
-  // before an old worker completion can be observed under the new capture.
+  // bindPublisher is the canonical point where media authority changes, so the
+  // replaced capture is retired in the same synchronous call stack.
   if (captureReplaced) {
-    clearRobotContentTransition();
     session.retireMicCapture();
     takeController.noteQualityEvent('mic-capture-restarted');
   }
@@ -4137,7 +3810,6 @@ function backingActivated(
 ) {
   const previousBacking = backingRuntime.socket;
 
-  clearRobotContentTransition();
   if (captureReplaced) session.retireBackingCapture();
   if (previousBacking && previousBacking !== socket) {
     takeController.noteQualityEvent('backing-transport-replaced');
@@ -4381,7 +4053,6 @@ function robotSourceActivated(previous: RelaySocket | null, replaced: boolean) {
   choir?.sweep(performance.now());
   robotPlayerOffset.reset();
   robotContentTimeline.reset();
-  clearRobotContentTransition();
   calibrationCoordinator.robotSourceActivated(replaced, performance.now());
 }
 
@@ -4407,15 +4078,13 @@ const robotLifecycleProtocol = createRelayRobotLifecycleProtocol<RelaySocket>({
 function backingCaptureRestarted() {
   choir?.backingCaptureRestarted();
   robotBackingPath = null;
-  clearRobotContentTransition();
   takeController.noteQualityEvent('backing-capture-restarted');
   calibrationCoordinator.captureRestarted('backing');
 }
 
 /**
  * A binary audio frame arrived: Mic packets go to the Mic path; a Desktop
- * Source frame is ingested, and then feeds the Robot transition and content
- * timing in that order.
+ * Source frame is ingested, and then feeds the second Mic and content timing.
  */
 function audioUplinkReceived(socket: RelaySocket, data: Buffer) {
   // The second Mic's socket never reaches the main Mic, backing, recording or
@@ -4447,7 +4116,6 @@ function audioUplinkReceived(socket: RelaySocket, data: Buffer) {
     choir?.sweep(nowMs);
   }
 
-  noteRobotTransitionBackingFrame(frame, samples, start, nowMs);
   choir?.backingCaptured(samples, start);
   const contentTimingStart = mappedContentBackingStart(start, nowMs);
   if (contentTimingStart !== null) feedContentBackingEvidence(samples, contentTimingStart, nowMs);
@@ -4484,7 +4152,6 @@ function robotSourceClosed(socket: RelaySocket) {
   choir?.sweep(performance.now());
   robotPlayerOffset.reset();
   robotContentTimeline.reset();
-  clearRobotContentTransition();
   calibrationCoordinator.robotSourceDisconnected();
 }
 
@@ -4493,7 +4160,6 @@ function backingClosed(socket: RelaySocket) {
   if (!backingRuntime.isSocket(socket)) return;
 
   takeController.noteQualityEvent('backing-transport-disconnected');
-  clearRobotContentTransition();
   backingRuntime.detach(socket);
   session.setBackingExpected(false);
   calibrationCoordinator.interruptContent('Desktop Source disconnected during calibration.', performance.now());

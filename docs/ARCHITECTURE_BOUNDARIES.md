@@ -135,9 +135,9 @@ Keep these separate:
   error.
 - **Fallback measurement** is a settled result being retained for later use.
 
-Provenance decisions - which result a validator baselines against, which
-reference frame a media transition may carry forward - read applied authority.
-Reading the candidate there attributes one strategy's measurement to another.
+Provenance decisions, such as which result a validator baselines against, read
+applied authority. Reading the candidate there attributes one strategy's
+measurement to another.
 Applied-authority reads are queries, not settlement hooks: confirmed revision
 provenance is synchronized when the measurement settles, before mixer/status
 observers run. Reading provenance must never be required to mutate provenance.
@@ -153,10 +153,10 @@ transport and mapper readiness remain ports supplied by the server.
 
 `CalibrationCoordinator` owns the shared schedule: service collection, expire
 probe requests, retire inherited route authority, synchronize alignment, analyze
-and request probes, reapply the boot baseline, reconcile content mapping, then
-admit content work. It also owns manual boot replacement and immediate legacy
-route retirement. The server takes its periodic mix-health snapshot after this
-transaction so telemetry sees the alignment settled by that tick.
+and request probes, reapply the boot baseline, then admit content work. It also
+owns manual boot replacement and immediate legacy route retirement. The server
+takes its periodic mix-health snapshot after this transaction so telemetry sees
+the alignment settled by that tick.
 
 The same coordinator owns measurement/probe/validator invalidation when a
 capture, Mic owner, source reference or session changes. Capture replacement
@@ -236,7 +236,7 @@ Every event that invalidates the Robot content mapping performs the *same*
 teardown. Differences between callers belong in that transaction's parameters,
 not in which steps each call site remembers.
 
-Two of those steps are easy to omit and expensive to miss:
+Three of those steps are easy to omit and expensive to miss:
 
 - **Invalidating the reference frame.** Clearing a mapping without advancing
   the generation it is scoped to leaves the confirmed result still matching the
@@ -246,6 +246,8 @@ Two of those steps are easy to omit and expensive to miss:
   stamped with the context that is live when the worker answers, not when the
   audio was captured. Any generation change that outlives a running analysis
   promotes evidence measured in a frame that no longer exists.
+- **Resetting the second Mic's measurement.** It listens to the same backing, so
+  a window left open across the change mixes two places in the song.
 
 ### Browser Mic resources belong to one session
 

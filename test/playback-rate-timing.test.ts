@@ -18,8 +18,8 @@ function body(name: string) {
  *
  * - Probe path latencies, the mixer read-ahead and capture sample positions are
  *   wall time.
- * - Robot player deltas and seek jumps are media time: the Robot page subtracts
- *   two `currentTime` readings.
+ * - Robot player deltas are media time: the Robot page subtracts two
+ *   `currentTime` readings.
  *
  * The playback rate is the only conversion between them, so every place a
  * media quantity reaches wall-time arithmetic has to pass through it. Missing
@@ -37,18 +37,8 @@ test('every media-time quantity reaches wall-time arithmetic through the rate', 
   assert.match(mapper, /private mappingShiftWallMs\(\) \{\s+return mediaToWallMs\(/);
   assert.doesNotMatch(
     mapper,
-    /\(this\.committedDeltaMsValue! - this\.referenceDeltaMsValue!\) \* this\.sampleRate/,
+    /\(this\.deltaMsValue! - this\.referenceDeltaMsValue!\) \* this\.sampleRate/,
     'a media delta must not be scaled straight into capture samples',
-  );
-
-  // A transition indexes mic windows in capture samples from media quantities.
-  const transition = readRepositoryTextFile('src/robot-content-transition-runtime.ts');
-  assert.match(transition, /mediaToWallMs\(input\.preDeltaMs - input\.referenceDeltaMs, input\.playbackRate\)/);
-  assert.match(transition, /mediaToWallMs\(state\.seekJumpMs, state\.playbackRate\)/);
-  assert.match(
-    transition,
-    /private seekJumpSamples\(seekJumpMs: number, playbackRate: number\)/,
-    'the media jump must be converted before it becomes a sample count',
   );
 });
 
@@ -68,7 +58,7 @@ test('the room has one playback-rate source and it defaults to 1x, never to zero
 /**
  * docs/ARCHITECTURE_BOUNDARIES.md: "Revoking a media mapping is one transaction."
  *
- * A rate change invalidates the mapping for the same reason a destructive seek
+ * A rate change invalidates the mapping for the same reason a Robot seek
  * does - every delta already folded into the reference frame was converted at
  * the old rate and cannot be rescaled in place - so it takes the same path
  * rather than growing a second, partial teardown.
@@ -112,7 +102,7 @@ test('the Robot follows the room rate, so Relay must not assume its player is at
   // its player, and the server converts the deltas that player then reports.
   const source = readRepositoryTextFile('public/source.js');
   assert.match(source, /player\.setPlaybackRate\(desiredRate\)/);
-  assert.match(server, /playbackRate: currentPlaybackRate\(nowMs\)/);
+  assert.match(server, /playbackRate: currentPlaybackRate,/, 'the probe path must follow the same rate');
   assert.match(
     server,
     /currentPlaybackRate\(nowMs\),\s*\n\s*\);/,

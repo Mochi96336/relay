@@ -23,11 +23,11 @@ function emptyCapture(): Capture {
  * Renders one captured side onto a shared timing-coordinate origin.
  *
  * The coordinate is normally Relay's session sample timeline, but callers may
- * intentionally media-map one side before observation (for example across a
- * follower seek). Missing data stays zero instead of pulling later audio earlier
- * in time. Overlapping mapped chunks overwrite in arrival order, while coverage
- * counts each output position only once so a repeated media segment cannot hide
- * a real hole.
+ * intentionally media-map one side before observation (the Robot's backing
+ * follows its player's offset). Missing data stays zero instead of pulling later
+ * audio earlier in time. Overlapping mapped chunks overwrite in arrival order,
+ * while coverage counts each output position only once so a repeated media
+ * segment cannot hide a real hole.
  */
 function render(capture: Capture, origin: number, total: number) {
   const output = new Int16Array(total);
@@ -112,30 +112,6 @@ export class TimingWindowCollector {
   reset() {
     this.mic = emptyCapture();
     this.backing = emptyCapture();
-  }
-
-  /** Renders newest shared evidence without consuming calibration state. */
-  peekRecentWindow(maxSamples = this.requiredSamples): TimingWindow | null {
-    if (!Number.isSafeInteger(maxSamples) || maxSamples <= 0) {
-      throw new Error('maxSamples must be a positive integer.');
-    }
-    const origin = this.origin;
-    if (origin === null) return null;
-    const commonEnd = Math.min(this.mic.lastEnd, this.backing.lastEnd);
-    const available = Math.max(0, commonEnd - origin);
-    const total = Math.min(maxSamples, available);
-    if (total <= 0) return null;
-    const start = commonEnd - total;
-    const mic = render(this.mic, start, total);
-    const backing = render(this.backing, start, total);
-    return {
-      mic: mic.samples,
-      backing: backing.samples,
-      originSample: start,
-      endSample: commonEnd,
-      micGapSamples: mic.gapSamples,
-      backingGapSamples: backing.gapSamples,
-    };
   }
 
   /**

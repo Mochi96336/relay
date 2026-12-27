@@ -62,18 +62,19 @@ singer has since plugged in other speakers or headphones.
 
 Content analysis searches the whole lag in one measurement. On the Robot route,
 the backing evidence is mapped into a stable reference frame. The live target is
-the reference lag plus the committed player-delta change divided by rate. Do
-not add the absolute delta again: that would count it twice.
+the reference lag plus the player-delta change divided by rate. Do not add the
+absolute delta again: that would count it twice.
 
 A new song makes the applied result stale but not the measured boot path. The path
 is applied again once the Robot player offset has settled, and automatic content
 collection waits for that: started first, it would hold the path back until it ended.
 
-A follower seek changes media position without resetting capture sample indices.
-The observed player delta can arrive before the new backing audio. The mapper
-therefore retains committed content authority until PCM evidence proves the new
-boundary. A rate change invalidates the old reference conversion rather than
-reinterpreting it at the new rate.
+A seek of the Robot's player moves the media position without resetting capture
+sample indices, and backing captured around it can hold music from either side.
+The seek therefore revokes the whole mapping, and content authority with it. The
+fallback places the voice, then the measured path, until content has measured the
+song again. A rate change revokes the mapping too: old deltas cannot be
+reinterpreted at the new rate.
 
 A song change withdraws content authority and puts the probe back until content
 has measured the new song. What content found is not lost with it: the lag less
@@ -146,7 +147,7 @@ addressed range. The read-head owner tests cover request supersession, cancellat
 epoch retirement and distinct accepted/emitted calibration revisions. DSP and
 policy tests separately cover actual quiet-window selection and frontier safety.
 
-The calibration, timing, boot, content, Robot mapping/transition and fallback
+The calibration, timing, boot, content, Robot mapping and fallback
 suites exercise sign, rate conversion, ambiguity rejection, authority retention,
 context fencing, asynchronous cancellation and actual server protocol behavior.
 These are deterministic PCM/protocol proofs. They do not measure present-day

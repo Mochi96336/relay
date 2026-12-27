@@ -438,9 +438,9 @@ export class ChoirRuntime {
     this.content.reset('backing-capture-restarted');
   }
 
-  /** The Robot moved to new content: Content's open windows straddle it. */
-  robotContentTransition() {
-    this.content.reset('robot-transition');
+  /** The Robot's place in the song moved: Content's open windows straddle it. */
+  robotMappingRevoked() {
+    this.content.reset('robot-mapping-revoked');
   }
 
   /** Where the Robot's song was at a backing capture sample. */
@@ -773,7 +773,7 @@ export class ChoirRuntime {
   /**
    * Measures B while a song plays and B is in the room output. Each song,
    * pause and resume, or rate change is measured afresh; a seek retires the
-   * measurement through the Robot content transition it causes. Not keyed on
+   * measurement through the Robot's own seek (robotMappingRevoked). Not keyed on
    * the room song revision: its drift corrections would retire every
    * measurement before it finished.
    */

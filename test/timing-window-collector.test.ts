@@ -132,23 +132,5 @@ test('accepts negative timing coordinates from a backward media mapping', () => 
   assert.equal(window.backingGapSamples, 0);
 });
 
-  test('peekRecentWindow is read-only and uses the newest shared evidence', () => {
-    const collector = new TimingWindowCollector(100, 400);
-    collector.observeMic(filled(180, 1_000), 0);
-    collector.observeBacking(filled(150, 500), 0);
-    const snapshot = collector.peekRecentWindow(80);
-    assert.ok(snapshot);
-    assert.equal(snapshot.originSample, 70);
-    assert.equal(snapshot.endSample, 150);
-    assert.equal(snapshot.mic.length, 80);
-    assert.equal(snapshot.backing.length, 80);
-    assert.equal(snapshot.micGapSamples, 0);
-    assert.equal(snapshot.backingGapSamples, 0);
-    assert.equal(collector.ready, true);
-    const consumed = collector.takeReadyWindow();
-    assert.ok(consumed);
-    assert.equal(consumed.originSample, 0);
-    assert.equal(consumed.endSample, 100);
-  });
 
 });

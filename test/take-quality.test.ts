@@ -491,3 +491,42 @@ test('a Mic that drops while someone holds it still counts against the Take', ()
   assert.equal(result.evidence.networkEstimateMs, 1000);
   assert.equal(result.verdict, 'degraded');
 });
+
+test('a song playing in the room but arriving silent is named, and degrades the Take when long', () => {
+  const run = (quality: TakeQualityTracker, ms: number, silent: boolean, songPlaying = true) => {
+    for (let at = 0; at < ms; at += 20) {
+      quality.observeFrame(960, frameState({ songPlaying }), mixedFrame(silent ? { backingDigitalSilence: true } : {}));
+    }
+  };
+
+  const pause = tracker();
+  run(pause, 5_000, false);
+  run(pause, 2_980, true);
+  run(pause, 1_000, false);
+  run(pause, 2_980, true);
+  assert.equal(pause.assessment().evidence.backingSilentMs, 0, 'short pauses in the music do not add up');
+  assert.equal(pause.assessment().verdict, 'clean');
+
+  const short = tracker();
+  run(short, 5_000, false);
+  run(short, 7_000, true);
+  assert.equal(short.assessment().evidence.backingSilentMs, 7_000, 'the stretch counts from its beginning');
+  assert.equal(short.assessment().verdict, 'review');
+
+  const long = tracker();
+  run(long, 61_760, true);
+  const result = long.assessment();
+  assert.equal(result.verdict, 'degraded');
+  assert.deepEqual(
+    result.issues.map(({ code, severity, value }) => ({ code, severity, value })),
+    [{ code: 'backing-unavailable', severity: 'critical', value: 61_760 }],
+  );
+
+  const paused = tracker();
+  run(paused, 60_000, true, false);
+  assert.equal(paused.assessment().verdict, 'clean', 'a paused song is meant to be silent');
+
+  const voiceOnly = new TakeQualityTracker({ sampleRate: RATE, backingExpected: false });
+  run(voiceOnly, 60_000, true);
+  assert.equal(voiceOnly.assessment().verdict, 'clean');
+});

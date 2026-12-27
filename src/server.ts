@@ -1693,6 +1693,7 @@ function takeQualityFrameState(nowMs = performance.now()) {
     ...(takeIsActive()
       ? {
           appliedCalibrationKind: session.renderedCalibrationKind,
+          songPlaying: takeSongSnapshot(nowMs).state === 1,
           ...(fallbackPlacement.placed ? { estimateSource: 'sample-song' as const } : {}),
         }
       : {}),

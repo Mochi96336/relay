@@ -223,6 +223,8 @@ function isTakeQualityEvidence(value: unknown, policyVersion: string) {
 
 const OPTIONAL_DURATION_PAIRS = [
   ['heavyLimitedSamples', 'heavyLimitedMs'],
+  // The song playing in the room with its audio arriving silent.
+  ['backingSilentSamples', 'backingSilentMs'],
   // How long the mixer knowingly left the voice off its target.
   ['timingHeldOffSamples', 'timingHeldOffMs'],
   ['sampleSongEstimateSamples', 'sampleSongEstimateMs'],

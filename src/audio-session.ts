@@ -60,6 +60,12 @@ export type MixFrameEvidence = {
   backingStarvedSamples: number;
   micUnavailableSamples: number;
   backingUnavailableSamples: number;
+  /**
+   * The song's audio arrived whole for this frame, and every sample of it was
+   * zero. A playing song dithers or decodes to something; exact zeros are what
+   * the Robot's sink captures while its player plays nothing.
+   */
+  backingDigitalSilence?: boolean;
   clippedSamples: number;
   /** Emitted Mic samples derived from a proven raw-input flat-top run. */
   micInputClippedSamples: number;
@@ -1485,6 +1491,10 @@ export class AudioSession {
       micUnavailableSamples: this.bus.micExpected ? 0 : micReadEvidence.frontierMissingSamples,
       micExpectedSamples: this.bus.micExpected ? this.frameSamples : 0,
       backingUnavailableSamples: this.bus.backingExpected ? 0 : backingReadEvidence.frontierMissingSamples,
+      ...(this.bus.backingExpected
+        && backingReadEvidence.gapSamples === 0
+        && backingReadEvidence.frontierMissingSamples === 0
+        && song.every((sample) => sample === 0) ? { backingDigitalSilence: true } : {}),
       clippedSamples: this.clippedSamples - clippedBefore,
       micInputClippedSamples: Math.max(0, micInputClippedSamples),
       limitedSamples: this.limitedSamples - limitedBefore,

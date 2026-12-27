@@ -1,4 +1,5 @@
 export const DEFAULT_PCM_STALL_MS: number;
+export const DEFAULT_GIVE_UP_MS: number;
 export const DEFAULT_HIDDEN_DISCONTINUITY_MS: number;
 
 export type MicCaptureSnapshot = {
@@ -17,6 +18,12 @@ export type MicCaptureRecoveryDecision = {
   contextAdvanced?: boolean;
   sampleAdvanced?: boolean;
   stalledForMs?: number;
+  /** The context's own clock stood still while no samples came. */
+  clockStopped?: boolean;
+  /** A rebuilt graph stayed silent too: its AudioContext has to go. */
+  replaceContext?: boolean;
+  /** The replacement context stayed silent as well, for longer. */
+  exhausted?: boolean;
 };
 
 export type MicCaptureInputGapDecision = {
@@ -26,7 +33,7 @@ export type MicCaptureInputGapDecision = {
 };
 
 export class MicCaptureRecoveryWatchdog {
-  constructor(options?: { stallAfterMs?: number; hiddenDiscontinuityMs?: number });
+  constructor(options?: { stallAfterMs?: number; giveUpAfterMs?: number; hiddenDiscontinuityMs?: number });
   reset(): void;
   start(snapshot: MicCaptureSnapshot, reason?: string): void;
   stop(): void;

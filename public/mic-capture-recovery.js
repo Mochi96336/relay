@@ -1,4 +1,7 @@
 export const DEFAULT_PCM_STALL_MS = 1_500;
+// Longer than a stall: ending the session costs the singer a press, and a phone
+// can stay quiet for a second or two while it changes its audio route.
+export const DEFAULT_GIVE_UP_MS = 5_000;
 export const DEFAULT_HIDDEN_DISCONTINUITY_MS = 250;
 
 function finite(value, fallback = 0) {
@@ -20,9 +23,11 @@ function normalizeSnapshot(snapshot = {}) {
 export class MicCaptureRecoveryWatchdog {
   constructor({
     stallAfterMs = DEFAULT_PCM_STALL_MS,
+    giveUpAfterMs = DEFAULT_GIVE_UP_MS,
     hiddenDiscontinuityMs = DEFAULT_HIDDEN_DISCONTINUITY_MS,
   } = {}) {
     this.stallAfterMs = Math.max(1, finite(stallAfterMs, DEFAULT_PCM_STALL_MS));
+    this.giveUpAfterMs = Math.max(1, finite(giveUpAfterMs, DEFAULT_GIVE_UP_MS));
     this.hiddenDiscontinuityMs = Math.max(
       0,
       finite(hiddenDiscontinuityMs, DEFAULT_HIDDEN_DISCONTINUITY_MS),
@@ -42,6 +47,8 @@ export class MicCaptureRecoveryWatchdog {
     this.hiddenSnapshot = null;
     this.rebuildRequested = false;
     this.rebuildBudgetSpent = false;
+    this.contextReplacementSpent = false;
+    this.silentSince = { nowMs: 0, contextTime: 0 };
     this.inputGapActive = false;
   }
 
@@ -54,6 +61,7 @@ export class MicCaptureRecoveryWatchdog {
     this.hiddenSnapshot = null;
     this.rebuildRequested = false;
     this.rebuildBudgetSpent = false;
+    this.contextReplacementSpent = false;
     this.beginRecovery(current, reason);
   }
 
@@ -71,12 +79,22 @@ export class MicCaptureRecoveryWatchdog {
     this.lastContextTime = current.contextTime;
     this.lastSampleCursor = current.sampleCursor;
     this.lastSampleProgressAtMs = current.nowMs;
+    this.silentSince = { nowMs: current.nowMs, contextTime: current.contextTime };
   }
 
   claimRebuild() {
     if (this.rebuildRequested || this.rebuildBudgetSpent) return false;
     this.rebuildRequested = true;
     this.rebuildBudgetSpent = true;
+    return true;
+  }
+
+  // The next step after a graph rebuild, once per fault like the rebuild
+  // itself. In flight until noteGraphRebuilt() reports the new context's graph.
+  claimContextReplacement() {
+    if (this.contextReplacementSpent) return false;
+    this.rebuildRequested = true;
+    this.contextReplacementSpent = true;
     return true;
   }
 
@@ -202,6 +220,12 @@ export class MicCaptureRecoveryWatchdog {
     // silence padding is timeline continuity, not microphone liveness.
     const sourceProgress = !this.inputGapActive && (sampleAdvanced || freshPcm);
     if (sourceProgress) this.lastSampleProgressAtMs = current.nowMs;
+    const canDeliver = current.visible
+      && current.contextState === 'running'
+      && !current.inputMuted;
+    if (sourceProgress || !canDeliver) {
+      this.silentSince = { nowMs: current.nowMs, contextTime: current.contextTime };
+    }
 
     let recovered = false;
     if (
@@ -218,6 +242,7 @@ export class MicCaptureRecoveryWatchdog {
       this.recoveryReason = null;
       this.rebuildRequested = false;
       this.rebuildBudgetSpent = false;
+      this.contextReplacementSpent = false;
       recovered = true;
     }
 
@@ -228,14 +253,31 @@ export class MicCaptureRecoveryWatchdog {
     // Suspended/interrupted is a resume problem, not proof that rebuilding the
     // worklet will help. Rebuild automatically only after the browser reports
     // a running context while the PCM/sample cursor still fails to move.
-    const rebuild = current.visible
-      && current.contextState === 'running'
-      && !current.inputMuted
+    const rebuild = canDeliver
       && (
         this.inputGapActive
         || (!sampleAdvanced && stalledForMs >= this.stallAfterMs)
       )
       && this.claimRebuild();
+
+    // Silence counted only while the capture could deliver: a context still
+    // resuming after a hidden page has not failed yet.
+    const silentForMs = current.nowMs - this.silentSince.nowMs;
+    const clockMovedMs = (current.contextTime - this.silentSince.contextTime) * 1000;
+    // A rebuilt graph runs on the same AudioContext. If it brings no samples
+    // either, the context is replaced; if that does not help, the page has
+    // nothing left to try without a press from the singer.
+    const replacementSilent = canDeliver
+      && this.rebuildBudgetSpent
+      && !this.rebuildRequested
+      && !this.inputGapActive;
+    const replaceContext = replacementSilent
+      && silentForMs >= this.stallAfterMs
+      && this.claimContextReplacement();
+    const exhausted = replacementSilent
+      && !replaceContext
+      && this.contextReplacementSpent
+      && silentForMs >= this.giveUpAfterMs;
     this.lastContextTime = current.contextTime;
     this.lastSampleCursor = current.sampleCursor;
 
@@ -246,6 +288,10 @@ export class MicCaptureRecoveryWatchdog {
       contextAdvanced,
       sampleAdvanced,
       stalledForMs,
+      // The context said it was running, but its clock stood still.
+      clockStopped: clockMovedMs < silentForMs / 2,
+      replaceContext,
+      exhausted,
     };
   }
 }

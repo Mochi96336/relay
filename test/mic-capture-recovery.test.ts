@@ -249,6 +249,110 @@ test('replacement graph cannot repeat a generic PCM-stall rebuild before fresh P
   assert.equal(watchdog.status().rebuildBudgetSpent, true);
 });
 
+// 2026-12-26: an iPhone Mic started twice with no samples at all. The rebuilt
+// graph ran on the same AudioContext and stayed silent, and nothing followed:
+// the singer had to reload the page.
+test('a rebuilt graph that stays silent gets a new AudioContext once, and then gives up', () => {
+  const watchdog = new MicCaptureRecoveryWatchdog({ stallAfterMs: 100, giveUpAfterMs: 300 });
+  watchdog.start(snap(0, 1, 0));
+  const stalled = watchdog.observe(snap(120, 1, 0));
+  assert.equal(stalled.rebuild, true);
+  assert.equal(stalled.replaceContext, false, 'the graph is rebuilt first');
+  watchdog.noteGraphRebuilt(snap(130, 1, 0));
+
+  assert.equal(watchdog.observe(snap(220, 1, 0)).replaceContext, false);
+  const silent = watchdog.observe(snap(240, 1, 0));
+  assert.equal(silent.rebuild, false);
+  assert.equal(silent.replaceContext, true);
+  assert.equal(silent.exhausted, false);
+
+  const inFlight = watchdog.observe(snap(900, 1, 0));
+  assert.equal(inFlight.replaceContext, false);
+  assert.equal(inFlight.exhausted, false, 'the replacement has not been tried yet');
+
+  watchdog.noteGraphRebuilt(snap(1_000, 0, 0));
+  const waiting = watchdog.observe(snap(1_250, 0.25, 0));
+  assert.equal(waiting.replaceContext, false, 'a second new context would be a loop');
+  assert.equal(waiting.exhausted, false);
+  assert.equal(watchdog.observe(snap(1_300, 0.3, 0)).exhausted, true);
+});
+
+test('audio from the replacement context re-arms both recovery steps', () => {
+  const watchdog = new MicCaptureRecoveryWatchdog({ stallAfterMs: 100, giveUpAfterMs: 300 });
+  watchdog.start(snap(0, 1, 0));
+  watchdog.observe(snap(120, 1, 0));
+  watchdog.noteGraphRebuilt(snap(130, 1, 0));
+  assert.equal(watchdog.observe(snap(240, 1, 0)).replaceContext, true);
+  watchdog.noteGraphRebuilt(snap(300, 0, 0));
+  assert.equal(watchdog.observe(snap(320, 0.02, 960), { freshPcm: true }).recovered, true);
+
+  // A later, separate fault starts from the graph again.
+  const later = watchdog.observe(snap(440, 0.14, 960));
+  assert.equal(later.rebuild, true);
+  watchdog.noteGraphRebuilt(snap(450, 0.15, 0));
+  assert.equal(watchdog.observe(snap(560, 0.26, 0)).replaceContext, true);
+});
+
+test('time the capture could not deliver is not counted against its AudioContext', () => {
+  for (const [name, state, visible, muted] of [
+    ['still resuming', 'suspended', true, false],
+    ['interrupted by the phone', 'interrupted', true, false],
+    ['hidden', 'running', false, false],
+    ['muted by the phone', 'running', true, true],
+  ] as const) {
+    const watchdog = new MicCaptureRecoveryWatchdog({ stallAfterMs: 100, giveUpAfterMs: 300 });
+    watchdog.start(snap(0, 1, 0));
+    watchdog.observe(snap(120, 1, 0));
+    watchdog.noteGraphRebuilt(snap(130, 1, 0));
+    for (let nowMs = 200; nowMs <= 2_000; nowMs += 100) {
+      assert.equal(watchdog.observe(snap(nowMs, 1, 0, state, visible, muted)).replaceContext, false, name);
+    }
+    assert.equal(watchdog.observe(snap(2_050, 1.05, 0)).replaceContext, false, `${name}: only 50 ms back`);
+    assert.equal(watchdog.observe(snap(2_100, 1.1, 0)).replaceContext, true, name);
+  }
+});
+
+test('a missing input on the rebuilt graph is reported, not answered with a new AudioContext', () => {
+  const watchdog = new MicCaptureRecoveryWatchdog({ stallAfterMs: 100, giveUpAfterMs: 300 });
+  watchdog.start(snap(0, 1, 0));
+  watchdog.noteInputGap(snap(1_070, 2.07, 51_456), { recovered: false });
+  watchdog.noteGraphRebuilt(snap(1_080, 2.08, 0));
+  watchdog.noteInputGap(snap(2_150, 3.15, 51_456), { recovered: false });
+  // The worklet runs and pads the gap with silence, so the context is working.
+  for (let step = 1; step <= 10; step += 1) {
+    const decision = watchdog.observe(snap(2_150 + step * 100, 3.15 + step / 10, 51_456 + step * 4_800), { freshPcm: true });
+    assert.equal(decision.replaceContext, false);
+    assert.equal(decision.exhausted, false);
+  }
+});
+
+test('a stall tells a stopped AudioContext clock from a running one', () => {
+  const stopped = new MicCaptureRecoveryWatchdog({ stallAfterMs: 1_000 });
+  stopped.start(snap(0, 1, 0));
+  stopped.observe(snap(500, 1.02, 0));
+  const stuck = stopped.observe(snap(1_000, 1.02, 0));
+  assert.equal(stuck.rebuild, true);
+  assert.equal(stuck.clockStopped, true, 'a clock that ran 20 ms and stopped is a stopped clock');
+
+  const running = new MicCaptureRecoveryWatchdog({ stallAfterMs: 1_000 });
+  running.start(snap(0, 1, 0));
+  running.observe(snap(500, 1.5, 0));
+  const starved = running.observe(snap(1_000, 2, 0));
+  assert.equal(starved.rebuild, true);
+  assert.equal(starved.clockStopped, false);
+});
+
+test('the watchdog acts on every recovery step it decides', () => {
+  const start = app.indexOf('function startCaptureWatchdog(');
+  const end = app.indexOf('function advanceCaptureGeneration(', start);
+  assert.ok(start >= 0 && end > start);
+  const watchdog = app.slice(start, end);
+  assert.match(watchdog, /decision\.rebuild\) \{\s*void rebuildPublisherCaptureGraph\(decision\.clockStopped \? 'pcm-stall-clock-stopped' : 'pcm-stall'\)/);
+  assert.match(watchdog, /decision\.replaceContext\) void rebuildPublisherAudioContext\(\{ captureSilent: true \}\)/);
+  assert.match(watchdog, /decision\.exhausted\) \{[\s\S]*finishMicrophoneSession\('pcm-stall-repeated', \{ releaseMic: false \}\)/,
+    'giving up must leave Retry Mic to the owner instead of a silent Mic');
+});
+
 test('app rebuild failure terminates local capture into bounded Mic reconnect grace', () => {
   const start = app.indexOf('function rebuildPublisherCaptureGraph(reason)');
   const end = app.indexOf('async function stop(', start);

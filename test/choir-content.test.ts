@@ -54,6 +54,27 @@ test("B is placed by its lag relative to A, both against the same backing", asyn
   assert.ok(Math.abs(Math.abs(offset!) - 120) < 3, `offset ${offset}`);
 });
 
+test('song from before a Robot seek that still arrives after the reset does not misplace B', async () => {
+  const { mic, backing: song } = room(0, 0);
+  const measured: number[] = [];
+  for (const [lateMs, jumpMs] of [[200, 300], [400, 2_000], [600, 900]]) {
+    const backing = song.slice();
+    backing.set(song.subarray(jumpMs * 48, (jumpMs + lateMs) * 48));
+    const content = new ChoirContent({ sampleRate: RATE, minConfidence: 0.55, analyze: realAnalyzer });
+    content.reset('robot-mapping-revoked');
+    for (let start = 0; start + 960 <= song.length; start += 960) {
+      content.observeBacking(backing.subarray(start, start + 960), start);
+      content.observePrimary(mic.subarray(start, start + 960), start);
+      // B's first audio comes a second later: its window holds none of the old song.
+      if (start >= RATE) content.observeSecondary(mic.subarray(start, start + 960), start);
+    }
+    await settle(content);
+    if (content.secondaryOffsetMs !== null) measured.push(content.secondaryOffsetMs);
+  }
+  assert.ok(measured.length > 0, 'a window with a little of the old song can still be measured');
+  assert.ok(measured.every((offsetMs) => Math.abs(offsetMs) < 10), `both sing together, placed ${measured} ms apart`);
+});
+
 test('no offset until both singers are measured', async () => {
   const content = new ChoirContent({ sampleRate: RATE, minConfidence: 0.1, analyze: realAnalyzer });
   feed(content, room(40, 160), { b: false });

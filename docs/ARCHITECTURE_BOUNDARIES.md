@@ -153,10 +153,10 @@ transport and mapper readiness remain ports supplied by the server.
 
 `CalibrationCoordinator` owns the shared schedule: service collection, expire
 probe requests, retire inherited route authority, synchronize alignment, analyze
-and request probes, reapply the boot baseline, reconcile content mapping, then
-admit content work. It also owns manual boot replacement and immediate legacy
-route retirement. The server takes its periodic mix-health snapshot after this
-transaction so telemetry sees the alignment settled by that tick.
+and request probes, reapply the boot baseline, then admit content work. It also
+owns manual boot replacement and immediate legacy route retirement. The server
+takes its periodic mix-health snapshot after this transaction so telemetry sees
+the alignment settled by that tick.
 
 The same coordinator owns measurement/probe/validator invalidation when a
 capture, Mic owner, source reference or session changes. Capture replacement

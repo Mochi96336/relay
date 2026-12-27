@@ -470,7 +470,7 @@ export class CalibrationSession {
   }
 
   /**
-   * Drops only unanalysed PCM after a proven media-mapping discontinuity.
+   * Drops only unanalysed PCM when its place on the timeline has moved.
    * The calibration transaction and any older confirmed/applied authority stay
    * intact; a collecting transaction simply receives a fresh timeout budget.
    */
@@ -480,8 +480,8 @@ export class CalibrationSession {
     this.collector.reset();
     this.primedContext = null;
     if (wasCollecting) {
-      // No evidence remains after the reset, so the first post-transition PCM
-      // owns the next collection context just as it does after Start.
+      // No evidence remains after the reset, so the next PCM owns the
+      // collection context just as it does after Start.
       this.collectionContext = null;
       this.startedAt = nowMs;
     }

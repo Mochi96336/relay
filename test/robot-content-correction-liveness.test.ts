@@ -16,6 +16,10 @@ const RATE = 48_000;
 const FRAME_SAMPLES = Math.round(RATE * 0.02);
 const PATH_LAG_MS = 250;
 const PLAYER_AHEAD_MS = 450; // Largest usable residual; larger reports are convergence.
+// How long the song from before a seek keeps arriving: the boot probe found the
+// Robot's backing 200 ms behind its player at most (112 of 113 runs in 2026-12),
+// and the sender may hold another 200 ms.
+const OLD_BACKING_MS = 600;
 const SONG_SAMPLES = RATE * 60;
 
 const source = readFileSync(new URL('../public/source.js', import.meta.url), 'utf8');
@@ -35,7 +39,8 @@ const PROBE_FAST = {
 /**
  * A Robot room as a singer has it: the Song playing, both captures arriving in
  * real time, and the Robot's page reporting its player four times a second. The
- * backing lags the Mic by PATH_LAG_MS plus how far ahead the player is.
+ * backing lags the Mic by PATH_LAG_MS plus how far ahead the player is, and
+ * follows a seek of the player OLD_BACKING_MS later.
  */
 async function liveRobotRoom(server: RelayServer) {
   const backing = await RelayClient.connectBacking(server, { robot: true });
@@ -48,6 +53,8 @@ async function liveRobotRoom(server: RelayServer) {
   const songReport = await playingRoomSong(publisher, { transportId: 'robot-room-playback' });
 
   const player = { aheadMs: PLAYER_AHEAD_MS, reporting: true };
+  let arrivingAheadMs = player.aheadMs;
+  const timers: NodeJS.Timeout[] = [];
   const master = pulseTrain(SONG_SAMPLES + RATE, RATE, 73);
   const mic = toInt16(master.subarray(0, SONG_SAMPLES), 0.45, 0.004, 137);
   const startedAt = Date.now();
@@ -61,7 +68,7 @@ async function liveRobotRoom(server: RelayServer) {
     }
     const due = Math.min(SONG_SAMPLES, ((Date.now() - startedAt) * RATE) / 1_000);
     for (; cursor + FRAME_SAMPLES <= due; cursor += FRAME_SAMPLES) {
-      const from = cursor + Math.round((RATE * (PATH_LAG_MS + player.aheadMs)) / 1_000);
+      const from = cursor + Math.round((RATE * (PATH_LAG_MS + arrivingAheadMs)) / 1_000);
       backing.sendPcm(toInt16(master.subarray(from, from + FRAME_SAMPLES), 0.9));
       publisher.sendPcm(mic.subarray(cursor * 2, (cursor + FRAME_SAMPLES) * 2));
     }
@@ -70,9 +77,19 @@ async function liveRobotRoom(server: RelayServer) {
   return {
     robot,
     monitor,
-    player,
+    /** The page seeks its player, and says nothing until the player has settled. */
+    correct(aheadMs: number, settleMs: number) {
+      player.aheadMs = aheadMs;
+      player.reporting = false;
+      robot.send({ type: 'source-seeked' });
+      timers.push(
+        setTimeout(() => { arrivingAheadMs = aheadMs; }, OLD_BACKING_MS),
+        setTimeout(() => { player.reporting = true; }, settleMs),
+      );
+    },
     close() {
       clearInterval(live);
+      for (const timer of timers) clearTimeout(timer);
       for (const client of [monitor, robot, publisher, backing]) client.close();
     },
   };
@@ -168,30 +185,26 @@ test('production Source follows the room playback rate instead of seeking agains
 });
 
 test('a correction withdraws the content lag at once, and content measures the song again after the last one', async () => {
+  const { settleMs } = productionCorrectionCadence();
   const server = await startRelay(PROBE_FAST);
   const room = await liveRobotRoom(server);
   try {
     // The Robot plays 450 ms ahead of the room, and content finds 250 + 450 ms.
     await waitForContentLag(room.monitor, PATH_LAG_MS + PLAYER_AHEAD_MS);
 
-    // Three corrections 700 ms apart, too soon for the page to report between them.
-    room.player.reporting = false;
-    room.player.aheadMs = 0;
-    room.robot.send({ type: 'source-seeked' });
+    // Three corrections as fast as the page makes them: it reports its player
+    // once between two seeks. Backing from before each seek still arrives.
+    room.correct(300, settleMs);
     const withdrawn = await waitForTimingStatus(
       room.monitor, (status) => status.timingMode === 'network-estimate', 3_000,
     );
     assert.equal(withdrawn.activeMicLagMs, null);
     assert.equal(withdrawn.robotDeltaFresh, false);
     const withdrawnAt = room.monitor.messages.length;
-    for (let correction = 0; correction < 2; correction += 1) {
-      await sleep(700);
-      room.robot.send({ type: 'source-seeked' });
+    for (const aheadMs of [150, 0]) {
+      await sleep(settleMs + 300);
+      room.correct(aheadMs, settleMs);
     }
-
-    // The page reports again once its player has settled.
-    await sleep(1_000);
-    room.player.reporting = true;
     const measured = await waitForContentLag(room.monitor, PATH_LAG_MS);
     assert.ok(
       Math.abs(Number(measured.micLagMs) - PATH_LAG_MS) <= 60,

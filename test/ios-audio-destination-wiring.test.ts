@@ -68,3 +68,19 @@ test('background lifecycle cancels pending destination work instead of restartin
     /window\.addEventListener\('pagehide',[\s\S]*foregroundAudioBoundary \+= 1;[\s\S]*iosAudioDestinationRecovery\.cancel\(\)/,
   );
 });
+
+test('Listen leaves the shared output only for a Mic on its own page, and unmuting brings it back', () => {
+  const start = listenSource.indexOf("window.addEventListener('relay-release-audio-output'");
+  const end = listenSource.indexOf('function applyRoomSessionStatus', start);
+  assert.ok(start >= 0 && end > start);
+  const leave = listenSource.slice(start, end);
+  assert.match(leave, /if \(!effectiveMuted\(\) \|\| audioContext\?\.state !== 'running'\) return;/,
+    'a Listen someone can hear is never suspended');
+  assert.match(leave, /event\.detail\.waitUntil\(audioContext\.suspend\(\)\)/,
+    'the Mic has to know when the output is free');
+
+  const reconcileAt = listenSource.indexOf("  function reconcile(phase = '') {");
+  const reconcile = listenSource.slice(reconcileAt, listenSource.indexOf('  function forceMicMute(', reconcileAt));
+  assert.match(reconcile, /if \(!audioRendering\(\)\) \{\s*startResume\(audioContext\);/,
+    'the suspended context resumes on the way out of the mute');
+});

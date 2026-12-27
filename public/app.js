@@ -88,7 +88,7 @@ let publisherMixSettingsFresh = false;
 let publisherSourceStatusFresh = false;
 const publisherSession = new PublisherSession({ closeMedia: () => audioTransport.close() });
 const micStartup = publisherSession.startup;
-const micCaptureRecovery = new MicCaptureRecoveryWatchdog();
+const micCaptureRecovery = new MicCaptureRecoveryWatchdog({ busy: () => publisherSession.recovering });
 const publisherCommandLiveness = new PublisherCommandLiveness();
 let publishedPublisherCommandChannelFresh = false;
 let latestLocalMicLevel = null;
@@ -289,7 +289,14 @@ function startCaptureWatchdog(
     if (!isCurrentPublisherCapture(sessionEpoch, expectedGeneration)) return;
     const decision = micCaptureRecovery.observe(captureSnapshot());
     if (decision.resume) resumePublisherAudioContext();
-    if (decision.rebuild) void rebuildPublisherCaptureGraph('pcm-stall');
+    if (decision.rebuild) void rebuildPublisherCaptureGraph(decision.reason);
+    if (decision.replaceContext) void rebuildPublisherAudioContext({ captureSilent: true });
+    if (decision.exhausted) {
+      // Nothing left to try from here. Keep the Mic for its owner and let the
+      // main button offer Retry Mic, which starts over from a press.
+      void finishMicrophoneSession('pcm-stall-repeated', { releaseMic: false }).catch(console.error);
+      return;
+    }
     if (!publisherSession.recovering && captureClockRecovery.observe(captureSnapshot())) {
       void rebuildPublisherAudioContext();
     }
@@ -1025,58 +1032,111 @@ function restartPublisherConnectionForGeneration(sessionEpoch, generation) {
   });
 }
 
-// A Worklet replacement preserves the old context clock. Sustained clock loss
-// needs a new context and a new capture generation; keep the existing track.
-function rebuildPublisherAudioContext() {
+/**
+ * Has the page's other audio leave the output it shares with the capture.
+ *
+ * Safari plays every AudioContext of a page through one output. When that
+ * output stops without saying so, each context on it still reads "running", and
+ * so does any new one: Safari starts the output again only once all of them have
+ * left (WebKit SharedAudioDestination). Bounded, because iOS can leave the
+ * promise of a suspend() pending for good.
+ */
+async function releaseSharedAudioOutput() {
+  const leaving = [];
+  dispatchRelayEvent('relay-release-audio-output', { waitUntil: (promise) => leaving.push(promise) });
+  let timeout;
+  await Promise.race([
+    Promise.allSettled(leaving),
+    new Promise((resolve) => { timeout = setTimeout(resolve, 500); }),
+  ]);
+  clearTimeout(timeout);
+}
+
+// A Worklet replacement preserves the old context clock. Sustained clock loss,
+// or a capture that stays silent on a new graph, needs a new context and a new
+// capture generation; keep the existing track.
+//
+// A slow capture still carries the voice, so it stays until its replacement
+// runs. A silent one has nothing to keep, and has to close before the new
+// context starts, or that one joins the same stopped output.
+function rebuildPublisherAudioContext({ captureSilent = false } = {}) {
+  const reason = captureSilent ? 'context-silent' : 'context-clock-underfed';
   return publisherSession.recover(async (snapshot, current) => {
     const { epoch: sessionEpoch, stream } = snapshot;
     let replacement = null;
     let committed = false;
-    let timeout;
+    let limit;
     try {
+      if (captureSilent) {
+        await releaseSharedAudioOutput();
+        if (current() && !micCaptureRecovery.confirmContextReplacement(captureSnapshot())) return false;
+      }
+      if (!current()) return false;
       replacement = new AudioContext({ latencyHint: 'interactive', ...(micCodecConfig.opus ? { sampleRate: 48000 } : {}) });
       const prepared = replacement;
+      const commit = () => {
+        if (!publisherSession.replaceContext(snapshot, prepared)) return false;
+        committed = true;
+        replacement = null;
+        prepared.addEventListener('statechange', () => {
+          if (!publisherSession.active || publisherSession.context !== prepared) return;
+          if (prepared.state === 'closed') {
+            void finishMicrophoneSession('context-closed', { releaseMic: false }).catch(console.error);
+          } else if (shouldRequestAudioResume(prepared.state)) {
+            beginCaptureRecovery(`context-${prepared.state}`);
+          }
+        });
+        return true;
+      };
+      const wanted = () => (committed
+        ? isCurrentPublisherSession(sessionEpoch) && publisherSession.context === prepared
+        : current());
+      if (captureSilent && !commit()) return false;
       await Promise.race([
         (async () => {
           await prepared.audioWorklet.addModule('/capture-worklet.js');
-          if (!current()) return;
-          await prepared.resume();
+          if (!wanted()) return;
+          // The state tells, not the promise: on iOS that can stay pending after
+          // the context runs, and a call can have it refused for a while.
+          prepared.resume().catch(() => {});
+          while (prepared.state !== 'running') {
+            await new Promise((changed) => prepared.addEventListener('statechange', changed, { once: true }));
+          }
         })(),
         new Promise((_, reject) => {
-          timeout = setTimeout(() => reject(new Error('AudioContext recovery timed out')), 3000);
+          let waitedMs = 0;
+          limit = setInterval(() => {
+            // Behind another app, muted or in a call the phone may start
+            // nothing, and that is not the new context's failure. A slow capture
+            // is still on the air: its replacement gets three seconds, no more.
+            const { visible, inputMuted, contextState } = captureSnapshot();
+            const held = committed && (!visible || inputMuted || contextState === 'interrupted');
+            waitedMs = held ? 0 : waitedMs + 250;
+            if (waitedMs >= 3_000) reject(new Error('AudioContext recovery timed out'));
+          }, 250);
         }),
       ]);
-      if (!current()) return false;
-      if (prepared.state !== 'running') throw new Error('Replacement AudioContext is not running');
-      if (!publisherSession.replaceContext(snapshot, prepared)) return false;
-      committed = true;
-      replacement = null;
-      prepared.addEventListener('statechange', () => {
-        if (!publisherSession.active || publisherSession.context !== prepared) return;
-        if (prepared.state === 'closed') {
-          void finishMicrophoneSession('context-closed', { releaseMic: false }).catch(console.error);
-        } else if (shouldRequestAudioResume(prepared.state)) {
-          beginCaptureRecovery(`context-${prepared.state}`);
-        }
-      });
-      const generation = advanceCaptureGeneration('context-clock-underfed');
+      if (!wanted()) return false;
+      if (!committed && !commit()) return false;
+      const generation = advanceCaptureGeneration(reason);
       if (!isCurrentPublisherCapture(sessionEpoch, generation)) return false;
       if (!installCaptureGraph(sessionEpoch, stream, prepared)) return false;
       micCaptureRecovery.noteGraphRebuilt(captureSnapshot());
       restartPublisherConnectionForGeneration(sessionEpoch, generation);
       startCaptureWatchdog(sessionEpoch, generation);
-      console.warn('Microphone AudioContext replaced after sustained clock loss');
+      console.warn(`Microphone AudioContext replaced (${reason})`);
       return true;
     } catch (error) {
       console.warn('Microphone AudioContext recovery failed', error);
-      // Failed preparation leaves existing capture intact; a committed failure
-      // needs the bounded user-gesture Retry Mic path for this session only.
-      if (committed && isCurrentPublisherSession(sessionEpoch)) {
+      // Failed preparation leaves a working capture intact; a committed failure
+      // or a silent capture needs the bounded user-gesture Retry Mic path for
+      // this session only.
+      if ((committed || captureSilent) && isCurrentPublisherSession(sessionEpoch)) {
         void finishMicrophoneSession('context-rebuild-failed', { releaseMic: false }).catch(console.error);
       }
       return false;
     } finally {
-      clearTimeout(timeout);
+      clearInterval(limit);
       if (replacement) void replacement.close().catch(() => {});
     }
   });

@@ -357,6 +357,7 @@ async function installProductionDomHarness(page) {
       get currentTime() { return (performance.now() - this.createdAtMs) / 1000; }
 
       async resume() { this.state = 'running'; }
+      async suspend() { this.state = 'suspended'; }
       async close() { this.closeCalls++; this.state = 'closed'; }
       createMediaStreamSource() {
         const node = new FakeAudioNode();
@@ -449,6 +450,7 @@ async function installProductionDomHarness(page) {
         broadcast(payload);
       },
       setProduct(payload) { broadcastProduct(payload); },
+      productStatus,
       /** Sends one server message to the open sockets of one kind. */
       sendTo(kind, payload) {
         for (const candidate of sockets) {
@@ -1333,6 +1335,65 @@ test('production DOM: a capture that stops delivering audio is rebuilt as a new 
   expect(rebuilt.initialSequence).toBe(0);
   const generations = await page.evaluate(() => window.__captureGenerations);
   expect(generations.at(-1).captureGeneration).toBe(rebuilt.captureGeneration);
+});
+
+test('production DOM: a Mic that stays silent moves to a new AudioContext, then offers Retry Mic', async ({ page }) => {
+  await installProductionDomHarness(page);
+  await page.route('https://www.youtube.com/**', (route) => route.abort());
+  await page.goto(LIVE_URL, { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => {
+    window.__microphoneEnded = [];
+    window.addEventListener('relay-microphone-ended', (event) => window.__microphoneEnded.push(event.detail.reason));
+    // What else was playing on the page when each capture context was made.
+    window.__runningWhenMade = [];
+    const Base = window.AudioContext;
+    window.AudioContext = class extends Base {
+      constructor(options) {
+        window.__runningWhenMade.push((window.__audioContexts ?? []).filter((context) => context.state === 'running').length);
+        super(options);
+      }
+    };
+  });
+  await prepareReadyMic(page);
+  const [first] = await publisherRegistrations(page);
+
+  // One frame, then nothing: a new graph first, then a new AudioContext.
+  await page.waitForFunction(() => window.__relayInteractionHarness.commands
+    .filter((command) => command.type === 'register' && command.role === 'publisher').length >= 3,
+  null, { timeout: 15_000 });
+  const registrations = await publisherRegistrations(page);
+  expect(registrations[2].captureGeneration).toBe((first.captureGeneration + 2) >>> 0);
+  const contexts = await page.evaluate(() => ({
+    capture: window.__audioContexts.filter((context) => context.capture).map((context) => context.state),
+    listen: window.__audioContexts.filter((context) => !context.capture).map((context) => context.state),
+    runningWhenMade: window.__runningWhenMade,
+  }));
+  expect(contexts.capture).toEqual(['closed', 'running']);
+  // Safari gives a page one output: Listen left it first, so only the capture
+  // being replaced was still on it, and that one closes as the new one is made.
+  expect(contexts.listen).toEqual(['suspended']);
+  expect(contexts.runningWhenMade.at(-1)).toBe(1);
+
+  await page.waitForFunction(() => window.__microphoneEnded.includes('pcm-stall-repeated'), null, { timeout: 15_000 });
+  expect(await countOf(page, 'release-mic')).toBe(0);
+  expect(await publisherRegistrations(page)).toHaveLength(3);
+  const roomSaysMic = (mic, held, revision) => page.evaluate(({ mic, held, revision }) => {
+    const harness = window.__relayInteractionHarness;
+    harness.setProduct(harness.productStatus({ mic }));
+    harness.broadcast({
+      type: 'session-status', serverIncarnation: 'interaction-harness', revision,
+      participants: [{ id: window.relayParticipantId, nickname: 'Singer', connected: true }],
+      micOwnerId: held ? window.relayParticipantId : null, micConnected: false,
+    });
+  }, { mic, held, revision });
+  // The Relay holds the Mic for a singer whose connection is gone.
+  await roomSaysMic('reconnecting', true, 1_000);
+  await expect(page.locator('#start-publisher')).toBeVisible();
+  await expect(page.locator('#start-publisher')).toHaveText('Retry Mic');
+  // Once the Mic is free again, Listen is unmuted and its context runs again.
+  await roomSaysMic('free', false, 1_001);
+  await page.waitForFunction(() => window.__audioContexts
+    .filter((context) => !context.capture).every((context) => context.state === 'running'), null, { timeout: 5_000 });
 });
 
 test('production DOM: a capture that keeps delivering audio is left alone', async ({ page }) => {

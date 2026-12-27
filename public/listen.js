@@ -1058,6 +1058,13 @@ if (toggle && gainControl && publisherButton && takeoverButton) {
   window.addEventListener('relay-microphone-start-failed', () => {
     restoreAfterMicBoundary('mic-failed-resume');
   });
+  // The Mic on this page is replacing a stuck AudioContext and needs the output
+  // to itself. Listen is muted for as long as the Mic is on, and unmuting it
+  // resumes this context.
+  window.addEventListener('relay-release-audio-output', (event) => {
+    if (!effectiveMuted() || audioContext?.state !== 'running') return;
+    event.detail.waitUntil(audioContext.suspend());
+  });
 
   function applyRoomSessionStatus(status) {
     const participantId = typeof window.relayParticipantId === 'string'

@@ -521,10 +521,10 @@ calibration or trigger recovery.
 
 A capture that brings no samples for 1.5 s is rebuilt as `pcm-stall`, or as
 `pcm-stall-clock-stopped` when the clock of its AudioContext stood still as
-well. If the rebuilt capture is silent too, the page moves it to a new
-AudioContext (`context-silent`). If that one is silent for 5 s, the page ends
-the Mic and offers Retry Mic (`[mic-ended]` with `pcm-stall-repeated`, or with
-`context-rebuild-failed` when the new AudioContext does not start).
+well. If it falls silent again before it has sent for 5 s, the page moves it to
+a new AudioContext (`context-silent`). If that one is silent for 5 s, the page
+ends the Mic and offers Retry Mic (`[mic-ended]` with `pcm-stall-repeated`, or
+with `context-rebuild-failed` when the new AudioContext does not start).
 
 ### Voice and song balance evidence
 

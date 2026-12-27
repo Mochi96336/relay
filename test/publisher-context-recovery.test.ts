@@ -18,15 +18,18 @@ function harness(load: () => Promise<void> = async () => {}) {
   session.adoptGraph(epoch, graph as unknown as import('../public/mic-capture-graph.js').MicCaptureGraph);
   const env: any = { publisherSession: session,
     micCodecConfig: { opus: false },
-    setTimeout, clearTimeout, console: { warn() {}, error() {} },
+    setTimeout, clearTimeout, setInterval, clearInterval, console: { warn() {}, error() {} },
     isCurrentPublisherCapture: (epoch: number, gen: number) => session.isCurrentCapture(epoch, gen),
     isCurrentPublisherSession: (epoch: number) => session.isCurrentSession(epoch),
     advanceCaptureGeneration: () => { events.push('generation'); return session.advanceGeneration('test'); },
     installCaptureGraph: (_epoch: number, s: object, c: object) => {
       assert.equal(s, stream); assert.equal(c, contexts[0]); events.push('install'); return {};
     },
-    micCaptureRecovery: { noteGraphRebuilt: () => events.push('measured-recovery') },
-    captureSnapshot: () => ({}),
+    micCaptureRecovery: {
+      noteGraphRebuilt: () => events.push('measured-recovery'),
+      confirmContextReplacement: () => true,
+    },
+    captureSnapshot: () => ({ visible: true, inputMuted: false, contextState: 'suspended' }),
     restartPublisherConnectionForGeneration: () => events.push('reconnect'),
     startCaptureWatchdog: () => events.push('watchdog'),
     shouldRequestAudioResume: () => false,

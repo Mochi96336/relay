@@ -88,7 +88,7 @@ let publisherMixSettingsFresh = false;
 let publisherSourceStatusFresh = false;
 const publisherSession = new PublisherSession({ closeMedia: () => audioTransport.close() });
 const micStartup = publisherSession.startup;
-const micCaptureRecovery = new MicCaptureRecoveryWatchdog();
+const micCaptureRecovery = new MicCaptureRecoveryWatchdog({ busy: () => publisherSession.recovering });
 const publisherCommandLiveness = new PublisherCommandLiveness();
 let publishedPublisherCommandChannelFresh = false;
 let latestLocalMicLevel = null;
@@ -289,11 +289,7 @@ function startCaptureWatchdog(
     if (!isCurrentPublisherCapture(sessionEpoch, expectedGeneration)) return;
     const decision = micCaptureRecovery.observe(captureSnapshot());
     if (decision.resume) resumePublisherAudioContext();
-    // The reason goes to Relay's journal, where a stopped clock tells a stuck
-    // AudioContext from a microphone that gives it nothing.
-    if (decision.rebuild) {
-      void rebuildPublisherCaptureGraph(decision.clockStopped ? 'pcm-stall-clock-stopped' : 'pcm-stall');
-    }
+    if (decision.rebuild) void rebuildPublisherCaptureGraph(decision.reason);
     if (decision.replaceContext) void rebuildPublisherAudioContext({ captureSilent: true });
     if (decision.exhausted) {
       // Nothing left to try from here. Keep the Mic for its owner and let the
@@ -1069,9 +1065,12 @@ function rebuildPublisherAudioContext({ captureSilent = false } = {}) {
     const { epoch: sessionEpoch, stream } = snapshot;
     let replacement = null;
     let committed = false;
-    let timeout;
+    let limit;
     try {
-      if (captureSilent) await releaseSharedAudioOutput();
+      if (captureSilent) {
+        await releaseSharedAudioOutput();
+        if (current() && !micCaptureRecovery.confirmContextReplacement(captureSnapshot())) return false;
+      }
       if (!current()) return false;
       replacement = new AudioContext({ latencyHint: 'interactive', ...(micCodecConfig.opus ? { sampleRate: 48000 } : {}) });
       const prepared = replacement;
@@ -1097,14 +1096,27 @@ function rebuildPublisherAudioContext({ captureSilent = false } = {}) {
         (async () => {
           await prepared.audioWorklet.addModule('/capture-worklet.js');
           if (!wanted()) return;
-          await prepared.resume();
+          // The state tells, not the promise: on iOS that can stay pending after
+          // the context runs, and a call can have it refused for a while.
+          prepared.resume().catch(() => {});
+          while (prepared.state !== 'running') {
+            await new Promise((changed) => prepared.addEventListener('statechange', changed, { once: true }));
+          }
         })(),
         new Promise((_, reject) => {
-          timeout = setTimeout(() => reject(new Error('AudioContext recovery timed out')), 3000);
+          let waitedMs = 0;
+          limit = setInterval(() => {
+            // Behind another app, muted or in a call the phone may start
+            // nothing, and that is not the new context's failure. A slow capture
+            // is still on the air: its replacement gets three seconds, no more.
+            const { visible, inputMuted, contextState } = captureSnapshot();
+            const held = committed && (!visible || inputMuted || contextState === 'interrupted');
+            waitedMs = held ? 0 : waitedMs + 250;
+            if (waitedMs >= 3_000) reject(new Error('AudioContext recovery timed out'));
+          }, 250);
         }),
       ]);
       if (!wanted()) return false;
-      if (prepared.state !== 'running') throw new Error('Replacement AudioContext is not running');
       if (!committed && !commit()) return false;
       const generation = advanceCaptureGeneration(reason);
       if (!isCurrentPublisherCapture(sessionEpoch, generation)) return false;
@@ -1124,7 +1136,7 @@ function rebuildPublisherAudioContext({ captureSilent = false } = {}) {
       }
       return false;
     } finally {
-      clearTimeout(timeout);
+      clearInterval(limit);
       if (replacement) void replacement.close().catch(() => {});
     }
   });

@@ -3,9 +3,9 @@ import { CoalescingFileWriter } from './coalescing-file-writer.js';
 
 /** Captures a Mic's offset is taken over, so one night's odd result does not decide the next. */
 const CAPTURES_KEPT = 5;
-/** A Mic may need more than this (Bluetooth), but no single capture that said so has held for the next one. */
+/** A Mic may need more than this (Bluetooth), but the one capture so far that said so did not hold for the next. */
 const UNCONFIRMED_LIMIT_MS = 250;
-/** Captures this close to each other say the same: 87 of 100 pairs on one Mic do. */
+/** Captures this close to each other say the same: 60 of 71 successive pairs on one Mic were. */
 const AGREE_MS = 60;
 const MAX_MICS = 500;
 
@@ -33,7 +33,8 @@ type Entry = { offsetsMs: number[]; updatedAtMs: number };
 export class MicPathMemory {
   private readonly entries = new Map<string, Entry>();
   private readonly writer: CoalescingFileWriter;
-  private lastCapture: { key: string; capture: string } | null = null;
+  /** Per Mic: the input may change and change back within one capture. */
+  private readonly lastCapture = new Map<string, string>();
 
   constructor(private readonly options: { file: string; log?: (event: Record<string, unknown>) => void }) {
     this.writer = new CoalescingFileWriter(options.file, {
@@ -66,12 +67,16 @@ export class MicPathMemory {
   remember(key: string, capture: string, offsetMs: number) {
     if (!Number.isFinite(offsetMs)) return;
     const offsetsMs = [...(this.entries.get(key)?.offsetsMs ?? [])];
-    if (this.lastCapture?.key === key && this.lastCapture.capture === capture) offsetsMs.pop();
+    if (this.lastCapture.get(key) === capture) offsetsMs.pop();
     offsetsMs.push(Math.round(offsetMs));
-    this.lastCapture = { key, capture };
+    this.lastCapture.set(key, capture);
     this.entries.delete(key);
     this.entries.set(key, { offsetsMs: offsetsMs.slice(-CAPTURES_KEPT), updatedAtMs: Date.now() });
-    while (this.entries.size > MAX_MICS) this.entries.delete(this.entries.keys().next().value!);
+    while (this.entries.size > MAX_MICS) {
+      const oldest = this.entries.keys().next().value!;
+      this.entries.delete(oldest);
+      this.lastCapture.delete(oldest);
+    }
     this.writer.write(() => `${JSON.stringify(Object.fromEntries(this.entries))}\n`);
   }
 

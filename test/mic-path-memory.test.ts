@@ -55,6 +55,20 @@ test('an offset past 250 ms is left out until another capture comes near it', in
   assert.equal(memory.predict('late'), 250);
 }));
 
+test('any other of the five captures can vouch for an offset past 250 ms', inTemporaryDirectory((directory) => {
+  const memory = new MicPathMemory({ file: path.join(directory, 'mic-paths.json') });
+  const predicted = (...offsetsMs: number[]) => {
+    const mic = offsetsMs.join();
+    offsetsMs.forEach((ms, capture) => memory.remember(mic, `1:${capture}`, ms));
+    return memory.predict(mic);
+  };
+  assert.equal(predicted(300, 300), 300, 'the very same value');
+  assert.equal(predicted(300, 10, 350), 300, 'not only the capture right before');
+  assert.equal(predicted(250, 310), 280, 'one that needs no second opinion itself');
+  assert.equal(predicted(300, 0, 10, 20, 320), 20, 'the oldest of the five');
+  assert.equal(predicted(300, -300), null, 'but not one as far off on the other side');
+}));
+
 test('a capture counts once, with the last offset learned on it', inTemporaryDirectory((directory) => {
   const memory = new MicPathMemory({ file: path.join(directory, 'mic-paths.json') });
   memory.remember('usb', '1:1', 60);
@@ -65,6 +79,11 @@ test('a capture counts once, with the last offset learned on it', inTemporaryDir
   memory.remember('ipad', '1:3', 20);
   memory.remember('usb', '1:3', 64);
   assert.equal(memory.predict('ipad'), 20);
+  // One whose input changed and changed back cannot vouch for itself.
+  memory.remember('phone', '1:4', 318);
+  memory.remember('headset', '1:4', 30);
+  memory.remember('phone', '1:4', 320);
+  assert.equal(memory.predict('phone'), null);
 }));
 
 test('what was remembered survives a restart, and a damaged file starts empty', inTemporaryDirectory(async (directory) => {
@@ -79,6 +98,8 @@ test('what was remembered survives a restart, and a damaged file starts empty', 
   // Capture numbers start over with the server: 1:1 is a new capture now.
   restarted.remember('usb', '1:1', 71);
   assert.equal(restarted.predict('usb'), 66);
+  writeFileSync(file, '{"usb":{"offsetsMs":[300,5,10,20,30,320]}}');
+  assert.equal(new MicPathMemory({ file }).predict('usb'), 15, 'only the last five are read');
 
   for (const damaged of ['{', 'null', '{"usb":null}', '{"usb":{"offsetsMs":"61"}}', '{"usb":{"offsetsMs":[null]}}']) {
     writeFileSync(file, damaged);
@@ -136,10 +157,12 @@ test('a singer who cannot be calibrated is placed where this Mic was found befor
 
     // One capture 312 ms out is no reason to open the next song there.
     report('Odd Mic');
-    for (let i = 13; i <= 17; i++) await tick(i);
+    for (let i = 13; i <= 19; i++) await tick(i);
     const odd = await status();
     assert.equal(odd.sampleSongFallback.pathOffsetMs, null, JSON.stringify(odd.sampleSongFallback));
     assert.equal(odd.sampleSongFallback.pathOffsetFrom, null);
+    assert.ok(Math.abs(odd.fallbackNetworkMs - odd.sampleSongFallback.candidateMs) < 25,
+      `the last Mic's 77.5 ms must be gone too: ${odd.fallbackNetworkMs} from ${odd.sampleSongFallback.candidateMs}`);
   } finally {
     for (const client of clients) client.close();
     await server.stop();

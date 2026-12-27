@@ -118,7 +118,7 @@ import {
   webTransportMediaConfig,
 } from './webtransport-media-server.js';
 import { createDirectSocketServer, directSocketConfig } from './direct-socket.js';
-import { micControlClosedRecord, micEndedReason } from './mic-drop-log.js';
+import { micControlClosedRecord, micEndedReason, micSilentRecord } from './mic-drop-log.js';
 
 type RelayConfig = ReturnType<typeof loadRelayConfig>;
 
@@ -3657,6 +3657,16 @@ const commandProtocol = createRelayCommandProtocol<RelaySocket>({
       reason,
       captureGeneration: micRuntime.mediaGeneration,
       owner: participants.micOwnerId === socket.participantId,
+    }));
+  },
+  micSilent: (socket, payload) => {
+    // Journal only: the page repairs its own capture.
+    const silence = micSilentRecord(payload);
+    if (!silence || !socket.participantId || !micRuntime.isPublisher(socket)) return;
+    console.log('[mic-silent]', JSON.stringify({
+      participant: participantLogLabel(socket.participantId),
+      captureGeneration: micRuntime.mediaGeneration,
+      ...silence,
     }));
   },
   micPresenceTelemetry: (socket, payload) => {

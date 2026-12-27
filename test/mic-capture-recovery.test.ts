@@ -17,6 +17,9 @@ function snap(
   return { nowMs, contextTime, sampleCursor, contextState, visible, inputMuted };
 }
 
+/** What app.js passes for each PCM chunk. Its watchdog tick passes no options. */
+const PCM_CHUNK = { freshPcm: true, mayRebuild: false };
+
 test('normal capture becomes healthy only after context clock and fresh PCM advance', () => {
   const watchdog = new MicCaptureRecoveryWatchdog({ stallAfterMs: 1000 });
   watchdog.start(snap(0, 1, 0));
@@ -255,15 +258,16 @@ test('replacement graph cannot repeat a generic PCM-stall rebuild before fresh P
 test('a rebuilt graph that stays silent gets a new AudioContext once, and then gives up', () => {
   const watchdog = new MicCaptureRecoveryWatchdog({ stallAfterMs: 100, giveUpAfterMs: 300 });
   watchdog.start(snap(0, 1, 0));
-  const stalled = watchdog.observe(snap(120, 1, 0));
+  const stalled = watchdog.observe(snap(120, 1.12, 0));
   assert.equal(stalled.rebuild, true);
   assert.equal(stalled.replaceContext, false, 'the graph is rebuilt first');
-  watchdog.noteGraphRebuilt(snap(130, 1, 0));
+  watchdog.noteGraphRebuilt(snap(130, 1.12, 0));
 
   assert.equal(watchdog.observe(snap(220, 1, 0)).replaceContext, false);
   const silent = watchdog.observe(snap(240, 1, 0));
   assert.equal(silent.rebuild, false);
   assert.equal(silent.replaceContext, true);
+  assert.equal(silent.reason, 'context-silent');
   assert.equal(silent.exhausted, false);
 
   const inFlight = watchdog.observe(snap(900, 1, 0));
@@ -281,9 +285,9 @@ test('audio from the replacement context starts the recovery steps over once it 
   const watchdog = new MicCaptureRecoveryWatchdog({ stallAfterMs: 100, giveUpAfterMs: 300, holdAfterMs: 200 });
   const replaced = (heardForMs: number) => {
     watchdog.start(snap(0, 1, 0));
-    watchdog.observe(snap(120, 1, 0));
-    watchdog.noteGraphRebuilt(snap(130, 1, 0));
-    assert.equal(watchdog.observe(snap(240, 1, 0)).replaceContext, true);
+    watchdog.observe(snap(120, 1.12, 0));
+    watchdog.noteGraphRebuilt(snap(130, 1.12, 0));
+    assert.equal(watchdog.observe(snap(240, 1.12, 0)).replaceContext, true);
     watchdog.noteGraphRebuilt(snap(300, 0, 0));
     assert.equal(watchdog.observe(snap(320, 0.02, 960), { freshPcm: true }).recovered, true);
     for (let ms = 20; ms <= heardForMs; ms += 20) {
@@ -306,7 +310,7 @@ test('nothing is claimed while another repair of the capture runs', () => {
   let busy = false;
   const watchdog = new MicCaptureRecoveryWatchdog({ stallAfterMs: 100, giveUpAfterMs: 300, busy: () => busy });
   const quiet = (nowMs: number) => {
-    const { rebuild, replaceContext, exhausted } = watchdog.observe(snap(nowMs, 1, 0));
+    const { rebuild, replaceContext, exhausted } = watchdog.observe(snap(nowMs, 1 + nowMs / 1_000, 0));
     return { rebuild, replaceContext, exhausted };
   };
   const nothing = { rebuild: false, replaceContext: false, exhausted: false };
@@ -343,8 +347,8 @@ test('time the capture could not deliver is not counted against its AudioContext
   ] as const) {
     const watchdog = new MicCaptureRecoveryWatchdog({ stallAfterMs: 100, giveUpAfterMs: 300 });
     watchdog.start(snap(0, 1, 0));
-    watchdog.observe(snap(120, 1, 0));
-    watchdog.noteGraphRebuilt(snap(130, 1, 0));
+    watchdog.observe(snap(120, 1.01, 0));
+    watchdog.noteGraphRebuilt(snap(130, 1.01, 0));
     for (let nowMs = 200; nowMs <= 2_000; nowMs += 100) {
       assert.equal(watchdog.observe(snap(nowMs, 1, 0, state, visible, muted)).replaceContext, false, name);
     }
@@ -367,21 +371,65 @@ test('a missing input on the rebuilt graph is reported, not answered with a new 
   }
 });
 
-test('a stall tells a stopped AudioContext clock from a running one', () => {
-  const stopped = new MicCaptureRecoveryWatchdog({ stallAfterMs: 1_000 });
-  stopped.start(snap(0, 1, 0));
-  stopped.observe(snap(500, 1.02, 0));
-  const stuck = stopped.observe(snap(1_000, 1.02, 0));
-  assert.equal(stuck.rebuild, true);
-  assert.equal(stuck.reason, 'pcm-stall-clock-stopped', 'a clock that ran 20 ms and stopped is a stopped clock');
+// Drives the watchdog as the page does, once every 250 ms, through a capture
+// that never sends. `clock(nowMs)` is the context's clock in milliseconds.
+function silentCapture(clock: (nowMs: number) => number, untilMs: number, freeze: [number, number] | null = null) {
+  const watchdog = new MicCaptureRecoveryWatchdog();
+  const at = (nowMs: number) => snap(nowMs, 1 + clock(nowMs) / 1_000, 0);
+  watchdog.start(at(0));
+  for (let nowMs = 250; nowMs <= untilMs; nowMs += 250) {
+    if (freeze && nowMs > freeze[0] && nowMs < freeze[1]) continue;
+    const { rebuild, replaceContext, reason } = watchdog.observe(at(nowMs));
+    if (rebuild || replaceContext) return { nowMs, repair: rebuild ? 'graph' : 'context', reason, watchdog, at };
+  }
+  return null;
+}
+const repairOf = (...args: Parameters<typeof silentCapture>) => {
+  const { nowMs, repair, reason } = silentCapture(...args) ?? {};
+  return { nowMs, repair, reason };
+};
 
-  for (const speed of [1, 0.2]) {
-    const running = new MicCaptureRecoveryWatchdog({ stallAfterMs: 1_000 });
-    running.start(snap(0, 1, 0));
-    running.observe(snap(500, 1 + 0.5 * speed, 0));
-    const starved = running.observe(snap(1_000, 1 + speed, 0));
-    assert.equal(starved.rebuild, true);
-    assert.equal(starved.reason, 'pcm-stall', 'a slow clock has not stopped');
+test('a clock that stood still for the whole stall skips the new graph', () => {
+  const context = { repair: 'context', reason: 'context-clock-stopped' };
+  assert.deepEqual(repairOf(() => 0, 9_000), { nowMs: 1_500, ...context });
+  assert.deepEqual(repairOf((ms) => Math.min(ms, 20), 9_000), { nowMs: 1_750, ...context },
+    'a clock that ran 20 ms and stopped');
+});
+
+test('a clock that moves, however slowly or with pauses, gets the new graph', () => {
+  const graph = { repair: 'graph', reason: 'pcm-stall' };
+  for (const speed of [1, 0.4, 0.05]) assert.deepEqual(repairOf((ms) => ms * speed, 9_000), { nowMs: 1_500, ...graph }, `at ${speed}`);
+  assert.deepEqual(repairOf((ms) => (ms === 1_500 ? 1_250 : ms), 9_000), { nowMs: 1_500, ...graph }, 'flat for the look that decides');
+  // It moved into the silence, so it did not cause it: no wait for the pause to end.
+  assert.deepEqual(repairOf((ms) => (ms < 1_250 ? ms : Math.max(1_250, ms - 600)), 9_000), { nowMs: 1_500, ...graph });
+  // Flat from the start, then back: the graph at the first look that sees it.
+  assert.deepEqual(repairOf((ms) => Math.max(0, ms - 1_300), 9_000), { nowMs: 1_500, ...graph });
+  assert.deepEqual(repairOf((ms) => Math.floor(ms / 500) * 500, 9_000), { nowMs: 1_500, ...graph });
+});
+
+test('a page that slept does not take the time for a stopped clock', () => {
+  const graph = { nowMs: 60_500, repair: 'graph', reason: 'pcm-stall' };
+  assert.deepEqual(repairOf((ms) => Math.min(ms, 500), 70_000, [500, 60_500]), graph);
+  assert.deepEqual(repairOf(() => 0, 70_000, [1_250, 60_500]), graph, 'flat before it slept as well');
+});
+
+test('a clock that comes back before its context is closed keeps it', () => {
+  const stopped = () => silentCapture(() => 0, 9_000)!;
+  assert.equal(stopped().watchdog.confirmContextReplacement(snap(1_900, 1, 0)), true);
+
+  const seenAtOnce = stopped();
+  assert.equal(seenAtOnce.watchdog.confirmContextReplacement(snap(1_900, 1.1, 0)), false);
+  const seenByLook = stopped();
+  seenByLook.watchdog.observe(snap(1_750, 1.1, 0));
+  assert.equal(seenByLook.watchdog.confirmContextReplacement(snap(1_900, 1.1, 0)), false);
+
+  // Still no samples: the usual steps from the graph on, though the clock has
+  // stopped again.
+  for (const { watchdog } of [seenAtOnce, seenByLook]) {
+    assert.equal(watchdog.observe(snap(2_000, 1, 0)).reason, 'pcm-stall');
+    watchdog.noteGraphRebuilt(snap(2_010, 1, 0));
+    watchdog.observe(snap(3_000, 1, 0));
+    assert.equal(watchdog.observe(snap(3_510, 1, 0)).reason, 'context-silent');
   }
 });
 
@@ -390,8 +438,8 @@ test('the watchdog acts on every recovery step it decides', () => {
   const end = app.indexOf('function advanceCaptureGeneration(', start);
   assert.ok(start >= 0 && end > start);
   const watchdog = app.slice(start, end);
-  assert.match(watchdog, /decision\.rebuild\) void rebuildPublisherCaptureGraph\(decision\.reason\)/);
-  assert.match(watchdog, /decision\.replaceContext\) void rebuildPublisherAudioContext\(\{ captureSilent: true \}\)/);
+  assert.match(watchdog, /decision\.rebuild\) \{[^}]*void rebuildPublisherCaptureGraph\(decision\.reason\)/);
+  assert.match(watchdog, /decision\.replaceContext\) \{[^}]*void rebuildPublisherAudioContext\(\{ captureSilent: true, reason: decision\.reason \}\)/);
   assert.match(watchdog, /decision\.exhausted\) \{[\s\S]*finishMicrophoneSession\('pcm-stall-repeated', \{ releaseMic: false \}\)/,
     'giving up must leave Retry Mic to the owner instead of a silent Mic');
 });
@@ -588,7 +636,6 @@ test('explicit source mute fences every graph-rebuild path without spending the 
   );
   const unmutedGap = watchdog.observe(
     snap(770, 1.77, 12_128, 'running', true, false),
-    { freshPcm: true },
   );
   assert.equal(unmutedGap.rebuild, true);
   assert.equal(unmutedGap.reason, 'input-gap');
@@ -621,25 +668,38 @@ test('unmute gives natural recovery one watchdog tick before consuming retained 
     snap(1_100, 2.10, 52_896, 'running', true, false),
     'input-unmuted',
   );
+  // The worklet pads a gap with silence, so chunks keep coming until it ends.
+  naturallyRecovered.observe(snap(1_105, 2.105, 53_136), PCM_CHUNK);
   naturallyRecovered.noteInputGap(
     snap(1_110, 2.11, 53_376, 'running', true, false),
     { recovered: true },
   );
   const recovered = naturallyRecovered.observe(
     snap(1_250, 2.25, 60_096, 'running', true, false),
-    { freshPcm: true },
+    PCM_CHUNK,
   );
   assert.equal(recovered.rebuild, false);
   assert.equal(recovered.recovered, true);
   assert.equal(naturallyRecovered.status().rebuildBudgetSpent, false);
+  assert.equal(
+    naturallyRecovered.observe(snap(2_800, 3.80, 60_096)).rebuild,
+    true,
+    'a later stall must still be repaired',
+  );
 
   watchdog.beginRecovery(
     snap(1_100, 2.10, 52_896, 'running', true, false),
     'input-unmuted',
   );
+  const paddedChunk = watchdog.observe(snap(1_120, 2.12, 53_856), PCM_CHUNK);
+  assert.equal(paddedChunk.rebuild, false);
+  assert.equal(
+    watchdog.status().rebuildBudgetSpent,
+    false,
+    'a chunk must not spend the rebuild that only the watchdog carries out',
+  );
   const persistentGap = watchdog.observe(
     snap(1_250, 2.25, 60_096, 'running', true, false),
-    { freshPcm: true },
   );
   assert.equal(
     persistentGap.rebuild,
@@ -665,8 +725,8 @@ test('app excludes muted-track buffers from fresh PCM recovery evidence', () => 
 
   assert.match(
     bufferHandler,
-    /micCaptureRecovery\.observe\(captureSnapshot\(\), \{\s*freshPcm: !dispatch\.stale && captureInputMuted !== true,?\s*\}\)/,
-    'only fresh dispatch from an unmuted input can prove capture recovery',
+    /micCaptureRecovery\.observe\(captureSnapshot\(\), \{\s*freshPcm: !dispatch\.stale && captureInputMuted !== true,\s*mayRebuild: false,?\s*\}\)/,
+    'only fresh dispatch from an unmuted input can prove capture recovery, and it never claims a rebuild',
   );
   assert.doesNotMatch(
     bufferHandler,

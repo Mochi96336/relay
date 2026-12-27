@@ -519,12 +519,20 @@ omit it; a generation change alone cannot establish whether the user retried
 Mic or the browser rebuilt capture automatically. The field does not change
 calibration or trigger recovery.
 
-A capture that brings no samples for 1.5 s is rebuilt as `pcm-stall`, or as
-`pcm-stall-clock-stopped` when the clock of its AudioContext stood still as
-well. If it falls silent again before it has sent for 5 s, the page moves it to
-a new AudioContext (`context-silent`). If that one is silent for 5 s, the page
+A capture that brings no samples for 1.5 s is rebuilt as `pcm-stall`. If it
+falls silent again before it has sent for 5 s, the page moves it to a new
+AudioContext (`context-silent`). When the clock of its AudioContext stood still
+for the whole 1.5 s, a new graph cannot help and the page moves it at once
+(`context-clock-stopped`). If the new AudioContext is silent for 5 s, the page
 ends the Mic and offers Retry Mic (`[mic-ended]` with `pcm-stall-repeated`, or
 with `context-rebuild-failed` when the new AudioContext does not start).
+
+When it decides on one of these steps, `[mic-silent]` logs what the audio clocks
+did; a replacement is still dropped if the sound comes back first.
+`micClockMs` and `listen.clockMs` are how far the Mic's and Listen's contexts
+moved in the last `overMs`. Safari plays both through one output, so two clocks
+near zero while Listen says `running` mean that this output had stopped, for
+example because another app took the sound.
 
 ### Voice and song balance evidence
 

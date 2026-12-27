@@ -73,6 +73,9 @@ test('Listen leaves the shared output only for a Mic on its own page, and unmuti
   const start = listenSource.indexOf("window.addEventListener('relay-release-audio-output'");
   const end = listenSource.indexOf('function applyRoomSessionStatus', start);
   assert.ok(start >= 0 && end > start);
+  assert.match(listenSource.slice(start, end),
+    /'relay-listen-clock', \(event\) => \{\s*if \(audioContext\) event\.detail\.report\(\{ state: audioContext\.state, seconds: audioContext\.currentTime \}\)/,
+    'a silent Mic can read the other clock on the output');
   const leave = listenSource.slice(start, end);
   assert.match(leave, /if \(!effectiveMuted\(\) \|\| audioContext\?\.state !== 'running'\) return;/,
     'a Listen someone can hear is never suspended');

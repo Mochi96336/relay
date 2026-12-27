@@ -5,6 +5,9 @@ export const DEFAULT_GIVE_UP_MS = 5_000;
 // A repaired capture that falls silent again sooner than this was not repaired.
 export const DEFAULT_HOLD_MS = 5_000;
 export const DEFAULT_HIDDEN_DISCONTINUITY_MS = 250;
+// What one look at a flat clock counts for at most, as a page that slept did not
+// look, and how long the clock may have moved into a silence it is blamed for.
+const MAX_CLOCK_STEP_MS = 500;
 
 function finite(value, fallback = 0) {
   const number = Number(value);
@@ -67,6 +70,11 @@ export class MicCaptureRecoveryWatchdog {
     this.repairStep = 0;
     this.recoveredAtMs = 0;
     this.silentSinceMs = 0;
+    this.lastObservedAtMs = 0;
+    this.stoppedClockMs = 0;
+    // A replacement for a stopped clock was dropped: next time, a new graph first.
+    this.clockCameBack = false;
+    this.replacingStoppedClock = false;
     this.inputGapActive = false;
   }
 
@@ -98,6 +106,7 @@ export class MicCaptureRecoveryWatchdog {
     this.lastSampleCursor = current.sampleCursor;
     this.lastSampleProgressAtMs = current.nowMs;
     this.silentSinceMs = current.nowMs;
+    this.lastObservedAtMs = current.nowMs;
   }
 
   claimRebuild() {
@@ -109,14 +118,19 @@ export class MicCaptureRecoveryWatchdog {
 
   /**
    * Asked right before a silent context is closed, which nothing undoes. The
-   * voice may have come back since the decision, or the phone taken the audio
-   * away: then it is dropped, and a later silence comes to it again.
+   * voice or a stopped clock may have come back since the decision, or the phone
+   * taken the audio away: then it is dropped, and a later silence comes to it
+   * again.
    */
   confirmContextReplacement(snapshot) {
     const current = normalizeSnapshot(snapshot);
-    if (canDeliver(current) && current.nowMs - this.silentSinceMs >= this.stallAfterMs) return true;
+    const clockBack = this.replacingStoppedClock
+      && (this.stoppedClockMs < this.stallAfterMs || current.contextTime > this.lastContextTime);
+    if (!clockBack && canDeliver(current)
+      && current.nowMs - this.silentSinceMs >= this.stallAfterMs) return true;
     this.rebuildRequested = false;
-    this.repairStep = 1;
+    this.clockCameBack = this.replacingStoppedClock;
+    this.repairStep = this.replacingStoppedClock ? 0 : 1;
     return false;
   }
 
@@ -228,7 +242,12 @@ export class MicCaptureRecoveryWatchdog {
     };
   }
 
-  observe(snapshot, { freshPcm = false } = {}) {
+  /**
+   * `mayRebuild: false` is for a caller that acts on `recovered` only. Claiming
+   * a rebuild spends it, so one that nobody carries out leaves the session with
+   * no repair at all.
+   */
+  observe(snapshot, { freshPcm = false, mayRebuild = true } = {}) {
     const current = normalizeSnapshot(snapshot);
     if (!this.active) {
       return { resume: false, rebuild: false, recovered: false };
@@ -244,6 +263,10 @@ export class MicCaptureRecoveryWatchdog {
     // phone took the audio away for is not the capture's silence either.
     const deliverable = canDeliver(current);
     if (sampleAdvanced || freshPcm || !deliverable) this.silentSinceMs = current.nowMs;
+    this.stoppedClockMs = contextAdvanced
+      ? 0
+      : this.stoppedClockMs + Math.min(MAX_CLOCK_STEP_MS, Math.max(0, current.nowMs - this.lastObservedAtMs));
+    this.lastObservedAtMs = current.nowMs;
 
     let recovered = false;
     if (
@@ -266,35 +289,44 @@ export class MicCaptureRecoveryWatchdog {
     // One chunk shows that the capture is back, not that it stays.
     if (!this.recovering && sourceProgress && current.nowMs - this.recoveredAtMs >= this.holdAfterMs) {
       this.repairStep = 0;
+      this.clockCameBack = false;
     }
 
     const resume = current.visible
       && (current.contextState === 'suspended' || current.contextState === 'interrupted');
 
+    const silentForMs = current.nowMs - this.silentSinceMs;
+    // The clock has stood still since the silence began, for as long as it lasts.
+    const clockStopped = this.repairStep === 0 && !this.clockCameBack
+      && this.stoppedClockMs > 0 && silentForMs - this.stoppedClockMs <= MAX_CLOCK_STEP_MS;
+
     const stalledForMs = Math.max(0, current.nowMs - this.lastSampleProgressAtMs);
     // Suspended/interrupted is a resume problem, not proof that rebuilding the
     // worklet will help. Rebuild automatically only after the browser reports
-    // a running context while the PCM/sample cursor still fails to move.
+    // a running context while the PCM/sample cursor still fails to move,
+    // and not while its clock seems to have stopped with it: a new graph cannot
+    // start an output that stopped.
     const rebuild = deliverable
       && (
         this.inputGapActive
-        || (!sampleAdvanced && stalledForMs >= this.stallAfterMs && this.repairStep === 0)
+        || (!sampleAdvanced && !clockStopped && stalledForMs >= this.stallAfterMs && this.repairStep === 0)
       )
+      && mayRebuild
       && this.claimRebuild();
 
     // A new graph runs on the same AudioContext. If the capture is silent again
-    // before the last repair has held, the context is replaced, and if that does
-    // not help either, the page has nothing left to try without a press from the
-    // singer.
-    const silentForMs = current.nowMs - this.silentSinceMs;
-    const silentAfterRepair = deliverable && !this.rebuildRequested && !this.busy();
-    const exhausted = silentAfterRepair
+    // before the last repair has held, the context is replaced, or at once if its
+    // clock has stood still all along. If that does not help either, the page has
+    // nothing left to try without a press from the singer.
+    const mayRepair = deliverable && !this.rebuildRequested && !this.busy();
+    const exhausted = mayRepair
       && this.repairStep === 2
       && silentForMs >= this.giveUpAfterMs;
-    const replaceContext = silentAfterRepair
-      && this.repairStep === 1
+    const replaceContext = mayRepair
+      && (this.repairStep === 1 || (clockStopped && this.stoppedClockMs >= this.stallAfterMs))
       && silentForMs >= this.stallAfterMs;
     if (replaceContext) {
+      this.replacingStoppedClock = clockStopped;
       // In flight until noteGraphRebuilt() reports the new context's graph.
       this.rebuildRequested = true;
       this.repairStep = 2;
@@ -311,9 +343,9 @@ export class MicCaptureRecoveryWatchdog {
       stalledForMs,
       // For Relay's journal, where a stopped clock tells a stuck AudioContext
       // from a microphone that gives a running one nothing.
-      reason: !rebuild ? null
-        : this.inputGapActive ? 'input-gap'
-          : contextAdvanced ? 'pcm-stall' : 'pcm-stall-clock-stopped',
+      reason: rebuild ? (this.inputGapActive ? 'input-gap' : 'pcm-stall')
+        : replaceContext ? (clockStopped ? 'context-clock-stopped' : 'context-silent')
+          : null,
       replaceContext,
       exhausted,
     };

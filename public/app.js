@@ -17,6 +17,7 @@ const micCodecConfig = await fetch('/mic-codec-config', { cache: 'no-store', sig
 import { classifyCaptureDispatch } from './capture-dispatch.js';
 import { shouldRequestAudioResume } from './audio-context-recovery.js';
 import { MicCaptureRecoveryWatchdog } from './mic-capture-recovery.js';
+import { MicSilenceEvidence } from './mic-silence-evidence.js';
 import { MicStartupCancelledError } from './mic-startup.js';
 import { PublisherSession } from './publisher-session.js';
 import {
@@ -82,6 +83,7 @@ const MIC_CAPTURE_WATCHDOG_INTERVAL_MS = 250;
 
 let socketReconnectTimer = null;
 const captureClockRecovery = new CaptureClockRecovery();
+const micSilenceEvidence = new MicSilenceEvidence();
 let captureWatchdogTimer = null;
 let publisherAuthorityFresh = false;
 let publisherMixSettingsFresh = false;
@@ -275,6 +277,18 @@ function captureSnapshot() {
   };
 }
 
+function readListenClock() {
+  let clock = null;
+  dispatchRelayEvent('relay-listen-clock', { report: (value) => { clock = value; } });
+  return clock;
+}
+
+/** Journal only: what the audio clocks did while the Mic was silent. */
+function reportMicSilence(repair) {
+  const evidence = micSilenceEvidence.report(captureSnapshot(), readListenClock);
+  if (evidence) audioTransport.sendControlJson({ type: 'mic-silent', repair, ...evidence });
+}
+
 function stopCaptureWatchdog() {
   if (captureWatchdogTimer !== null) clearInterval(captureWatchdogTimer);
   captureWatchdogTimer = null;
@@ -285,13 +299,23 @@ function startCaptureWatchdog(
   expectedGeneration = publisherSession.generation >>> 0,
 ) {
   stopCaptureWatchdog();
+  micSilenceEvidence.reset();
   captureWatchdogTimer = setInterval(() => {
     if (!isCurrentPublisherCapture(sessionEpoch, expectedGeneration)) return;
+    micSilenceEvidence.observe(captureSnapshot(), readListenClock);
     const decision = micCaptureRecovery.observe(captureSnapshot());
     if (decision.resume) resumePublisherAudioContext();
-    if (decision.rebuild) void rebuildPublisherCaptureGraph(decision.reason);
-    if (decision.replaceContext) void rebuildPublisherAudioContext({ captureSilent: true });
+    // Before the repair, which starts a new capture and a new connection.
+    if (decision.rebuild) {
+      reportMicSilence('graph');
+      void rebuildPublisherCaptureGraph(decision.reason);
+    }
+    if (decision.replaceContext) {
+      reportMicSilence('context');
+      void rebuildPublisherAudioContext({ captureSilent: true, reason: decision.reason });
+    }
     if (decision.exhausted) {
+      reportMicSilence('retry');
       // Nothing left to try from here. Keep the Mic for its owner and let the
       // main button offer Retry Mic, which starts over from a press.
       void finishMicrophoneSession('pcm-stall-repeated', { releaseMic: false }).catch(console.error);
@@ -458,8 +482,11 @@ function handleCaptureWorkletMessage(event, graph) {
   });
   noteCaptureDispatch(dispatch);
 
+  // An input gap that outlasts a system mute is the watchdog's to repair: its
+  // next tick also leaves the input a moment to come back by itself.
   const recovery = micCaptureRecovery.observe(captureSnapshot(), {
     freshPcm: !dispatch.stale && captureInputMuted !== true,
+    mayRebuild: false,
   });
   if (recovery.recovered) announceCaptureRecovered();
 
@@ -1052,15 +1079,14 @@ async function releaseSharedAudioOutput() {
   clearTimeout(timeout);
 }
 
-// A Worklet replacement preserves the old context clock. Sustained clock loss,
-// or a capture that stays silent on a new graph, needs a new context and a new
-// capture generation; keep the existing track.
+// A Worklet replacement preserves the old context clock. Sustained clock loss, a
+// stopped clock, or a capture that stays silent on a new graph needs a new
+// context and a new capture generation; keep the existing track.
 //
 // A slow capture still carries the voice, so it stays until its replacement
 // runs. A silent one has nothing to keep, and has to close before the new
 // context starts, or that one joins the same stopped output.
-function rebuildPublisherAudioContext({ captureSilent = false } = {}) {
-  const reason = captureSilent ? 'context-silent' : 'context-clock-underfed';
+function rebuildPublisherAudioContext({ captureSilent = false, reason = 'context-clock-underfed' } = {}) {
   return publisherSession.recover(async (snapshot, current) => {
     const { epoch: sessionEpoch, stream } = snapshot;
     let replacement = null;

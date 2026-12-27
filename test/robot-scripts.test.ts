@@ -226,6 +226,26 @@ describe('robot-source launcher', { skip: FLOCK_SKIP }, () => {
     assert.match(browserArguments, /--window-size=640,480/);
   });
 
+  test('opens the browser to DevTools only while the player recorder is on', () => {
+    const off = mockedEnvironment();
+    const key = 'ab'.repeat(32);
+    run('robot-source.sh', { ...off.env, RELAY_INFRA_KEY: key, RELAY_ROBOT_PLAYER_RECORDER: '' });
+    assert.doesNotMatch(readFileSync(path.join(off.state, 'browser-arguments'), 'utf8'), /remote-debugging/);
+
+    const on = mockedEnvironment();
+    const result = run('robot-source.sh', {
+      ...on.env,
+      RELAY_INFRA_KEY: key,
+      RELAY_ROBOT_PLAYER_RECORDER: '1',
+      RELAY_ROBOT_PLAYER_RECORDER_DIR: path.join(on.state, 'records'),
+    });
+    assert.ifError(result.error);
+    const browserArguments = readFileSync(path.join(on.state, 'browser-arguments'), 'utf8');
+    assert.match(browserArguments, /^--remote-debugging-address=127\.0\.0\.1$/m);
+    // Port 0 would make Chromium announce itself to pages as automated.
+    assert.match(browserArguments, /^--remote-debugging-port=[1-9]\d+$/m);
+  });
+
   test('rejects a screen geometry Xvfb would not understand', () => {
     const { env } = mockedEnvironment();
     const result = run('robot-source.sh', {

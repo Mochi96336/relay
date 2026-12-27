@@ -451,8 +451,11 @@ function handleCaptureWorkletMessage(event, graph) {
   });
   noteCaptureDispatch(dispatch);
 
+  // An input gap that outlasts a system mute is the watchdog's to repair: its
+  // next tick also leaves the input a moment to come back by itself.
   const recovery = micCaptureRecovery.observe(captureSnapshot(), {
     freshPcm: !dispatch.stale && captureInputMuted !== true,
+    mayRebuild: false,
   });
   if (recovery.recovered) announceCaptureRecovered();
 

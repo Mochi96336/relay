@@ -54,6 +54,6 @@ export class MicCaptureRecoveryWatchdog {
   };
   observe(
     snapshot: MicCaptureSnapshot,
-    options?: { freshPcm?: boolean },
+    options?: { freshPcm?: boolean; mayRebuild?: boolean },
   ): MicCaptureRecoveryDecision;
 }

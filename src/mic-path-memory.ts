@@ -3,6 +3,10 @@ import { CoalescingFileWriter } from './coalescing-file-writer.js';
 
 /** Captures a Mic's offset is taken over, so one night's odd result does not decide the next. */
 const CAPTURES_KEPT = 5;
+/** A Mic may need more than this (Bluetooth), but no single capture that said so has held for the next one. */
+const UNCONFIRMED_LIMIT_MS = 250;
+/** Captures this close to each other say the same: 87 of 100 pairs on one Mic do. */
+const AGREE_MS = 60;
 const MAX_MICS = 500;
 
 type Entry = { offsetsMs: number[]; updatedAtMs: number };
@@ -18,6 +22,10 @@ type Entry = { offsetsMs: number[]; updatedAtMs: number };
  * the whole song was sung that far off. Over that month, starting each of 44
  * captures from the median of the Mic's earlier ones takes the estimate from
  * a median 34 ms off to 20, and the 17 that were 40 ms or more off from 69 to 19.
+ *
+ * An offset past UNCONFIRMED_LIMIT_MS waits for a second capture near it. On
+ * 2026-12-26 a phone was remembered at 312 ms from one capture and needed 95 on
+ * the next, which opened with the voice jumping there and back.
  *
  * Keyed like VoiceLoudnessMemory, by participant and input device. A capture
  * counts once, with the last offset learned on it.
@@ -44,11 +52,13 @@ export class MicPathMemory {
     }
   }
 
-  /** The offset to expect on this Mic, or null for one never calibrated. */
+  /** The offset to expect on this Mic, or null for one that has taught nothing to rely on. */
   predict(key: string | null): number | null {
-    const entry = key === null ? undefined : this.entries.get(key);
-    if (!entry) return null;
-    const sorted = [...entry.offsetsMs].sort((a, b) => a - b);
+    const offsetsMs = (key === null ? undefined : this.entries.get(key)?.offsetsMs) ?? [];
+    const sorted = offsetsMs.filter((ms, index) => Math.abs(ms) <= UNCONFIRMED_LIMIT_MS
+      || offsetsMs.some((other, at) => at !== index && Math.abs(other - ms) <= AGREE_MS))
+      .sort((a, b) => a - b);
+    if (sorted.length === 0) return null;
     const middle = Math.floor(sorted.length / 2);
     return sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
   }

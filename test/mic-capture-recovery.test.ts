@@ -396,17 +396,18 @@ test('a clock that stood still for the whole stall skips the new graph', () => {
 test('a clock that moves, however slowly or with pauses, gets the new graph', () => {
   const graph = { repair: 'graph', reason: 'pcm-stall' };
   for (const speed of [1, 0.4, 0.05]) assert.deepEqual(repairOf((ms) => ms * speed, 9_000), { nowMs: 1_500, ...graph }, `at ${speed}`);
-  // Flat for the one look that decides: that is no stopped clock, so look again.
-  assert.deepEqual(repairOf((ms) => (ms === 1_500 ? 1_250 : ms), 9_000), { nowMs: 1_750, ...graph });
+  assert.deepEqual(repairOf((ms) => (ms === 1_500 ? 1_250 : ms), 9_000), { nowMs: 1_500, ...graph }, 'flat for the look that decides');
+  // It moved into the silence, so it did not cause it: no wait for the pause to end.
+  assert.deepEqual(repairOf((ms) => (ms < 1_250 ? ms : Math.max(1_250, ms - 600)), 9_000), { nowMs: 1_500, ...graph });
+  // Flat from the start, then back: the graph at the first look that sees it.
+  assert.deepEqual(repairOf((ms) => Math.max(0, ms - 1_300), 9_000), { nowMs: 1_500, ...graph });
   assert.deepEqual(repairOf((ms) => Math.floor(ms / 500) * 500, 9_000), { nowMs: 1_500, ...graph });
 });
 
 test('a page that slept does not take the time for a stopped clock', () => {
-  const asleep: [number, number] = [500, 60_500];
-  const slept = (ms: number) => (ms <= 60_500 ? Math.min(ms, 500) : ms - 60_000);
-  assert.deepEqual(repairOf(slept, 70_000, asleep), { nowMs: 60_750, repair: 'graph', reason: 'pcm-stall' });
-  assert.deepEqual(repairOf((ms) => Math.min(ms, 500), 70_000, asleep),
-    { nowMs: 61_500, repair: 'context', reason: 'context-clock-stopped' }, 'still stopped after waking');
+  const graph = { nowMs: 60_500, repair: 'graph', reason: 'pcm-stall' };
+  assert.deepEqual(repairOf((ms) => Math.min(ms, 500), 70_000, [500, 60_500]), graph);
+  assert.deepEqual(repairOf(() => 0, 70_000, [1_250, 60_500]), graph, 'flat before it slept as well');
 });
 
 test('a clock that comes back before its context is closed keeps it', () => {
@@ -419,10 +420,14 @@ test('a clock that comes back before its context is closed keeps it', () => {
   seenByLook.watchdog.observe(snap(1_750, 1.1, 0));
   assert.equal(seenByLook.watchdog.confirmContextReplacement(snap(1_900, 1.1, 0)), false);
 
-  // Still no samples: the usual steps, starting with the graph.
-  const next = seenAtOnce.watchdog.observe(snap(2_000, 1.2, 0));
-  assert.equal(next.rebuild, true);
-  assert.equal(next.reason, 'pcm-stall');
+  // Still no samples: the usual steps from the graph on, though the clock has
+  // stopped again.
+  for (const { watchdog } of [seenAtOnce, seenByLook]) {
+    assert.equal(watchdog.observe(snap(2_000, 1, 0)).reason, 'pcm-stall');
+    watchdog.noteGraphRebuilt(snap(2_010, 1, 0));
+    watchdog.observe(snap(3_000, 1, 0));
+    assert.equal(watchdog.observe(snap(3_510, 1, 0)).reason, 'context-silent');
+  }
 });
 
 test('the watchdog acts on every recovery step it decides', () => {

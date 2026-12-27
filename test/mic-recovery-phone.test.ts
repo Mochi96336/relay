@@ -166,6 +166,19 @@ test('a Mic on a stopped output gets its new AudioContext at once', async () => 
   assert.ok(at(midway.journal, 'context-clock-stopped') <= 8_000);
 });
 
+// The clock twitches every time Listen leaves, so the replacement is dropped.
+test('a clock that keeps coming back for a moment does not put the repair off for ever', async () => {
+  const phone = await micRecoveryPhone({
+    listenLeavesAfterMs: 400, contexts: [{ clockRate: 0, capture: () => 'nothing' }, voice],
+  });
+  for (let ms = 0; ms < 8_000; ms += 10) {
+    phone.contexts[0]!.clockRate = phone.session.recovering && ms % 100 === 0 ? 1 : 0;
+    await phone.run(10);
+  }
+  assert.deepEqual(steps(phone.journal), ['pcm-stall', 'context-silent', 'recovered']);
+  assert.ok(at(phone.journal, 'recovered') < 5_000);
+});
+
 test('Relay is told what both audio clocks did before each repair', async () => {
   const phone = await micRecoveryPhone({ contexts: [silent, voice], listenClockRate: null });
   await phone.run(6_000);

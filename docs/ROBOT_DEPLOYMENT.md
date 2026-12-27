@@ -527,7 +527,8 @@ for the whole 1.5 s, a new graph cannot help and the page moves it at once
 ends the Mic and offers Retry Mic (`[mic-ended]` with `pcm-stall-repeated`, or
 with `context-rebuild-failed` when the new AudioContext does not start).
 
-Before each of these steps `[mic-silent]` logs what the audio clocks did:
+When it decides on one of these steps, `[mic-silent]` logs what the audio clocks
+did; a replacement is still dropped if the sound comes back first.
 `micClockMs` and `listen.clockMs` are how far the Mic's and Listen's contexts
 moved in the last `overMs`. Safari plays both through one output, so two clocks
 near zero while Listen says `running` mean that this output had stopped, for

@@ -242,7 +242,12 @@ export class MicCaptureRecoveryWatchdog {
     };
   }
 
-  observe(snapshot, { freshPcm = false } = {}) {
+  /**
+   * `mayRebuild: false` is for a caller that acts on `recovered` only. Claiming
+   * a rebuild spends it, so one that nobody carries out leaves the session with
+   * no repair at all.
+   */
+  observe(snapshot, { freshPcm = false, mayRebuild = true } = {}) {
     const current = normalizeSnapshot(snapshot);
     if (!this.active) {
       return { resume: false, rebuild: false, recovered: false };
@@ -306,6 +311,7 @@ export class MicCaptureRecoveryWatchdog {
         this.inputGapActive
         || (!sampleAdvanced && !clockStopped && stalledForMs >= this.stallAfterMs && this.repairStep === 0)
       )
+      && mayRebuild
       && this.claimRebuild();
 
     // A new graph runs on the same AudioContext. If the capture is silent again

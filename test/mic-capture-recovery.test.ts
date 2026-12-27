@@ -17,6 +17,9 @@ function snap(
   return { nowMs, contextTime, sampleCursor, contextState, visible, inputMuted };
 }
 
+/** What app.js passes for each PCM chunk. Its watchdog tick passes no options. */
+const PCM_CHUNK = { freshPcm: true, mayRebuild: false };
+
 test('normal capture becomes healthy only after context clock and fresh PCM advance', () => {
   const watchdog = new MicCaptureRecoveryWatchdog({ stallAfterMs: 1000 });
   watchdog.start(snap(0, 1, 0));
@@ -633,7 +636,6 @@ test('explicit source mute fences every graph-rebuild path without spending the 
   );
   const unmutedGap = watchdog.observe(
     snap(770, 1.77, 12_128, 'running', true, false),
-    { freshPcm: true },
   );
   assert.equal(unmutedGap.rebuild, true);
   assert.equal(unmutedGap.reason, 'input-gap');
@@ -666,25 +668,38 @@ test('unmute gives natural recovery one watchdog tick before consuming retained 
     snap(1_100, 2.10, 52_896, 'running', true, false),
     'input-unmuted',
   );
+  // The worklet pads a gap with silence, so chunks keep coming until it ends.
+  naturallyRecovered.observe(snap(1_105, 2.105, 53_136), PCM_CHUNK);
   naturallyRecovered.noteInputGap(
     snap(1_110, 2.11, 53_376, 'running', true, false),
     { recovered: true },
   );
   const recovered = naturallyRecovered.observe(
     snap(1_250, 2.25, 60_096, 'running', true, false),
-    { freshPcm: true },
+    PCM_CHUNK,
   );
   assert.equal(recovered.rebuild, false);
   assert.equal(recovered.recovered, true);
   assert.equal(naturallyRecovered.status().rebuildBudgetSpent, false);
+  assert.equal(
+    naturallyRecovered.observe(snap(2_800, 3.80, 60_096)).rebuild,
+    true,
+    'a later stall must still be repaired',
+  );
 
   watchdog.beginRecovery(
     snap(1_100, 2.10, 52_896, 'running', true, false),
     'input-unmuted',
   );
+  const paddedChunk = watchdog.observe(snap(1_120, 2.12, 53_856), PCM_CHUNK);
+  assert.equal(paddedChunk.rebuild, false);
+  assert.equal(
+    watchdog.status().rebuildBudgetSpent,
+    false,
+    'a chunk must not spend the rebuild that only the watchdog carries out',
+  );
   const persistentGap = watchdog.observe(
     snap(1_250, 2.25, 60_096, 'running', true, false),
-    { freshPcm: true },
   );
   assert.equal(
     persistentGap.rebuild,
@@ -710,8 +725,8 @@ test('app excludes muted-track buffers from fresh PCM recovery evidence', () => 
 
   assert.match(
     bufferHandler,
-    /micCaptureRecovery\.observe\(captureSnapshot\(\), \{\s*freshPcm: !dispatch\.stale && captureInputMuted !== true,?\s*\}\)/,
-    'only fresh dispatch from an unmuted input can prove capture recovery',
+    /micCaptureRecovery\.observe\(captureSnapshot\(\), \{\s*freshPcm: !dispatch\.stale && captureInputMuted !== true,\s*mayRebuild: false,?\s*\}\)/,
+    'only fresh dispatch from an unmuted input can prove capture recovery, and it never claims a rebuild',
   );
   assert.doesNotMatch(
     bufferHandler,

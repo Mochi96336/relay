@@ -108,6 +108,11 @@ export class VoiceCompressor {
     this.reset();
   }
 
+  /** A second compressor that goes on from what this one has learned. */
+  clone() {
+    return Object.assign(new VoiceCompressor(1), this);
+  }
+
   /** A new capture is a new voice to learn. */
   reset() {
     this.meanSquare = 0;

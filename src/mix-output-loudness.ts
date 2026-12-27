@@ -110,6 +110,18 @@ export class MixOutputLoudness {
     this.settleSamples = 0;
   }
 
+  /** The gain on the last sample in, linear; the limiter comes after it. */
+  get appliedGain() {
+    return this.appliedLinear;
+  }
+
+  /** The limiter and what its look-ahead holds, oldest first, to go on from elsewhere (`late-voice.ts`). */
+  limiterState() {
+    const delayed = new Float64Array(this.delay.length);
+    for (let i = 0; i < delayed.length; i += 1) delayed[i] = this.delay[(this.delayIndex + i) % this.delay.length];
+    return { limiter: this.limiter.clone(), delayed };
+  }
+
   /** Output delay, samples: the limiter's look-ahead. */
   get latencySamples() {
     return this.delay.length;

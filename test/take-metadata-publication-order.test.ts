@@ -11,7 +11,7 @@ const controller = readSourceContract('src/take-controller.ts');
 test('Take finalization stages rich metadata before publishing the WAV', () => {
   const finalize = classMethodCode(controller, 'TakeController', 'finalizeWriter');
   const stage = finalize.indexOf('this.library.stageFinalizing(');
-  const publish = finalize.indexOf('const file = await writer.finalize();');
+  const publish = finalize.indexOf('const file = await writer.finalize(');
   const complete = finalize.indexOf('const completed = this.session.complete(');
   const commit = finalize.indexOf('this.library.commitStaged(readyTake)');
   const fallback = finalize.indexOf('this.library.record(readyTake)');

@@ -23,7 +23,7 @@ import {
   type RemovedTake,
   type TakeStoragePolicy,
 } from './take-storage.js';
-import { WavTakeWriter } from './wav-take-writer.js';
+import { WavTakeWriter, type WavPcmPatch } from './wav-take-writer.js';
 
 export type StartTakeResult =
   | { ok: true; takeId: string }
@@ -163,6 +163,8 @@ export class TakeController {
      * listeners and the recording actually experienced.
      */
     timingDivergenceToleranceMs?: number;
+    /** Samples to put over the Take's before it is published; finalizing waits for them. */
+    patchesFor?: (takeId: string) => Promise<readonly WavPcmPatch[]>;
     onChange?: (status: TakeControllerStatusPayload) => void;
     onStorageError?: (error: unknown) => void;
     /** Takes retention deleted; logged as `[take-retention]` by default. */
@@ -595,7 +597,12 @@ export class TakeController {
         }
       }
 
-      const file = await writer.finalize();
+      // A patch is an improvement on a complete recording, never a condition of it.
+      const patches = await this.options.patchesFor?.(takeId).catch((error: unknown) => {
+        this.reportStorageError(error);
+        return [];
+      });
+      const file = await writer.finalize(patches ?? [], (error) => this.reportStorageError(error));
       const pendingTake = this.session.currentTake();
       const recordedSampleCount = pendingTake?.mixSampleRange?.sampleCount ?? 0;
       if (recordedSampleCount !== file.sampleCount) {

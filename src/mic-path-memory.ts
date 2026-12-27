@@ -3,6 +3,10 @@ import { CoalescingFileWriter } from './coalescing-file-writer.js';
 
 /** Captures a Mic's offset is taken over, so one night's odd result does not decide the next. */
 const CAPTURES_KEPT = 5;
+/** A Mic may need more than this (Bluetooth), but the one capture so far that said so did not hold for the next. */
+const UNCONFIRMED_LIMIT_MS = 250;
+/** Captures this close to each other say the same: 60 of 71 successive pairs on one Mic were. */
+const AGREE_MS = 60;
 const MAX_MICS = 500;
 
 type Entry = { offsetsMs: number[]; updatedAtMs: number };
@@ -19,13 +23,18 @@ type Entry = { offsetsMs: number[]; updatedAtMs: number };
  * captures from the median of the Mic's earlier ones takes the estimate from
  * a median 34 ms off to 20, and the 17 that were 40 ms or more off from 69 to 19.
  *
+ * An offset past UNCONFIRMED_LIMIT_MS waits for a second capture near it. On
+ * 2026-12-26 a phone was remembered at 312 ms from one capture and needed 95 on
+ * the next, which opened with the voice jumping there and back.
+ *
  * Keyed like VoiceLoudnessMemory, by participant and input device. A capture
  * counts once, with the last offset learned on it.
  */
 export class MicPathMemory {
   private readonly entries = new Map<string, Entry>();
   private readonly writer: CoalescingFileWriter;
-  private lastCapture: { key: string; capture: string } | null = null;
+  /** Per Mic: the input may change and change back within one capture. */
+  private readonly lastCapture = new Map<string, string>();
 
   constructor(private readonly options: { file: string; log?: (event: Record<string, unknown>) => void }) {
     this.writer = new CoalescingFileWriter(options.file, {
@@ -44,11 +53,13 @@ export class MicPathMemory {
     }
   }
 
-  /** The offset to expect on this Mic, or null for one never calibrated. */
+  /** The offset to expect on this Mic, or null for one that has taught nothing to rely on. */
   predict(key: string | null): number | null {
-    const entry = key === null ? undefined : this.entries.get(key);
-    if (!entry) return null;
-    const sorted = [...entry.offsetsMs].sort((a, b) => a - b);
+    const offsetsMs = (key === null ? undefined : this.entries.get(key)?.offsetsMs) ?? [];
+    const sorted = offsetsMs.filter((ms, index) => Math.abs(ms) <= UNCONFIRMED_LIMIT_MS
+      || offsetsMs.some((other, at) => at !== index && Math.abs(other - ms) <= AGREE_MS))
+      .sort((a, b) => a - b);
+    if (sorted.length === 0) return null;
     const middle = Math.floor(sorted.length / 2);
     return sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
   }
@@ -56,12 +67,16 @@ export class MicPathMemory {
   remember(key: string, capture: string, offsetMs: number) {
     if (!Number.isFinite(offsetMs)) return;
     const offsetsMs = [...(this.entries.get(key)?.offsetsMs ?? [])];
-    if (this.lastCapture?.key === key && this.lastCapture.capture === capture) offsetsMs.pop();
+    if (this.lastCapture.get(key) === capture) offsetsMs.pop();
     offsetsMs.push(Math.round(offsetMs));
-    this.lastCapture = { key, capture };
+    this.lastCapture.set(key, capture);
     this.entries.delete(key);
     this.entries.set(key, { offsetsMs: offsetsMs.slice(-CAPTURES_KEPT), updatedAtMs: Date.now() });
-    while (this.entries.size > MAX_MICS) this.entries.delete(this.entries.keys().next().value!);
+    while (this.entries.size > MAX_MICS) {
+      const oldest = this.entries.keys().next().value!;
+      this.entries.delete(oldest);
+      this.lastCapture.delete(oldest);
+    }
     this.writer.write(() => `${JSON.stringify(Object.fromEntries(this.entries))}\n`);
   }
 

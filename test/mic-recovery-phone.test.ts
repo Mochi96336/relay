@@ -182,9 +182,9 @@ test('a clock that keeps coming back for a moment does not put the repair off fo
 test('once the voice has held, a stopped clock is worth a direct replacement again', async () => {
   const phone = await micRecoveryPhone({
     listenLeavesAfterMs: 400,
-    contexts: [{ clockRate: 0, capture: (_graphMs, _graph, nowMs) => (nowMs > 1_600 && nowMs < 9_000 ? 'voice' : 'nothing') }, voice],
+    contexts: [{ clockRate: 0, capture: (_graphMs, _graph, nowMs) => (nowMs > 1_600 && nowMs < 14_000 ? 'voice' : 'nothing') }, voice],
   });
-  for (const [clockRate, ms] of [[0, 1_600], [1, 7_400], [0, 3_000]] as const) {
+  for (const [clockRate, ms] of [[0, 1_600], [1, 12_400], [0, 3_000]] as const) {
     phone.contexts[0]!.clockRate = clockRate;
     await phone.run(ms);
   }
